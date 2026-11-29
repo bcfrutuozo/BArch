@@ -138,6 +138,12 @@ done
 # (30-virbr0.*): no dnsmasq. A fresh libvirt (or the old NAT network) gets the repo's definition
 if command -v virsh >/dev/null && [[ -z "$VIRT" || "$VIRT" == none ]]; then
   step "libvirt network"
+  # the bar's VM widget and virt-manager use qemu:///system; outside the group polkit asks for
+  # the password at every poll (every 30 s)
+  if id -nG "$USER" | grep -qw libvirt; then ok "$USER already in group libvirt"
+  elif ask "Add $USER to group libvirt (VMs without a password prompt)?"; then
+    sudo usermod -aG libvirt "$USER" && ok "$USER in group libvirt (applies at the next login)"
+  fi
   v="virsh -c qemu:///system"
   if sudo $v net-dumpxml default 2>/dev/null | grep -q "<forward mode='bridge'"; then
     ok "network default already points at virbr0"

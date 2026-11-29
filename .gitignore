@@ -28,3 +28,6 @@ __pycache__/
 
 # Written by apps started with ~/BArch as the working directory (Battle.net)
 /Logs/
+
+# built by tools/vk-format-fix/build.sh
+bin/.local/lib/barch/*.so

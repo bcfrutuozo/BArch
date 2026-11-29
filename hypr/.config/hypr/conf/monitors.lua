@@ -10,8 +10,8 @@ BArch = BArch or {}
 
 BArch.monitors = {
     -- Main: Alienware AW3225QF (4K QD-OLED, HDR)
-    ["HDMI-A-2"] = {
-        output   = "HDMI-A-2",
+    ["DP-1"] = {
+        output   = "DP-1",
         mode     = "3840x2160@240",
         position = "auto",
         bitdepth = 10,

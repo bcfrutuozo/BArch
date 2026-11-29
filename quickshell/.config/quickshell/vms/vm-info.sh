@@ -10,6 +10,12 @@ if ! command -v virsh >/dev/null; then
   exit 0
 fi
 
+# Sem o grupo libvirt, cada virsh no qemu:///system abre o pedido de senha do polkit (a cada 30 s)
+if [[ "$URI" == qemu:///system && $EUID -ne 0 ]] && ! id -nG | grep -qw libvirt; then
+  jq -nc --arg e "not in group libvirt: sudo usermod -aG libvirt $USER, then log in again" '{error: $e, vms: []}'
+  exit 0
+fi
+
 names=$(timeout 5 virsh -q -c "$URI" list --all --name 2>&1)
 if [[ $? -ne 0 ]]; then
   jq -n --arg e "$(head -n1 <<<"$names")" '{error: $e, vms: []}'

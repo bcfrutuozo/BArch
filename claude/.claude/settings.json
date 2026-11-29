@@ -4,6 +4,7 @@
     "DISABLE_TELEMETRY": "1",
     "DISABLE_ERROR_REPORTING": "1"
   },
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -66,6 +67,5 @@
       "**Trusted repo**: /home/bcfrutuozo/Source (no remotes configured) and /home/bcfrutuozo/BArch (the user's desktop configuration, private GitHub remote bcfrutuozo/BArch)",
       "**Org-specific CLIs**: None configured"
     ]
-  },
-  "model": "opus"
+  }
 }

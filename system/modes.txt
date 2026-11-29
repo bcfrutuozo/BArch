@@ -8,7 +8,6 @@
 644 /etc/docker/daemon.json
 644 /etc/fstab
 644 /etc/hostname
-644 /etc/initcpio/acpi_override/apic.aml
 644 /etc/iwd/main.conf
 644 /etc/kernel/cmdline
 644 /etc/limine-entry-tool.conf

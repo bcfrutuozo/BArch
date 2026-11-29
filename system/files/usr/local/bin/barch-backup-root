@@ -31,8 +31,9 @@ paths=(
 existing=()
 for p in "${paths[@]}"; do [[ -e $p ]] && existing+=("$p"); done
 
-mkdir -p "$dest"
-chown "$user:$user" "$dest"
+# as the user: a root `mkdir -p` would leave ~/.local/state/barch owned by root when it does not
+# exist yet (fresh install), and every user service writing there would crash on it
+runuser -u "$user" -- mkdir -p "$dest"
 chmod 700 "$dest"
 
 tmp=$(mktemp "$dest/.system.tar.XXXXXX")

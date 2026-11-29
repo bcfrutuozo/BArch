@@ -91,7 +91,6 @@ mpv
 mpv-mpris
 neovim
 nextcloud-client
-nftables
 ninja
 nmap
 noto-fonts
@@ -115,7 +114,6 @@ pipewire-pulse
 playerctl
 plymouth
 poppler
-psmisc
 python-xlib
 qemu-full
 qt5-wayland
@@ -160,6 +158,7 @@ ttf-roboto
 tumbler
 umu-launcher
 unzip
+usbutils
 uwsm
 valgrind
 vdirsyncer
