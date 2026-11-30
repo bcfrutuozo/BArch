@@ -1,10 +1,14 @@
 // barch-reportd (Windows): what this PC says of itself to the collector on the NAS (server/collector), with no window:
 // the power supply, read every five seconds and sent as one average a minute with its minimum and maximum. Nothing is
 // written to the disk; while the NAS does not answer the minutes wait in memory, a day of them at most.
+// The collector's events (the NAS, the firewalls) come back as Windows notifications, and so does its silence: it runs on
+// the NAS, so nobody else can say the NAS is gone. Only what was already said is kept (notices.json, on a new event).
 // BArch Control starts it and registers it at logon (History, "This PC"). On Linux barch-events knows the machine.
 #include "minute.h"
+#include "notices.h"
 #include "psu.h"
 #include "reportsettings.h"
+#include "toast.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -12,6 +16,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QTimer>
 #include <QWinEventNotifier>
 
@@ -28,6 +33,7 @@ constexpr int kAbsentMs = 60000;         // no PSU there: asked less
 constexpr size_t kKeep = 1440;
 constexpr size_t kBatch = 200;
 constexpr int64_t kRefusedS = 600;       // a refused token is not tried every minute
+constexpr int64_t kLookBackH = 168;      // events of a week are still worth saying, older ones are history
 
 QJsonObject toJson(const report::Minute &m) {
     QJsonObject metrics;
@@ -41,6 +47,7 @@ public:
     Reporter() {
         m_timer.setTimerType(Qt::CoarseTimer);
         connect(&m_timer, &QTimer::timeout, this, &Reporter::tick);
+        loadSeen();
         m_timer.start(kEveryMs);
         tick();
     }
@@ -64,6 +71,65 @@ private:
         send(now);
     }
 
+    static QNetworkRequest request(const reportsettings::Conf &conf, const QString &path) {
+        QNetworkRequest req(QUrl(conf.url + path));
+        req.setRawHeader("X-Barch-Token", conf.token.toUtf8());
+        req.setTransferTimeout(10000);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);          // the token goes nowhere else
+        return req;
+    }
+
+    // what happened since the last look
+    void look() {
+        const auto conf = reportsettings::read();
+        if (!conf.ok() || m_looking) return;
+        const int64_t now = QDateTime::currentSecsSinceEpoch();
+        const int64_t hours = std::clamp<int64_t>((now - m_seen.ts) / 3600 + 2, 2, kLookBackH);
+        m_looking = true;
+        QNetworkReply *reply = m_net.get(request(conf, QString("/api/events?limit=500&range=%1h").arg(hours)));
+        connect(reply, &QNetworkReply::finished, this, [this, reply] {
+            m_looking = false;
+            reply->deleteLater();
+            if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) return;
+            const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+            if (!o["ok"].toBool() || !o["events"].isArray()) return;
+            std::vector<notices::Event> events;
+            for (const QJsonValue &v : o["events"].toArray()) {
+                notices::Event e{v["ts"].toInteger(), v["source"].toString().toStdString(), v["event"].toString().toStdString(), {}};
+                const QJsonObject data = v["data"].toObject();
+                for (auto it = data.begin(); it != data.end(); ++it) e.data[it.key().toStdString()] = it.value().toVariant().toString().toStdString();
+                events.push_back(std::move(e));
+            }
+            const bool known = m_seen.known;
+            const int64_t ts = m_seen.ts;
+            const size_t keys = m_seen.keys.size();
+            const auto fresh = m_seen.take(std::move(events));
+            if (!known || ts != m_seen.ts || keys != m_seen.keys.size()) saveSeen();          // first: a crash must not say it all again
+            for (const auto &n : notices::notify(fresh)) toast::show(n.title, n.body);
+        });
+    }
+
+    void loadSeen() {
+        QFile f(reportsettings::seenPath());
+        if (!f.open(QIODevice::ReadOnly)) return;
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        if (!o["ts"].isDouble()) return;
+        m_seen.known = true;
+        m_seen.ts = o["ts"].toInteger();
+        for (const QJsonValue &k : o["keys"].toArray()) m_seen.keys.insert(k.toString().toStdString());
+    }
+
+    void saveSeen() const {
+        QJsonArray keys;
+        for (const auto &k : m_seen.keys) keys.append(QString::fromStdString(k));
+        QDir().mkpath(QFileInfo(reportsettings::seenPath()).absolutePath());
+        QSaveFile f(reportsettings::seenPath());
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(QJsonDocument(QJsonObject{{"ts", qint64(m_seen.ts)}, {"keys", keys}}).toJson(QJsonDocument::Compact));
+            f.commit();
+        }
+    }
+
     void send(int64_t now) {
         if (m_queue.empty() || m_sending || now < m_next) return;
         const auto conf = reportsettings::read();
@@ -73,11 +139,8 @@ private:
         const size_t count = std::min(m_queue.size(), kBatch);
         for (size_t i = 0; i < count; i++) samples.append(toJson(m_queue[i]));
         const int64_t last = m_queue[count - 1].ts;
-        QNetworkRequest req(QUrl(conf.url + "/api/push"));
+        QNetworkRequest req = request(conf, "/api/push");
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        req.setRawHeader("X-Barch-Token", conf.token.toUtf8());
-        req.setTransferTimeout(10000);
-        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);          // the token goes nowhere else
         const QJsonObject body{{"host", conf.host}, {"system", "windows"}, {"samples", samples}};
         m_sending = true;
         QNetworkReply *reply = m_net.post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
@@ -85,6 +148,9 @@ private:
             m_sending = false;
             reply->deleteLater();
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (code == 0 && m_outage.missed()) toast::show("NAS is not answering", "The collector has been silent for three minutes.");
+            if (code != 0 && m_outage.answered()) toast::show("NAS is back", "The collector answers again.");
+            if (code == 200) look();
             if (code == 401) m_next = QDateTime::currentSecsSinceEpoch() + kRefusedS;
             if (code != 200 && code != 400) return;          // 400: it will never be taken, so it must not block the rest
             while (!m_queue.empty() && m_queue.front().ts <= last) m_queue.pop_front();
@@ -98,6 +164,9 @@ private:
     std::deque<report::Minute> m_queue;
     int64_t m_next = 0;
     bool m_sending = false;
+    notices::Seen m_seen;
+    notices::Outage m_outage;
+    bool m_looking = false;
 };
 
 }  // namespace
@@ -109,6 +178,7 @@ int main(int argc, char *argv[]) {
     if (!stop) return 1;
 
     QCoreApplication app(argc, argv);
+    toast::setup();
     QWinEventNotifier leave(stop);
     QObject::connect(&leave, &QWinEventNotifier::activated, &app, &QCoreApplication::quit);
     Reporter r;

@@ -3,8 +3,10 @@
     python3 -m unittest discover -s agent/tests
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import events  # noqa: E402
@@ -59,6 +61,39 @@ class LanPaused(unittest.TestCase):
         self.assertFalse(d.lan_paused())
         d.anon_quiet_until = events.time.time() + 60
         self.assertTrue(d.lan_paused())
+
+
+class Prune(unittest.TestCase):
+    """Raw samples become hours without losing any: an hour the limit falls into waits until it is whole."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = events.Store(Path(self.tmp.name) / "metrics.db")
+        self.hour = 500_000 * 3600
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def prune(self, now):
+        with mock.patch.object(events.time, "time", return_value=now):
+            self.store.prune(7, 180)
+
+    def hours(self):
+        return self.store.db.execute("SELECT ts, avg, min, max, n FROM hourly ORDER BY ts").fetchall()
+
+    def test_an_hour_cut_by_the_limit_is_not_lost(self):
+        for i in range(60):
+            self.store.sample("a", i, self.hour + 60 * i)
+        for minutes in (30, 59, 60):           # pruned every six hours: the limit lands anywhere
+            self.prune(self.hour + 7 * 86400 + 60 * minutes)
+        self.assertEqual(self.hours(), [(self.hour, 29.5, 0.0, 59.0, 60)])
+
+    def test_a_half_already_folded_is_added_to(self):
+        self.store.db.execute("INSERT INTO hourly VALUES (?, 'a', 10, 5, 20, 3)", (self.hour,))
+        self.store.sample("a", 30, self.hour + 3000)
+        self.prune(self.hour + 8 * 86400)
+        self.assertEqual(self.hours(), [(self.hour, 15.0, 5.0, 30.0, 4)])
 
 
 if __name__ == "__main__":

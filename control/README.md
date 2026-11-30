@@ -17,7 +17,8 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
-  seconds, one average a minute (with minimum and maximum) to the collector. It writes nothing to the disk.
+  seconds, one average a minute (with minimum and maximum) to the collector. The collector's events come back as Windows
+  notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
 - `src/themetray/` (`barch-theme`, Windows, no Qt): Light / Dark / Auto in the tray for the Windows theme, the
   Control Center's choice. Auto is light from 8 to 18 (`schedule.h`, the hours of `theme-auto`); a change made in
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run

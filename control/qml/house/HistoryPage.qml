@@ -95,10 +95,10 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
-                        Text { Layout.fillWidth: true; text: "Send the power supply's readings to the NAS"; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize }
+                        Text { Layout.fillWidth: true; text: "Send the power supply's readings to the NAS, and notify"; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize }
                         Text {
                             Layout.fillWidth: true; wrapMode: Text.Wrap
-                            text: (Report.enabled && !Report.running ? "The service is not running. " : "") + "Read every 5 s, sent once a minute, with this window closed too and at every logon. Nothing is written here."
+                            text: (Report.enabled && !Report.running ? "The service is not running. " : "") + "Read every 5 s, sent once a minute, with this window closed too and at every logon. What happens to the NAS and the firewalls comes back as Windows notifications."
                             color: Report.enabled && !Report.running ? Ui.red : Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2
                         }
                     }

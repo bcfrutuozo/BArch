@@ -13,10 +13,19 @@ if [[ ! -s $list ]]; then
   exit 0
 fi
 cd "$REPO"
-patterns=$(grep -vE '^[[:space:]]*(#|$)' "$list" || true)
+patterns=$(tr -d '\r' < "$list" | grep -vE '^[[:space:]]*(#|$)' || true)
 [[ -n $patterns ]] || { ok "No patterns in $list."; exit 0; }
-if hits=$(git grep --cached -n -I -i -E -f <(printf '%s\n' "$patterns") 2>/dev/null); then
-  printf '%s\n' "$hits" | cut -c1-200 >&2
-  die "$(wc -l <<<"$hits") line(s) above match $list: move them to a config outside the repo."
-fi
-ok "Nothing private staged."
+# a real file (git on Windows cannot open /dev/fd), and only git's 1 means clean: a scan that could not
+# run must not pass for one that found nothing
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+printf '%s\n' "$patterns" > "$tmp"
+rc=0
+hits=$(git grep --cached -n -I -i -E -f "$tmp") || rc=$?
+case $rc in
+  0)
+    printf '%s\n' "$hits" | cut -c1-200 >&2
+    die "$(wc -l <<<"$hits") line(s) above match $list: move them to a config outside the repo." ;;
+  1) ok "Nothing private staged." ;;
+  *) die "the scan itself failed (git grep exit $rc): nothing was checked." ;;
+esac
