@@ -1,0 +1,5 @@
+# MSI MPG Ai1300TS / Ai1600TS power supply on USB: its hidraw for the user of the local session, so
+# agent/psu.py (barch psu, barch-events) reads it without root. Before 73-seat-late.rules, which is
+# what makes uaccess work. Whoever can open the device can also write to it; agent/psu.py only reads.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="aa6f", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="808c", TAG+="uaccess"

@@ -11,9 +11,10 @@
     "session.locked/unlocked, failure (unit, path), oom.kill (systemd-oomd killed an app's scope under memory pressure, or the kernel OOM killer a process: source oomd|kernel, app, unit or pid, reason; from the journal), boot (seconds, text, kernel), claude.cost (source, usd, note), startup (boot_age_s), music.review (an album of the NAS music pipeline waits in the review queue: id, name, folder, problem, problems, cover_only yes|no), video.foreign (a movie or episode file of the video pipeline has audio beyond the original language and PT-BR: id, kind, title, file, original, audio, extra, por yes|no, trim pending|waiting|failed|skipped|none, text; every video_every_s).",
     "NAS (agent/nas.py, Unraid's API, `barch nas status`; every nas_every_s, certificates every nas_certs_every_s): nas.down (error) after three misses, nas.up, nas.array (state, previous), nas.disk (names, count, text), nas.containers (down for longer than nas_grace_s: names, count, text), nas.alert (Unraid's unread notifications: importance ALERT|WARNING, count, text), cert.expiring (under cert_warn_days, again under 3, or refused: hosts, count, days, text).",
     "Local disks (agent/disk.py, from the hourly dump of /usr/local/bin/barch-disk-health in ~/.local/state/barch/disk/health.json, `barch disk status`): disk.smart (SMART failing, a critical warning or media errors that grew: disk, model, text), disk.selftest (the newest self-test failed: disk, text), btrfs.errors (a btrfs error counter grew: fs, mount, text), btrfs.scrub (a scrub finished with errors or was aborted, or none ran for scrub_max_days, said again weekly: fs, mount, status overdue|finished|aborted, text).",
+    "Power supply (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS over USB, read only, `barch psu status`; every interval): psu.pin (a wire of a 12V-2x6 connector over its 9.5 A rating, over 10.5 A or uneven with the others, two samples in a row: connector, wire, amps, spread, reason over|alarm|uneven, text), psu.alert (the PSU's Safeguard+ or a protection flag: what, text), psu.down (it stopped answering: error, text), psu.up.",
     "Firewalls (agent/pfsense.py, the pfSense REST API of each site in ~/.config/barch/pfsense.json, `barch fw status`; every fw_every_s): fw.down (site, error, text) after three misses, fw.up, fw.auth (the key was refused; left alone for fw_auth_backoff_s), fw.boot (uptime), fw.gateway (name, status, ok yes|no), fw.interface (name, status, up), fw.ipsec (name, up), fw.dnsbl (ok: the DNSBL stopped answering its virtual IP for a blocked domain), fw.client (a MAC never seen on that site took a lease: mac, ip, hostname, if, online); every one carries site and text.",
     "Metrics: cpu.temp cpu.pct cpu.load1 temp.<hwmon> gpu.temp gpu.util gpu.power gpu.vram_pct ram.pct swap.pct disk.<root|home>.pct claude.session.pct claude.week.pct claude.<model>.pct (the Claude plan's limits as /usage shows them, every claude_every_s; fable today)",
-    "disk.<..>.free_gb net.latency_ms vpn.latency_ms vpn.connected pods.<left|right|case>.pct health.issues health.failed_units boot.seconds nas.up nas.cpu.pct nas.ram.pct nas.array.pct nas.pool.pct (the fullest pool) nas.disk.temp (the hottest) nas.disks.bad nas.containers.down nas.containers.updates nas.alerts cert.days (the certificate closest to expiring) fw.<site>.up fw.<site>.cpu.pct fw.<site>.ram.pct fw.<site>.temp fw.<site>.clients fw.<site>.ipsec.up fw.<site>.dnsbl fw.<site>.gw.<gateway>.rtt|loss fw.<site>.blocked (connections the firewall blocked since the last sample) fw.<site>.blocked.<interface> smart.<disk>.temp|wear.pct|spare.pct|media_errors|err_log|unsafe_shutdowns|written_tb (the local disks' SMART, hourly) btrfs.<fs>.errors|scrub.age_d|scrub.errors.",
+    "disk.<..>.free_gb net.latency_ms vpn.latency_ms vpn.connected pods.<left|right|case>.pct health.issues health.failed_units boot.seconds nas.up nas.cpu.pct nas.ram.pct nas.array.pct nas.pool.pct (the fullest pool) nas.disk.temp (the hottest) nas.disks.bad nas.containers.down nas.containers.updates nas.alerts cert.days (the certificate closest to expiring) fw.<site>.up fw.<site>.cpu.pct fw.<site>.ram.pct fw.<site>.temp fw.<site>.clients fw.<site>.ipsec.up fw.<site>.dnsbl fw.<site>.gw.<gateway>.rtt|loss fw.<site>.blocked (connections the firewall blocked since the last sample) fw.<site>.blocked.<interface> smart.<disk>.temp|wear.pct|spare.pct|media_errors|err_log|unsafe_shutdowns|written_tb (the local disks' SMART, hourly) btrfs.<fs>.errors|scrub.age_d|scrub.errors psu.out_w psu.in_w psu.eff psu.temp psu.fan psu.<12v|5v|3v3>.v|a psu.c<1|2>.max|spread|avg|watts|p1..p6 (a 12V-2x6 connector carrying current).",
     "`barch rules list|test|fire|enable|disable`, `barch events log`, `barch metrics list|series|summary`; the daemon reloads this file by itself."
   ],
   "interval_s": 30,
@@ -529,6 +530,47 @@
       "notify": "{text}. sudo btrfs scrub status {mount}.",
       "critical": true,
       "cooldown": "1m"
+    },
+    {
+      "id": "psu-pin",
+      "description": "GPU power connector: a wire overloaded or uneven",
+      "when": {
+        "event": "psu.pin"
+      },
+      "notify": "{text}. Pare a carga, desligue e reencaixe o conector da GPU: barch psu status.",
+      "critical": true,
+      "cooldown": "1m"
+    },
+    {
+      "id": "psu-alert",
+      "description": "The power supply's own protection reported a problem",
+      "when": {
+        "event": "psu.alert"
+      },
+      "notify": "{text}. Detalhes: barch psu status.",
+      "critical": true,
+      "cooldown": "30s"
+    },
+    {
+      "id": "psu-down",
+      "description": "The power supply stopped answering over USB",
+      "when": {
+        "event": "psu.down"
+      },
+      "notify": "{text}. Os fios da GPU não estão sendo vigiados.",
+      "cooldown": "6h"
+    },
+    {
+      "id": "psu-hot",
+      "description": "Power supply above 70 °C",
+      "when": {
+        "metric": "psu.temp",
+        "above": 70,
+        "clear": 60
+      },
+      "notify": "A fonte está a {value} °C.",
+      "critical": true,
+      "cooldown": "1h"
     }
   ],
   "fw_every_s": 300,

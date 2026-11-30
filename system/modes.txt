@@ -59,6 +59,7 @@
 644 /etc/systemd/system/systemd-networkd-wait-online.service.d/any.conf
 644 /etc/systemd/system/systemd-vconsole-setup.service.d/retry.conf
 644 /etc/systemd/zram-generator.conf
+644 /etc/udev/rules.d/70-barch-psu.rules
 644 /etc/udev/rules.d/90-barch-bt-le.rules
 644 /etc/vconsole.conf
 644 /etc/vtrgb-dracula

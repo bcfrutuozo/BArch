@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# barch: automation: barch-events (agent/events.py: rules, events, metrics), NAS, disks, firewalls, RGB, Drop.
+# barch: automation: barch-events (agent/events.py: rules, events, metrics), NAS, disks, PSU, firewalls, RGB, Drop.
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 
 events_py() { need python3; python3 -I "$REPO/agent/events.py" "$@"; }
@@ -107,6 +107,19 @@ cmd_disk() {
   case $sub in
     status) if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/disk.py" status --json; else python3 -I "$REPO/agent/disk.py" status; fi ;;
     *) usage_error "disk status" ;;
+  esac
+}
+
+# psu status|watch: agent/psu.py reads the MSI power supply over USB (read only)
+cmd_psu() {
+  local sub=${1:-status}
+  (($#)) && shift
+  need python3
+  case $sub in
+    status) if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/psu.py" status --json | jq .; return "${PIPESTATUS[0]}"
+            else python3 -I "$REPO/agent/psu.py" status; fi ;;
+    watch) python3 -I "$REPO/agent/psu.py" watch "$@" ;;
+    *) usage_error "psu status|watch [seconds]" ;;
   esac
 }
 

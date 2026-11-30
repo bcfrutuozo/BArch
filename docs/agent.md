@@ -82,6 +82,15 @@ without any AI:
   a critical warning, media errors, spare under 50 %, wear over 90 %, 70 °C, a failed self-test, btrfs
   errors counted, a scrub with errors, aborted, overdue by 45 days or never run, or the dump itself
   missing or older than three hours).
+  The **power supply** too (`agent/psu.py`, `barch psu status|watch`): the MSI MPG Ai1300TS over its USB
+  cable (JUSB1), read only. `psu.out_w|in_w|eff|temp|fan`, the rails (`psu.12v.v|a`...) and, for each
+  12V-2x6 connector carrying current, `psu.c<n>.p1..p6` (amps per wire), `max`, `spread`, `avg` and `watts`;
+  two charts in the Center's History. A wire over its 9.5 A rating, over 10.5 A, or 3 A apart from the
+  coolest one, in two samples in a row, is `psu.pin` (a contact going bad on the GPU's plug); the PSU's
+  own Safeguard+ is `psu.alert`; it going silent is `psu.down`. The wall power is computed from the
+  efficiency it reports. It needs `/etc/udev/rules.d/70-barch-psu.rules` (`system/`), which opens the
+  device to the session's user; that device also takes writes, and `agent/psu.py` cannot send any
+  (`REQUESTS`, checked by its tests). A monitor, not a protection: only the PSU cuts the power.
 - **Events**, stored and matched as they happen: Hyprland's socket2 (`window.open`,
   `window.close` with class and title, `window.fullscreen`, `window.urgent`, `monitor.added`,
   `monitor.removed`), `vpn.up`, `vpn.down` (the tunnel dropped) and `vpn.off` (turned off: Disconnect, Anonymous Mode off, a voice command; `pia.sh disconnect` leaves the time in `stopped`), both with the tunnel that went away and whether the kill switch is holding the traffic, `anon.on`/`anon.off`, `net.up`/`net.down` (default

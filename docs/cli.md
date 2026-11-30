@@ -46,6 +46,7 @@ barch events status|log [n] [--filter x] [--since 7d]   # the daemon and what ha
 barch metrics list|series <metric> [--since 24h]|summary   # metrics.db: temperatures, load, boots, failures, Claude cost
 barch nas status [--no-certs]|setup   # the NAS now, through Unraid's API: array, disks, pools, containers, Unraid's warnings, certificates
 barch disk status                  # the local disks: SMART (temperature, wear, spare, media errors, self-test), btrfs counters, last scrub
+barch psu status|watch [seconds]   # the MSI power supply over USB: power, efficiency, temperature, each 12V-2x6 wire (see machine.md)
 barch fw status|clients|blocked [site] [n]|setup   # the pfSense firewalls through their REST API: gateways, IPsec, DNSBL, leases, blocks (see nas.md)
 barch agent ask "why is X slow?"   # Claude in a terminal in ~/BArch (the launcher's "a ")
 barch agent list|run|report|continue <task>   # scheduled tasks (see agent.md)

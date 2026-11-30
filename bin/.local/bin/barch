@@ -121,6 +121,7 @@ case $cmd in
   metrics) cmd_metrics "$@" ;;
   nas) cmd_nas "$@" ;;
   disk) cmd_disk "$@" ;;
+  psu) cmd_psu "$@" ;;
   fw | pfsense) cmd_fw "$@" ;;
   rgb) cmd_rgb "$@" ;;
   drop) cmd_drop "$@" ;;

@@ -337,13 +337,7 @@ design):
 
 Decided 2026-11-22, not written yet:
 
-- **PSU telemetry (Ai1300TS, USB `0db0:aa6f` on JUSB1).** A sampler of our own in
-  `agent/events.py` reading its hidraw (command `0xE0`, 62-byte reply; boboom66/msi-psu-monitor
-  and onlyjco/msi-psu-tool as protocol references, not run as root): input/output power,
-  efficiency, temperature, fan, 12 V and the current of each 12V-2x6 pin. A udev rule for the
-  hidraw, a rule in `agent/rules.json` for pin imbalance (a contact going bad on the 5090's
-  plug), `barch psu`, a chart in the System Center. During the hardware tests a small reviewed
-  script is enough to watch the pins through the GPU hour.
+- **PSU telemetry**: done (2026-11-30), `agent/psu.py`, see [agent.md](agent.md) "Automation".
 - **`windows/` in the repo:** a reviewed PowerShell post-install (the `bcdedit` task, hibernation
   and Fast Startup off, BitLocker PCR policy and status, telemetry policy, Defender off), cloned on the
   Windows side (the repo is public; Windows cannot read the LUKS disk).

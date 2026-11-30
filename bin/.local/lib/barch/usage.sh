@@ -234,6 +234,11 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               errors, self-test), the btrfs error counters and the last scrub, from the hourly
                               dump of barch-disk-health (root, system/); barch-events samples the same
                               (smart.* and btrfs.* metrics, disk.* and btrfs.* rules); exit 1 with problems
+  psu status                  the power supply over USB (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS, read only): power
+                              out and in, efficiency, temperature, fan, rails, the current of every wire of the
+                              12V-2x6 connectors and the PSU's own protection; barch-events samples the same
+                              (psu.* metrics and rules); exit 1 with problems
+  psu watch [seconds]         one line per second, the peaks at the end (Ctrl+C): for a load test
   fw status [site]            the pfSense firewalls (omni, chaos) through their REST API (agent/pfsense.py):
                               load, gateways, interfaces, IPsec tunnel, DNSBL alive, blocked connections;
                               barch-events samples the same (fw.* rules: down, reboot, gateway, tunnel, new device)

@@ -13,7 +13,12 @@ Item {
     function spanOf(r) { return parseInt(r) * (r.slice(-1) === "d" ? 86400 : 3600) }
     readonly property var s: Store.summary
     readonly property var now: s.now || ({})
-    readonly property var seriesColors: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.overlay]
+    // which of the PSU's two 12V-2x6 outputs the GPU hangs on (agent/psu.py samples only those with current)
+    readonly property int gpuCable: {
+        const last = n => { const m = Store.metricList.find(x => x.metric === "psu.c" + n + ".max"); return m ? m.ts || 1 : 0 }
+        return last(2) > last(1) ? 2 : 1
+    }
+    readonly property var seriesColors: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.overlay, Ui.text]
 
     function n(v, d) { return v === null || v === undefined ? "—" : Number(v).toFixed(d === undefined ? 0 : d) }
     function usd(v) { return v === null || v === undefined ? "—" : "US$ " + Number(v).toFixed(2) }
@@ -166,6 +171,8 @@ Item {
                 MetricChart { title: "Temperatures"; unit: "°C"; metrics: ["cpu.temp", "gpu.temp", "temp.nvme"]; labels: ["CPU", "GPU", "NVMe"] }
                 MetricChart { title: "Load"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["cpu.pct", "gpu.util", "ram.pct", "gpu.vram_pct"]; labels: ["CPU", "GPU", "RAM", "VRAM"] }
                 MetricChart { title: "GPU power"; unit: "W"; metrics: ["gpu.power"]; labels: ["GPU"] }
+                MetricChart { title: "Power supply"; unit: "W"; fixedMin: 0; metrics: ["psu.in_w", "psu.out_w", "psu.c" + page.gpuCable + ".watts"]; labels: ["from the wall", "to the PC", "GPU cable"] }
+                MetricChart { title: "GPU cable, per wire"; unit: "A"; fixedMin: 0; metrics: [1, 2, 3, 4, 5, 6].map(i => "psu.c" + page.gpuCable + ".p" + i); labels: ["1", "2", "3", "4", "5", "6"] }
                 MetricChart { title: "Network latency"; unit: "ms"; metrics: ["net.latency_ms", "vpn.latency_ms"]; labels: ["ping", "through the VPN"] }
                 MetricChart { title: "Disk"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["disk.root.pct"]; labels: ["/"] }
                 MetricChart {

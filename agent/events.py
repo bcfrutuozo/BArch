@@ -12,7 +12,8 @@ One daemon (barch-events.service) does three things:
     pfSense firewalls (agent/pfsense.py, their REST API: down, reboot, gateway, interface, IPsec,
     DNSBL, a device never seen before taking a lease) and the local disks (agent/disk.py, from the
     hourly dump of barch-disk-health: SMART failing, media errors, a failed self-test, btrfs error
-    counters growing, a scrub with errors or overdue);
+    counters growing, a scrub with errors or overdue) and the power supply (agent/psu.py, its USB
+    cable: a 12V-2x6 wire overloaded or uneven, the PSU's own protection, it stopped answering);
   * runs the rules of agent/rules.json: "when <event or metric threshold>, do <commands>", with
     notification, spoken sentence, cooldown and an optional "ask first" button.
 
@@ -53,6 +54,7 @@ sys.path.insert(0, str(HERE))        # python -I (the service, barch) leaves the
 import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
+import psu  # noqa: E402  agent/psu.py
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 
 DEFAULTS = {
@@ -609,6 +611,7 @@ class Daemon:
         self.fw_fails: dict[str, int] = {}
         self.disk_mtime = 0.0                     # health.json as last parsed (agent/disk.py)
         self.disk_rows: list[tuple[str, float]] = []
+        self.psu_fails = -1                       # -1: never answered since the start, so not missed
         self.last_prune = 0.0
         self.flags: dict[str, object] = {}        # last known state of the things that transition
         self.anon_quiet_until = 0.0               # the LAN is out of reach until then (Anonymous Mode)
@@ -995,6 +998,25 @@ class Daemon:
             self.disk_mtime = mtime
         return self.disk_rows
 
+    def sample_psu(self) -> list[tuple[str, float]]:
+        """The power supply over USB (agent/psu.py): psu.* metrics, its changes() as events (psu.pin,
+        psu.alert), psu.down after psu.DOWN_MISSES misses in a row and psu.up when it answers again.
+        A machine without one (or without the udev rule) is silent: only one that answered is missed."""
+        try:
+            snap = psu.summarize(psu.read())
+        except psu.PsuError as e:
+            if self.psu_fails >= 0:
+                self.psu_fails += 1
+                if self.psu_fails == psu.DOWN_MISSES:
+                    self.emit("psu.down", {"error": str(e), "text": f"A fonte parou de responder pelo USB: {e}"})
+            return []
+        if self.psu_fails >= psu.DOWN_MISSES:
+            self.emit("psu.up", {"text": f"A fonte ({snap['model']}) voltou a responder pelo USB"})
+        self.psu_fails = 0
+        for name, data in psu.changes(snap, self.rules.state.setdefault("psu", {})):
+            self.emit(name, data)
+        return psu.metrics(snap)
+
     def sample_fw(self) -> list[tuple[str, float]]:
         """The firewalls through their REST API (agent/pfsense.py; needs ~/.config/barch/pfsense.json,
         `barch fw setup`), each every `fw_every_s`: metrics fw.<site>.* and the events of
@@ -1254,7 +1276,7 @@ class Daemon:
                 self.cfg = self.rules.cfg
                 rows = []
                 for fn in (self.sample_system, self.sample_gpu, self.sample_net, self.sample_bar, self.sample_pods,
-                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_claude):
+                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_claude):
                     try:
                         rows += fn()
                     except Exception as e:  # noqa: BLE001

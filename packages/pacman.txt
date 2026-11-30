@@ -33,6 +33,7 @@ dotnet-sdk
 drm-info
 edk2-ovmf
 efibootmgr
+ethtool
 evolution
 fastfetch
 fd
@@ -64,6 +65,8 @@ hyprpicker
 hyprsunset
 ifuse
 inter-font
+iperf3
+iw
 iwd
 jdk17-openjdk
 jq
@@ -90,6 +93,7 @@ lld
 man-db
 mangohud
 memtest86+-efi
+memtester
 mingw-w64-gcc
 mono
 moonlight-qt
@@ -112,6 +116,7 @@ nvme-cli
 nvtop
 nwg-look
 obs-studio
+openrgb
 openssh
 pacman-contrib
 papirus-icon-theme
@@ -140,6 +145,7 @@ rtkit
 rust
 rust-bindgen
 rust-src
+s-tui
 satty
 sbctl
 seahorse
@@ -152,6 +158,7 @@ spirv-headers
 spotify-launcher
 steam
 stow
+stress-ng
 sudo
 swtpm
 systembus-notify
