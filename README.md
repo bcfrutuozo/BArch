@@ -116,8 +116,12 @@ cd ~/BArch
    ([docs/machine.md](docs/machine.md)), reboot. Fill in anything marked `REDACTED`.
 4. Build the kernel: `kernel-update -f`.
 5. Secrets and app state: with the NAS mounted and the restic password (Bitwarden) in
-   `~/.config/barch/backup/password`, `barch backup restore latest ~/.ssh ~/.gnupg ~/.config/pia ...`
-   (see [docs/backup.md](docs/backup.md)) and move the files into place.
+   `~/.config/barch/backup/password` (mode 600; not `barch backup init`, the repository exists), pick
+   this machine's last snapshot in `barch backup list` (the repository holds every machine's, so
+   `latest` may be another one's), `barch backup restore <ID> ~/.ssh ~/.gnupg ~/.config/pia ...`
+   (see [docs/backup.md](docs/backup.md)) and move the files into place. With the iCloud password
+   back, run `vdirsyncer discover icloud` once: the calendar sync skips itself until the password
+   exists and fails until the collections are discovered.
 
 `install.sh` asks which GPU drivers to install (NVIDIA, Intel, AMD, several or none; the default is what
 it detects) and `apply-system.sh` reuses the answer, so a machine without NVIDIA gets none of its
