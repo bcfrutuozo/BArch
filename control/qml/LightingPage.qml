@@ -1,0 +1,112 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import BArch.Machine
+import BArch.Ui
+
+// the lights of the Corsair keyboard and mouse: in a tone of the theme (and following it) or a color
+ColumnLayout {
+    id: page
+    property string title: ""
+    readonly property var tones: ["accent", "green", "yellow", "red", "text", "subtext", "overlay", "surface"]
+    readonly property bool custom: Lights.color.startsWith("#")
+    spacing: 0
+
+    component Line: RowLayout {
+        id: line
+        property string label: ""
+        property string hint: ""
+        default property alias content: slot.data
+        Layout.fillWidth: true
+        spacing: 14
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 1
+            Text { Layout.fillWidth: true; text: line.label; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize }
+            Text { Layout.fillWidth: true; visible: text !== ""; text: line.hint; color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2; wrapMode: Text.Wrap }
+        }
+        RowLayout { id: slot; spacing: 8 }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        Layout.margins: 16; Layout.bottomMargin: 4
+        text: page.title; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize + 6; font.bold: true
+    }
+    ScrollView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: availableWidth
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+
+            Card {
+                Layout.margins: 12; Layout.bottomMargin: 0
+                title: "Control"
+                subtitle: Lights.direct ? "nothing is written to the devices' memory: unplugged, they forget it"
+                                        : "barch-rgb.service paints, through ckb-next, and follows what is set here"
+                Line {
+                    visible: Lights.direct
+                    label: "Control the lights"
+                    hint: "Off, the keyboard and the mouse show their own profile. On, the keyboard's light key steps the brightness of both (100, 66, 33, off); its G and macro keys and the mouse's DPI buttons may do nothing."
+                    UiSwitch { checked: Lights.control; onToggled: v => Lights.setControl(v) }
+                }
+                RowLayout {
+                    visible: Lights.direct && Lights.control
+                    spacing: 8
+                    Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: Lights.running ? Ui.green : Ui.red }
+                    Text {
+                        text: Lights.running ? "running, with this window closed too, and at every logon" : "the lights service is not running"
+                        color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 1
+                    }
+                    UiButton { visible: !Lights.running; label: "Start"; small: true; onClicked: Lights.startService() }
+                }
+            }
+            Card {
+                Layout.margins: 12; Layout.topMargin: 0
+                title: "Color"
+                subtitle: page.custom ? "a color of your own" : "the theme's " + Lights.color + ", and follows it"
+                enabled: Lights.control
+                opacity: enabled ? 1 : 0.45
+                Line {
+                    label: "Lights"
+                    UiSwitch { checked: Lights.on; onToggled: v => Lights.setOn(v) }
+                }
+                Line {
+                    label: "Brightness"
+                    UiSlider { implicitWidth: 220; from: 0; to: 100; step: 1; value: Lights.brightness; onMoved: v => Lights.setBrightness(v) }
+                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Lights.brightness + " %"; color: Ui.subtext; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
+                }
+                Line {
+                    label: "Tone of the theme"
+                    Repeater {
+                        model: page.tones
+                        Rectangle {
+                            id: tone
+                            required property string modelData
+                            readonly property bool current: Lights.color === modelData
+                            implicitWidth: 28; implicitHeight: 28; radius: 14
+                            color: Ui[modelData]
+                            border.width: current ? 3 : 1
+                            border.color: current ? Ui.text : Ui.surface
+                            MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Lights.setColor(tone.modelData) }
+                            Tip { text: tone.modelData; when: tm.containsMouse }
+                        }
+                    }
+                }
+                Line {
+                    label: "Color of your own"
+                    ColorButton {
+                        value: page.custom ? "#ff" + Lights.color.slice(1) : "#ff" + String(Ui.accent).slice(-6)
+                        onPreviewed: q => Lights.setColor("#" + q.slice(-6))
+                        onPicked: q => Lights.setColor("#" + q.slice(-6))
+                    }
+                }
+            }
+        }
+    }
+}

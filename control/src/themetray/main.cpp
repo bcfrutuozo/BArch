@@ -1,0 +1,293 @@
+// barch-theme (Windows): Light / Dark / Auto in the tray, the Control Center's choice (Theme.qml) for the Windows
+// theme. Auto is light from 8 to 18; a change made elsewhere meanwhile stays until the next turn of the hours.
+// The choice is saved in ~/.local/state/quickshell/appearance, as on Linux.
+//
+//   barch-theme [light|dark|auto]      with one already running, tells it the choice
+#include "schedule.h"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <objidl.h>
+#include <shellapi.h>
+#include <wtsapi32.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace Gdiplus { using std::max; using std::min; }
+#include <gdiplus.h>
+
+namespace {
+
+enum Choice : UINT { None = 0, Light = 1, Dark = 2, Auto = 3 };
+constexpr UINT kStartup = 10, kQuit = 11;
+constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2;
+constexpr UINT_PTR kTimer = 1;
+constexpr const wchar_t *kClass = L"BArchTheme";
+constexpr const wchar_t *kPersonalize = LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)";
+constexpr const wchar_t *kRun = LR"(Software\Microsoft\Windows\CurrentVersion\Run)";
+constexpr const char *kNames[] = {"", "light", "dark", "auto"};
+
+HWND window;
+UINT taskbarCreated;
+Choice choice = Auto;
+int lastAuto = -1;          // the mode the hours last asked for
+HICON icon;
+
+// ---------------------------------------------------------------- settings
+
+std::filesystem::path statePath() {
+    wchar_t home[MAX_PATH]{};
+    GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+    return std::filesystem::path(home) / ".local" / "state" / "quickshell" / "appearance";
+}
+
+Choice parse(const std::string &s) {
+    for (UINT i = Light; i <= Auto; ++i)
+        if (s == kNames[i]) return static_cast<Choice>(i);
+    return None;
+}
+
+Choice load() {
+    std::ifstream f(statePath());
+    std::string s;
+    f >> s;
+    return parse(s);
+}
+
+void save() {
+    std::error_code e;
+    std::filesystem::create_directories(statePath().parent_path(), e);
+    std::ofstream(statePath(), std::ios::trunc) << kNames[choice] << '\n';
+}
+
+bool startsWithWindows() {
+    return RegGetValueW(HKEY_CURRENT_USER, kRun, kClass, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+}
+
+void setStartup(bool on) {
+    if (!on) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kRun, kClass);
+        return;
+    }
+    wchar_t exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    const std::wstring v = L"\"" + std::wstring(exe) + L"\"";
+    RegSetKeyValueW(HKEY_CURRENT_USER, kRun, kClass, REG_SZ, v.c_str(), static_cast<DWORD>((v.size() + 1) * sizeof(wchar_t)));
+}
+
+// ---------------------------------------------------------------- the Windows theme
+
+bool lightValue(const wchar_t *name) {
+    DWORD v = 1, n = sizeof v;
+    RegGetValueW(HKEY_CURRENT_USER, kPersonalize, name, RRF_RT_REG_DWORD, nullptr, &v, &n);
+    return v != 0;
+}
+
+void setLight(bool light) {
+    if (lightValue(L"AppsUseLightTheme") == light && lightValue(L"SystemUsesLightTheme") == light) return;
+    const DWORD v = light;
+    for (const wchar_t *name : {L"SystemUsesLightTheme", L"AppsUseLightTheme"})
+        RegSetKeyValueW(HKEY_CURRENT_USER, kPersonalize, name, REG_DWORD, &v, sizeof v);
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"ImmersiveColorSet"),
+                        SMTO_ABORTIFHUNG, 200, nullptr);
+}
+
+// sets the timer for the next turn too: nothing runs until then
+void applyAuto(bool force) {
+    KillTimer(window, kTimer);
+    if (choice != Auto) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const int mode = schedule::light(t.wHour);
+    if (force || mode != lastAuto) {
+        lastAuto = mode;
+        setLight(mode != 0);
+    }
+    SetTimer(window, kTimer, schedule::untilChange(t.wHour, t.wMinute, t.wSecond) + 500, nullptr);
+}
+
+// ---------------------------------------------------------------- tray
+
+HICON draw() {
+    using namespace Gdiplus;
+    const int size = std::max(16, GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()));
+    Bitmap bmp(size, size, PixelFormat32bppARGB);
+    {
+        Graphics g(&bmp);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.ScaleTransform(size / 16.0f, size / 16.0f);
+        const Color c = lightValue(L"SystemUsesLightTheme") ? Color(255, 30, 30, 30) : Color(255, 255, 255, 255);
+        SolidBrush brush(c);
+        Pen pen(c, 1.5f);
+        if (choice == Light) {          // sun
+            g.FillEllipse(&brush, 4.8f, 4.8f, 6.4f, 6.4f);
+            for (int i = 0; i < 8; ++i) {
+                const float a = i * 3.14159265f / 4, x = std::cos(a), y = std::sin(a);
+                g.DrawLine(&pen, 8 + x * 5.0f, 8 + y * 5.0f, 8 + x * 7.2f, 8 + y * 7.2f);
+            }
+        } else if (choice == Dark) {    // moon
+            GraphicsPath whole, bite;
+            whole.AddEllipse(1.5f, 1.5f, 13.0f, 13.0f);
+            bite.AddEllipse(6.2f, -0.8f, 11.0f, 11.0f);
+            g.SetClip(&bite, CombineModeExclude);
+            g.FillPath(&brush, &whole);
+        } else {                        // half day, half night
+            g.DrawEllipse(&pen, 1.75f, 1.75f, 12.5f, 12.5f);
+            g.FillPie(&brush, 1.75f, 1.75f, 12.5f, 12.5f, 90, 180);
+        }
+    }
+    HICON h = nullptr;
+    bmp.GetHICON(&h);
+    return h;
+}
+
+void tray(DWORD message) {
+    const HICON old = icon;
+    icon = draw();
+    NOTIFYICONDATAW n{};
+    n.cbSize = sizeof n;
+    n.hWnd = window;
+    n.uID = 1;
+    n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+    n.uCallbackMessage = kTray;
+    n.hIcon = icon;
+    wsprintfW(n.szTip, choice == Light ? L"Theme: Light" : choice == Dark ? L"Theme: Dark" : L"Theme: Auto (%s now)",
+              lightValue(L"AppsUseLightTheme") ? L"light" : L"dark");
+    // at logon the taskbar may not be there yet: TaskbarCreated adds it then
+    Shell_NotifyIconW(message, &n);
+    if (message == NIM_ADD) {
+        n.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &n);
+    }
+    if (old) DestroyIcon(old);
+}
+
+void choose(Choice c) {
+    choice = c;
+    save();
+    if (c == Auto) applyAuto(true);
+    else {
+        KillTimer(window, kTimer);
+        setLight(c == Light);
+    }
+    tray(NIM_MODIFY);
+}
+
+// menus in the system's mode: uxtheme's SetPreferredAppMode (135) and FlushMenuThemes (136), by ordinal
+void darkMenus() {
+    const HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!ux) return;
+    if (const auto set = reinterpret_cast<int(WINAPI *)(int)>(GetProcAddress(ux, MAKEINTRESOURCEA(135)))) set(1);
+    if (const auto flush = reinterpret_cast<void(WINAPI *)()>(GetProcAddress(ux, MAKEINTRESOURCEA(136)))) flush();
+}
+
+void menu(int x, int y) {
+    darkMenus();
+    wchar_t label[64];
+    wsprintfW(label, L"Auto\t%02d:00 – %02d:00", schedule::kDayStart, schedule::kNightStart);
+    const HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, Light, L"Light");
+    AppendMenuW(m, MF_STRING, Dark, L"Dark");
+    AppendMenuW(m, MF_STRING, Auto, label);
+    CheckMenuRadioItem(m, Light, Auto, choice, MF_BYCOMMAND);
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING | (startsWithWindows() ? MF_CHECKED : 0), kStartup, L"Start with Windows");
+    AppendMenuW(m, MF_STRING, kQuit, L"Quit");
+    SetForegroundWindow(window);          // or it stays open after a click elsewhere
+    const UINT c = TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, x, y, window, nullptr);
+    PostMessageW(window, WM_NULL, 0, 0);
+    DestroyMenu(m);
+    if (c >= Light && c <= Auto) choose(static_cast<Choice>(c));
+    else if (c == kStartup) setStartup(!startsWithWindows());
+    else if (c == kQuit) DestroyWindow(window);
+}
+
+LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == taskbarCreated && m != 0) {
+        tray(NIM_ADD);
+        return 0;
+    }
+    switch (m) {
+    case kTray:
+        if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT || LOWORD(l) == WM_CONTEXTMENU)
+            menu(static_cast<short>(LOWORD(w)), static_cast<short>(HIWORD(w)));
+        return 0;
+    case kChoose:
+        if (w >= Light && w <= Auto) choose(static_cast<Choice>(w));
+        return 0;
+    case WM_TIMER:
+        if (w == kTimer) applyAuto(false);
+        return 0;
+    case WM_TIMECHANGE:
+        applyAuto(false);
+        return 0;
+    case WM_POWERBROADCAST:
+        if (w == PBT_APMRESUMEAUTOMATIC) applyAuto(false);
+        return TRUE;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_UNLOCK) applyAuto(false);
+        return 0;
+    case WM_SETTINGCHANGE:
+        if (l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) tray(NIM_MODIFY);
+        return 0;
+    case WM_DESTROY: {
+        NOTIFYICONDATAW n{};
+        n.cbSize = sizeof n;
+        n.hWnd = h;
+        n.uID = 1;
+        Shell_NotifyIconW(NIM_DELETE, &n);
+        WTSUnRegisterSessionNotification(h);
+        PostQuitMessage(0);
+        return 0;
+    }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+}  // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    const Choice asked = __argc > 1 ? parse(std::filesystem::path(__wargv[1]).string()) : None;
+    const HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\BArchTheme");
+    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+        const HWND other = FindWindowW(kClass, nullptr);
+        if (other && asked) PostMessageW(other, kChoose, asked, 0);
+        return other ? 0 : 1;
+    }
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    ULONG_PTR gdi = 0;
+    const Gdiplus::GdiplusStartupInput input;
+    Gdiplus::GdiplusStartup(&gdi, &input, nullptr);
+
+    taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    WNDCLASSW c{};
+    c.lpfnWndProc = onMessage;
+    c.hInstance = instance;
+    c.lpszClassName = kClass;
+    RegisterClassW(&c);
+    // a top-level window that is never shown: message-only ones do not get broadcasts
+    window = CreateWindowExW(0, kClass, L"", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    if (!window) return 1;
+    WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
+
+    const Choice saved = load();
+    if (!saved) setStartup(true);          // the first run
+    choice = asked ? asked : saved ? saved : Auto;
+    tray(NIM_ADD);
+    choose(choice);
+
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
+    if (icon) DestroyIcon(icon);
+    Gdiplus::GdiplusShutdown(gdi);
+    return 0;
+}

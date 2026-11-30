@@ -118,6 +118,11 @@ reusing the widget's own functions.
   API, which the Torrents app (`quickshell/torrents`, `barch torrents`) reads. Never store an announce URL, only
   its host (a private tracker's carries the passkey). `quickshell/ui/Chart.qml` (lines) and `Bars.qml` are shared
   with the System Center.
+- **Collector** (`server/collector/`): its own container on the NAS (`barch-collector`, port 8341), the history of the
+  NAS and the firewalls and of what each PC pushes (Windows and Linux under one name). `store.py` is the SQLite schema
+  and every query (change it only with `tests/` passing; a schema change must migrate `data/collector.db`, it cannot be
+  rebuilt), `watch.py` samples with `agent/nas.py` and `agent/pfsense.py` (copied by `install.sh`, never written again).
+  Everything it keeps expires; a refused firewall key waits its hour in the database, across restarts.
 - **Books** (`server/books/`): no Readarr. Shelfmark (requests) -> qBittorrent/slskd/NZBGet -> Calibre-Web-Automated's
   ingest folder (ebooks, `/mnt/user/media/books`) or Audiobookshelf (`/mnt/user/media/audiobooks`). The Unraid
   templates in `templates/` are the configuration; keys go in the Unraid form, never in them. The Books app
