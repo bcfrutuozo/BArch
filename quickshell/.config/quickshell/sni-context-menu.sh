@@ -4,7 +4,7 @@
 target="$1"
 
 # Monitor que o Wine trata como principal (a origem 0,0 dele)
-WINE_PRIMARY="HDMI-A-2"
+WINE_PRIMARY="DP-1"
 
 # Origem de um monitor no espaço do XWayland, pelo nome
 xwl_origin() {

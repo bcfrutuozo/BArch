@@ -95,7 +95,6 @@ barch books fix <id> ["hint"]         # Claude takes a request no source matched
 barch video status|list [state]|show <id>   # the PT-BR pipeline on the NAS (server/video): dub muxed into each movie and episode (s<id>x<season>)
 barch video retry|skip|unskip <id> · use <id> <guid> · search <id> "query" · add <id> <url> · fix <id> ["hint"] · scan · digest · install
 barch video foreign · audit [--foreign]   # files with audio beyond the original and PT-BR (the pipeline trims them)
-barch applio [open|start|stop|status]   # Applio's web server in the background, a tray icon while it runs
 barch mic toggle|start|stop|status   # record the microphone into ~/Recording (Super+R)
 barch replay share [file] [--from 12 --to 40]
                                    # newest replay (or FILE) → <name>-share.mp4 for WhatsApp status:

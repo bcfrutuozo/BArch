@@ -84,6 +84,10 @@ The main pieces:
   headset profile (HFP/HSP, 16 kHz mono) is out of the roles and the automatic switch to it is off,
   so an app opening the microphone (Discord, a call) never degrades the music: the fifine is the
   microphone. The connected device shows its codec in the Bluetooth tile and in the bar's device list.
+- **Audio devices** (`audio/.config/wireplumber`): the output is the AirPods when connected (priority
+  3000), else the onboard 3.5 mm (2000, a USB card on the X870E); the ToneX is off on Linux
+  (`53-tonex.conf`), the fifine is input only and the default microphone. An output picked in the
+  bar is saved and beats this order: `wpctl clear-default` goes back to it.
 - **Bluetooth adapters:** two, with split roles. The AirPods misbehave when their adapter also has
   LE on, but the Xbox Series controller only pairs over LE, so `/etc/bluetooth/main.conf` says
   `ControllerMode = dual` and `barch-bt-le` (service + udev rule, re-run after a replug or resume)

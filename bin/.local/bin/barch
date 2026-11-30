@@ -131,7 +131,6 @@ case $cmd in
   aur) cmd_aur "$@" ;;
   replay) cmd_replay "$@" ;;
   mic) cmd_mic "$@" ;;
-  applio) cmd_applio "$@" ;;
   backup) cmd_backup "$@" ;;
   finance) cmd_finance "$@" ;;
   help | -h | --help) usage ;;

@@ -27,8 +27,11 @@ True for this machine only; review before using the repo elsewhere.
 - **Disk:** LUKS2 unlocked by the TPM bound to PCR 7. After firmware, dbx or Secure Boot changes
   the disk asks for the password; the bar warns and offers:
   `sudo systemd-cryptenroll /dev/nvme0n1p2 --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`
-- **Monitors:** AW3225QF on `HDMI-A-2` (4K 240 Hz, 10-bit, HDR, scale 2, the bar lives here);
-  P2723QE on `HDMI-A-1`, portrait, to the left. Values in `hypr/.config/hypr/conf/monitors.lua`
+- **Session start:** autologin on tty1 (`getty@tty1.service.d/autologin.conf`), then `~/.bash_profile`
+  (`bash/`) runs `uwsm start -e -D Hyprland hyprland.desktop`. Only there: tty2 and up (and ssh) stay plain shells, the
+  way in if Hyprland does not start.
+- **Monitors:** AW3225QF on `DP-1` (4K 240 Hz, 10-bit, HDR, scale 2, the bar lives here);
+  P2723QE on `HDMI-A-2`, portrait, to the left. Values in `hypr/.config/hypr/conf/monitors.lua`
   (`BArch.monitors`); the bar changes HDR/SDR brightness through `BArch.set_monitor(...)`.
   Every modeset of the AW costs a 3 s NVIDIA "Flip event timeout" (the HDMI 2.1 link), during which
   Hyprland answers no client: so `monitors.lua` reads the bar's saved values
@@ -57,7 +60,8 @@ True for this machine only; review before using the repo elsewhere.
   Each of those reconnects remakes the AW's lock surface, and Hyprland only gives the keyboard to a
   lock surface the pointer moves over, so with the session locked `hdr-kick.sh` ends by moving the
   cursor to the AW's center: the password field takes typing at once, no click first.
-- **Games:** Battle.net in its own prefix at `~/Games/battle.net` (games on drive `G:`).
+- **Games:** Battle.net in its own prefix at `~/Games/battle.net` (Proton in
+  `proton/<version>`, `proton/current` links to the one in use; games on drive `G:` = `/games/Battle.net`, NTFS).
   WoW has no native HDR; gamescope's inverse tone mapping didn't work nested in Hyprland
   (gamescope 3.17, Hyprland 0.56) — use the SDR brightness slider instead.
 - **Red and blue swapped in HDR games:** on NVIDIA, Hyprland shows a swapchain in `A2R10G10B10`

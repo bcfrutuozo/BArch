@@ -576,6 +576,10 @@ sudo cryptsetup close oldroot
 du -sh ~/Games/*                                # battle.net ~4 GB, 3dmark ~17 GB
 ```
 
+Without the old disk: unpack a [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom/releases)
+(check its `sha512sum`) into `~/Games/battle.net/proton/<version>`, `ln -sfn <version> proton/current`,
+then `run.sh ~/Games/battle.net/setup/Battle.net-Setup.exe` creates the prefix and installs the launcher.
+
 **b. Wipe it and make it the games disk.**
 
 ```bash
@@ -612,6 +616,7 @@ Unix permissions).
 # Battle.net: the launcher stays in ~/Games/battle.net/prefix; its G: drive, where the games
 # install, now points at the NTFS disk (the same folder is D:\Battle.net in Windows)
 mkdir -p /games/Battle.net
+rm -f ~/Games/battle.net/prefix/dosdevices/g::  # a removable device Wine may have put on G:
 ln -sfn /games/Battle.net ~/Games/battle.net/prefix/dosdevices/g:
 ~/Games/battle.net/run.sh                       # install the games again into G:\
 ```
@@ -627,9 +632,7 @@ Steam (after `install.sh`, with Steam logged in):
    ```
 3. Install the games there.
 
-Update the games path in `games/.config/gamemode.ini` (`~/Games/battle.net/games` →
-`/games/Battle.net`) and the line about drive `G:` in [docs/machine.md](docs/machine.md). In
-Windows, point Battle.net and Steam at the same folders (Battle.net → "Locate the game",
+In Windows, point Battle.net and Steam at the same folders (Battle.net → "Locate the game",
 Steam → add `D:\SteamLibrary`) instead of downloading again.
 
 ## Testing in a VM first

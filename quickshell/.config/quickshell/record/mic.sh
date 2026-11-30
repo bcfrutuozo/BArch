@@ -3,8 +3,8 @@
 #   mic.sh toggle   start, or stop and save
 #   mic.sh start | stop
 #   mic.sh status   "recording <start, seconds since 1970> <file>" or "idle"
-# pw-record from the default source (the fifine), 48 kHz mono 24-bit: what Applio and an
-# editor want, with no conversion. It runs as a transient user unit (barch-mic-record), so it
+# pw-record from the default source (the fifine), 48 kHz mono 24-bit: what an
+# editor wants, with no conversion. It runs as a transient user unit (barch-mic-record), so it
 # keeps going if the bar restarts; stopping sends SIGINT, which makes pw-record write the WAV
 # header's final sizes before exiting.
 

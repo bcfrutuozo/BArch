@@ -2,7 +2,7 @@
 -- https://wiki.hypr.land/Configuring/Basics/Monitors/
 --
 -- Os valores ficam em BArch.monitors para a barra poder mudar só um item (HDR, brilho
--- do SDR) pelo Control Center: ela chama BArch.set_monitor("HDMI-A-2", { cm = "srgb" })
+-- do SDR) pelo Control Center: ela chama BArch.set_monitor("DP-1", { cm = "srgb" })
 -- via "hyprctl eval", que reenvia o monitor completo com a mudança por cima.
 -- Edite os valores normalmente aqui; o que a barra mudar é reaplicado após cada reload.
 
@@ -34,8 +34,8 @@ BArch.monitors = {
     },
 
     -- Secundário: vertical, à esquerda
-    ["HDMI-A-1"] = {
-        output = "HDMI-A-1",
+    ["HDMI-A-2"] = {
+        output = "HDMI-A-2",
         mode = "3840x2160@60",
         position = "auto-left",
         transform = 1,
@@ -53,7 +53,7 @@ BArch.monitor_overrides = BArch.monitor_overrides or {}
 -- bar re-sent its values 1.5 s later: a second modeset, and each one on the AW costs a 3 s NVIDIA
 -- "Flip event timeout" (2026-11-25, ~6 s of a frozen compositor at login). The output is the bar's
 -- `mainOutput` (control/ControlCenter.qml).
-BArch.main_output = "HDMI-A-2"
+BArch.main_output = "DP-1"
 do
     local f = io.open((os.getenv("HOME") or "") .. "/.local/state/quickshell/display.json", "r")
     if f then

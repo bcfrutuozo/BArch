@@ -16,6 +16,7 @@ declare -A PACKAGES=(
   [nvim]=".config/nvim"
   [mpv]=".config/mpv"
   [uwsm]=".config/uwsm"
+  [bash]=".bash_profile"
   [environment]=".config/environment.d"
   [systemd]=".config/systemd/user"
   [games]="Games/battle.net/run.sh Games/3dmark/run.sh .config/gamemode.ini .local/share/applications/steam.desktop .local/share/applications/Superposition.desktop .local/share/applications/3dmark.desktop"
@@ -25,7 +26,6 @@ declare -A PACKAGES=(
   [obs]=".local/share/applications/obs-stream.desktop .local/share/applications/obs-guitarra.desktop"
   [clip]=".local/share/applications/barch-clip.desktop"
   [spotify]=".local/share/applications/spotify-launcher.desktop"
-  [applio]=".local/share/applications/applio.desktop"
 )
 
 # User services to enable on a fresh install

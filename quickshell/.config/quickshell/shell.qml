@@ -53,7 +53,6 @@ import "anon"
 import "wallpaper"
 import "polkit"
 import "voice"
-import "applio"
 
 ShellRoot {
   id: shell
@@ -158,7 +157,7 @@ ShellRoot {
     // criação do quickshell 0.3.2 ainda itera nela com iteradores não-const (detach), e a
     // iteração seguinte lê lixo e derruba a barra (SIGSEGV em Variants::updateVariants toda
     // vez que o monitor dormia, 2026-10-30). Por isso a lista fica numa propriedade própria.
-    readonly property var names: Screens.names.includes("HDMI-A-2") ? ["HDMI-A-2"] : Screens.names
+    readonly property var names: Screens.names.includes("DP-1") ? ["DP-1"] : Screens.names
     model: names
 
     PanelWindow {
@@ -432,8 +431,6 @@ ShellRoot {
 
         // o BArch Player tocando sem janela (media/PlayerTray.qml): some quando a janela está aberta
         PlayerTray {}
-        // Applio's web server while it runs (applio/ApplioTray.qml): click opens, right click stops
-        ApplioTray {}
 
         // Monitor de recursos
         PrivacyWidget {}

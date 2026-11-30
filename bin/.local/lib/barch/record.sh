@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# barch: replay, microphone recording, Applio.
+# barch: replay, microphone recording.
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 
 REPLAYS=$HOME/Videos/Replays
@@ -76,21 +76,6 @@ replay_share() {
     --argjson hdr "$hdr" --argjson capped "$capped" --argjson size "$(stat -c %s "$out")" \
     '{ok: true, file: $f, source: $src, from: $from, duration: $len, hdr: $hdr, capped: $capped, size: $size}')" \
     '"\(.file)\n\(.duration) s, \(.size / 1048576 * 10 | round / 10) MB" + (if .hdr then ", HDR tone mapped to SDR" else "" end)'
-}
-
-cmd_applio() {
-  local sh=$REPO/quickshell/.config/quickshell/applio/applio.sh sub=${1:-open}
-  case $sub in
-    open | start | stop) bash "$sh" "$sub" ;;
-    status)
-      local st url=""
-      st=$(bash "$sh" status)
-      [[ $st == running\ * ]] && { url=${st#running }; st=running; }
-      OUT=$(jq -nc --arg s "$st" --arg u "$url" '{ok: true, state: $s, url: $u}')
-      show "$OUT" 'if .url != "" then "\(.state): \(.url)" else .state end'
-      ;;
-    *) usage_error "applio open|start|stop|status" ;;
-  esac
 }
 
 cmd_mic() {

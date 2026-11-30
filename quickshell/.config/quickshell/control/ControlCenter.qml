@@ -96,8 +96,8 @@ Item {
     }
 
     // ---------- tela ----------
-    property string mainOutput: "HDMI-A-2"
-    property string sideOutput: "HDMI-A-1"
+    property string mainOutput: "DP-1"
+    property string sideOutput: "HDMI-A-2"
     property int sdrMin: 120                 // faixa do controle de brilho do SDR (nits)
     property int sdrMax: 420
     property bool hdrOn: true

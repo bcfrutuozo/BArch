@@ -10,6 +10,7 @@ aspnet-targeting-pack
 audacity
 base
 base-devel
+bc
 bear
 blender
 bluez
@@ -49,15 +50,19 @@ git
 github-cli
 gnome-keyring
 gnome-themes-extra
+gptfdisk
 gpu-screen-recorder
 grim
 gvfs
+gvfs-afc
+gvfs-gphoto2
 gvfs-mtp
 gvfs-smb
 hypridle
 hyprland
 hyprpicker
 hyprsunset
+ifuse
 inter-font
 iwd
 jdk17-openjdk
@@ -70,6 +75,7 @@ lib32-gamemode
 lib32-mangohud
 lib32-nvidia-utils
 libgepub
+libimobiledevice
 libnotify
 libopenraw
 libqalculate
@@ -80,6 +86,7 @@ limine
 linux
 linux-firmware
 linux-headers
+lld
 man-db
 mangohud
 memtest86+-efi
@@ -96,9 +103,12 @@ nmap
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
+ntfs-3g
+ntfsprogs
 nvidia-container-toolkit
 nvidia-open-dkms
 nvidia-utils
+nvme-cli
 nvtop
 nwg-look
 obs-studio
@@ -116,6 +126,7 @@ plymouth
 poppler
 python-xlib
 qemu-full
+qrencode
 qt5-wayland
 qt6-connectivity
 qt6-tools
@@ -126,6 +137,9 @@ restic
 retroarch
 ripgrep
 rtkit
+rust
+rust-bindgen
+rust-src
 satty
 sbctl
 seahorse
@@ -158,6 +172,7 @@ ttf-roboto
 tumbler
 umu-launcher
 unzip
+usbmuxd
 usbutils
 uwsm
 valgrind

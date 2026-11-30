@@ -7,6 +7,9 @@ export WINEPREFIX="$DIR/prefix"
 export PROTONPATH="$DIR/proton/current"
 export GAMEID=umu-battlenet STORE=battlenet
 export PROTON_SET_GAME_DRIVE=0
+# os jogos (G: = /games/Battle.net) ficam fora do $HOME, e o container do umu só enxerga o que
+# for exposto (STEAM_COMPAT_MOUNTS não serve: o umu sobrescreve)
+[ -d /games ] && export PRESSURE_VESSEL_FILESYSTEMS_RW=/games
 export PROTON_ENABLE_WAYLAND=1
 export PROTON_USE_NTSYNC=1
 export __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1

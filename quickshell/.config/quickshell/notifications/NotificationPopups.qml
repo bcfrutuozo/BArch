@@ -11,7 +11,7 @@ import "."
 Scope {
     id: root
 
-    property string screenName: "HDMI-A-2"    // mesmo monitor da barra
+    property string screenName: "DP-1"    // mesmo monitor da barra
     property int maxVisible: 5
     readonly property int cardWidth: 400
     readonly property var shown: Notifs.popups.slice(-maxVisible).reverse()

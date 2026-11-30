@@ -56,7 +56,7 @@ Scope {
     PanelWindow {
         id: win
         visible: false
-        screen: Quickshell.screens.find(s => s.name === "HDMI-A-2") || Quickshell.screens[0]
+        screen: Quickshell.screens.find(s => s.name === "DP-1") || Quickshell.screens[0]
         color: "transparent"
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore

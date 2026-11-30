@@ -121,12 +121,3 @@ with progress; Add to Home Screen makes it an app). Files land in `~/Downloads/i
 `barch drop setup` prints the page's link as a QR code and the Shortcut step by step; the token, port,
 folder and allowed networks are in `~/.config/barch/drop.json` (mode 600, made on the first run). The
 firewall opens TCP 8350 to this LAN only (`100.100.0.0/24`), and the service checks the address again.
-
-## Applio
-
-**Applio** (`quickshell/applio/`, "Applio" in the launcher, `barch applio`): the voice changer's web interface as a
-background server. Open starts it as a user unit (`applio`, port 6969), waits for it to answer (10-20 s the first
-time) and opens it in the browser; while it runs a voice icon sits next to the tray (dim and pulsing while it
-starts): click opens the page again, right click stops the server (one started by hand with `run-applio.sh` too).
-The voice models are in `~/Applications/Applio/logs`; a recording of Super+R lands in `~/Recording`, which the
-Batch tab takes as its input folder.

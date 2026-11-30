@@ -12,7 +12,7 @@ import Quickshell.Wayland
 
 Scope {
     id: root
-    property string output: "HDMI-A-2"
+    property string output: "DP-1"
     property int dwell: 180                 // ms parado no canto antes de abrir
 
     PanelWindow {

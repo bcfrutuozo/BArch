@@ -291,10 +291,6 @@ Media:
                               WhatsApp status and the like: H.264, ≤1080p30, HDR tone mapped to
                               SDR, at most 60 s; T is seconds, M:SS or H:MM:SS. Writes
                               <name>-share.mp4 next to it
-  applio [open|start|stop|status]
-                              Applio (RVC voice conversion, ~/Applications/Applio) as a
-                              background web server on :6969: open starts it and opens the
-                              browser; an icon in the bar's tray while it runs; stop ends it
   mic toggle|start|stop|status
                               record the microphone (Super+R): 48 kHz mono 24-bit WAV in
                               ~/Recording, a red mic and the time in the bar while it runs

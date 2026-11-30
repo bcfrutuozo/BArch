@@ -2,6 +2,8 @@ brave-origin-bin
 claude-code
 limine-mkinitcpio-hook
 limine-snapper-sync
+linux-cachyos
+linux-cachyos-headers
 paru-bin
 paru-bin-debug
 whisper.cpp-model-large-v3-turbo-q5_0

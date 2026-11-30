@@ -45,7 +45,7 @@ Scope {
     readonly property string home: Quickshell.env("HOME")
     readonly property string user: Quickshell.env("USER")
     property int lockedAt: Math.floor(Date.now() / 1000)            // "notifications while away"
-    readonly property string mainScreen: "HDMI-A-2"                    // primary-lock-*.png; the others, secondary-lock-*.png
+    readonly property string mainScreen: "DP-1"                    // primary-lock-*.png; the others, secondary-lock-*.png
 
     Component.onCompleted: {
         // The real lock must not reload itself when a file under lock/ is saved: a broken edit

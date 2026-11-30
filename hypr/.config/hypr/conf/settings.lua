@@ -9,7 +9,7 @@
 --              values typed as hl.config expects: integers for int options, booleans, strings,
 --              colors as "rgba(rrggbbaa)", gradients { colors = {...}, angle = N }, vec2 as
 --              {x, y}, css gaps as {top, right, bottom, left}
---   monitors   { "HDMI-A-2": { vrr = 1, ... } }  merged over BArch.monitors (conf/monitors.lua)
+--   monitors   { "DP-1": { vrr = 1, ... } }  merged over BArch.monitors (conf/monitors.lua)
 --   binds      [ { keys, command | lua, description, flags... } ]   lua = a dispatcher expression
 --   unbinds    [ "SUPER + T" ]                      binds of the files turned off
 --   animations { leaf = { enabled, speed, bezier | spring, style } }

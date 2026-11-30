@@ -10,7 +10,7 @@ import QtQuick.Effects
 Item {
     id: screenRoot
     required property var ctl              // o Lock.qml que controla esta tela
-    required property string screenName    // nome do monitor (HDMI-A-2, ...)
+    required property string screenName    // nome do monitor (DP-1, ...)
     readonly property bool primary: screenName === ctl.mainScreen
     property bool shown: false
     Component.onCompleted: { shown = true; input.forceActiveFocus() }

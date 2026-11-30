@@ -35,6 +35,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `ghostty/` | `~/.config/ghostty/config.ghostty` | Ghostty config as cmux reads it (it embeds libghostty): Ctrl+C copies a selection (^C without one), Ctrl+V pastes, Ctrl+Shift+C/V send the originals, like foot |
 | `nvim/` | `~/.config/nvim` | Neovim for C#/Avalonia and C++ (LSP, debug, build/run/test) |
 | `mpv/` | `~/.config/mpv` | Video player (HDR, NVDEC) |
+| `bash/` | `~/.bash_profile` | Starts Hyprland (uwsm) on the tty1 autologin |
 | `uwsm/`, `environment/` | `~/.config/uwsm`, `~/.config/environment.d` | Session environment (Qt theme, cursor) |
 | `systemd/` | `~/.config/systemd/user` | User services (cliphist, replay, NAS mount, voice control, BArch Drop) |
 | `bin/` | `~/.local/bin` | `barch` (CLI: the command list and globals; each area's commands in `.local/lib/barch/<area>.sh`, sourced from the repo, not stowed; [docs/cli.md](docs/cli.md)), `kernel-update`, `theme-auto`, `apps-theme`, `papirus-accent`, `nas-mount`, `keyring-wait`, `gsr-replay-saved` (the notification after a replay or recording is saved) |
@@ -42,7 +43,6 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `games/` | `~/Games/battle.net/run.sh`, `~/Games/3dmark/run.sh`, `~/.config/gamemode.ini`, `~/.local/share/applications/steam.desktop`, `Superposition.desktop`, `3dmark.desktop` | Battle.net launcher (umu + Proton-GE), 3DMark standalone on the same Proton (the UL key does not unlock the Steam app; `run.sh setup` installs from the unzipped download), gamemode rules, Superposition benchmark launcher with Qt scaling off (unscaled, its Qt5 opened 8192 px wide off screen), Steam launcher without `GDK_SCALE` (Steam would scale twice) and with `MANGOHUD=1` (the Game HUD switch shows it in every game) |
 | `clip/` | `~/.local/share/applications/barch-clip.desktop` | "Open with → BArch Clip" on any video in Thunar (hidden from menus; the launcher has its own entry); `install.sh` pins mpv as the player, or GIO would pick this entry by name |
 | `spotify/` | `~/.local/share/applications/spotify-launcher.desktop` | Spotify launcher without `GDK_SCALE` (it runs under Xwayland and already scales by `Xft.dpi`, so it scaled twice, like Steam) |
-| `applio/` | `~/.local/share/applications/applio.desktop` | **Applio** in the launcher: [Applio](https://github.com/IAHispano/Applio) (RVC voice conversion) lives outside the repo in `~/Applications/Applio` (its own Python 3.12 venv made with `uv`, never its `run-install.sh`, which runs `pacman -Syu`); the entry runs `barch applio open` ([docs/apps.md](docs/apps.md#applio)) |
 | `obs/` | `~/.local/share/applications/obs-stream.desktop`, `obs-guitarra.desktop` | OBS launchers: **OBS Stream** (profile "Stream YouTube", scenes "Jogo": screen + BRIO corner, mic, PC audio) and **OBS Guitarra** (BRIO 1080p60, the room through the fifine, HEVC); the profiles and scenes go in the backup, the recordings in `~/Videos/OBS` do not |
 | `calendar/` | `~/.config/khal`, `~/.config/vdirsyncer/config` | iCloud calendar sync (the app password stays out of the repo) |
 | `audio/` | `~/.config/pipewire`, `~/.config/wireplumber` | PipeWire rates and resampler, onboard output at 32-bit/192 kHz, Bluetooth output-only at AAC ([docs/bar.md](docs/bar.md)), fifine mic as input only |
@@ -72,7 +72,7 @@ Around it, apps with their own window and services, each with its page:
 
 | Page | What |
 |---|---|
-| [docs/apps.md](docs/apps.md) | Hyprland Settings (every option of the installed version), System Center, Packages, Audio Mixer, Clip (video editor), BArch Drop (files from the iPhone), Applio |
+| [docs/apps.md](docs/apps.md) | Hyprland Settings (every option of the installed version), System Center, Packages, Audio Mixer, Clip (video editor), BArch Drop (files from the iPhone) |
 | [docs/network.md](docs/network.md) | systemd-networkd, iwd and systemd-resolved (no NetworkManager), NTP from the pfSense, the root helper of the VPN |
 | [docs/privacy.md](docs/privacy.md) | Anonymous Mode, the nftables firewall and kill switch, the PIA VPN |
 | [docs/theme.md](docs/theme.md) | Palettes, the palette editor, what is generated from them, RGB lighting, the wallpapers |

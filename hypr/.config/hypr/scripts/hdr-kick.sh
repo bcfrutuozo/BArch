@@ -25,8 +25,8 @@
 # (2026-11-02 14:31). So `sleep` (hypridle before_sleep_cmd) turns the output off before the
 # machine sleeps, and `resume` (after_sleep_cmd) waits until the GPU and the side monitor are
 # back and only then turns the AW on, as if it had been plugged in later: a fresh connect.
-MON="HDMI-A-2"
-SIDE="HDMI-A-1"
+MON="DP-1"
+SIDE="HDMI-A-2"
 METHOD="${1:-modeset}"   # modeset | dpms | sleep | resume
 
 RUNDIR="${XDG_RUNTIME_DIR:-/tmp}"

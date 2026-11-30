@@ -24,7 +24,7 @@ Singleton {
 
     readonly property string dir: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     readonly property string stateFile: Quickshell.env("HOME") + "/.local/state/quickshell/wallpaper.json"
-    readonly property var names: ({ "HDMI-A-2": "primary" })      // os outros monitores: secondary (retrato)
+    readonly property var names: ({ "DP-1": "primary" })      // os outros monitores: secondary (retrato)
     readonly property string defaultScene: "mountains"
 
     // ---- paleta ----
