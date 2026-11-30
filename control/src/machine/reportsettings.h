@@ -17,7 +17,9 @@ struct Conf {
     bool ok() const { return !url.isEmpty() && !token.isEmpty(); }
 };
 
-inline QString path() { return QDir::homePath() + QStringLiteral("/.config/barch/collector.json"); }
+inline QString path() { return qEnvironmentVariable("BARCH_COLLECTOR_CONF", QDir::homePath() + QStringLiteral("/.config/barch/collector.json")); }
+// what was already notified
+inline QString seenPath() { return qEnvironmentVariable("BARCH_NOTICES_STATE", QDir::homePath() + QStringLiteral("/.local/state/barch/notices.json")); }
 
 inline Conf read() {
     QFile f(path());

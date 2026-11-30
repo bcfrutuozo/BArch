@@ -206,14 +206,17 @@ class Store:
             self.db.commit()
 
     def prune(self, raw_days: int, events_days: int):
-        """Fold raw samples older than raw_days into hourly averages, drop old events."""
+        """Fold raw samples older than raw_days into hourly averages, drop old events. Whole hours only:
+        one cut in the middle would be folded in two halves (and a half already there is added to)."""
         now = int(time.time())
-        cutoff = now - raw_days * 86400
+        cutoff = (now - raw_days * 86400) // 3600 * 3600
         with self.lock:
             self.db.execute("""
-                INSERT OR REPLACE INTO hourly
+                INSERT INTO hourly
                 SELECT (ts / 3600) * 3600, metric, avg(value), min(value), max(value), count(*)
-                FROM samples WHERE ts < ? GROUP BY metric, ts / 3600""", (cutoff,))
+                FROM samples WHERE ts < ? GROUP BY metric, ts / 3600
+                ON CONFLICT (metric, ts) DO UPDATE SET avg = (avg * n + excluded.avg * excluded.n) / (n + excluded.n),
+                  min = min(min, excluded.min), max = max(max, excluded.max), n = n + excluded.n""", (cutoff,))
             self.db.execute("DELETE FROM samples WHERE ts < ?", (cutoff,))
             self.db.execute("DELETE FROM hourly WHERE ts < ?", (now - 400 * 86400,))
             self.db.execute("DELETE FROM events WHERE ts < ? AND event NOT IN ('boot')", (now - events_days * 86400,))
