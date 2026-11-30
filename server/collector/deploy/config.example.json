@@ -1,0 +1,10 @@
+{
+  "_doc": "Collector settings (copied to appdata/barch-collector/config.json once; edit it there). The token goes in secrets.json, the NAS's and the firewalls' keys in nas.json and pfsense.json next to it, never here. Every key has a default in service.py.",
+  "db": "/config/data/collector.db",
+  "port": 8341,
+  "nas_every_s": 300,
+  "fw_every_s": 300,
+  "raw_days": 7,
+  "hourly_days": 400,
+  "events_days": 180
+}

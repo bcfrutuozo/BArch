@@ -162,7 +162,10 @@ Singleton {
         api("POST", "/api/sample", d => { say("sampling now"); again.restart() })
     }
     Timer { id: again; interval: 2500; onTriggered: store.refresh() }
-    Timer { interval: 60000; running: true; repeat: true; onTriggered: store.refresh() }
+    // false while nobody looks (the control app on another page or minimized): no requests
+    property bool active: true
+    onActiveChanged: if (active && configured) refresh()
+    Timer { interval: 60000; running: store.active; repeat: true; onTriggered: store.refresh() }
 
     // ---- how numbers are written
     function bytes(v) {

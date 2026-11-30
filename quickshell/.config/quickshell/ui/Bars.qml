@@ -36,11 +36,11 @@ Item {
 
     function css(c, a) { return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + (a === undefined ? c.a : a) + ")" }
     function fmt(v) { return format ? format(v) : (Math.abs(v) >= 100 ? String(Math.round(v)) : v.toFixed(1)) }
-    function label(t, long) {
+    function label(t, full) {
         const d = new Date(t * 1000)
-        if (kind === "hour") return Qt.formatDateTime(d, long ? "dd/MM HH:00" : "HH:00")
+        if (kind === "hour") return Qt.formatDateTime(d, full ? "dd/MM HH:00" : "HH:00")
         if (kind === "month") return Qt.formatDateTime(d, "MMM yyyy")
-        return (long && kind === "week" ? "week of " : "") + Qt.formatDateTime(d, "dd/MM")
+        return (full && kind === "week" ? "week of " : "") + Qt.formatDateTime(d, "dd/MM")
     }
 
     Canvas {

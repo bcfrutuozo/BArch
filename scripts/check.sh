@@ -122,6 +122,14 @@ if [ -d server/torrents ]; then
   ((fail)) || ok "compiles, tests pass"
 fi
 
+step "Collector (server/collector)"
+if [ -d server/collector ]; then
+  python3 -m compileall -q server/collector/barch_collector >/dev/null || problem "collector: python does not compile"
+  python3 -m unittest discover -s server/collector/tests -q >/dev/null 2>&1 || problem "collector: unit tests fail (python3 -m unittest discover -s server/collector/tests)"
+  find server/collector agent -name __pycache__ -prune -exec rm -rf {} +
+  ((fail)) || ok "compiles, tests pass"
+fi
+
 step "qBittorrent router (server/qbrouter)"
 if [ -d server/qbrouter ]; then
   python3 -m compileall -q server/qbrouter/barch_qbrouter >/dev/null || problem "qbrouter: python does not compile"

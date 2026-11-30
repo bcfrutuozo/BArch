@@ -1,0 +1,174 @@
+# BArch Control: one window that controls the machine, the same on Linux and Windows (Qt Quick, Vulkan).
+# The pages come straight from ../quickshell (nothing is copied); src/compat stands in for the few
+# Quickshell types they use. See README.md.
+cmake_minimum_required(VERSION 3.24)
+project(barch-control VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
+qt_standard_project_setup(REQUIRES 6.8)
+
+set(QS "${CMAKE_CURRENT_SOURCE_DIR}/../quickshell/.config/quickshell")
+
+# ---- the Quickshell types the pages use (URIs Quickshell and Quickshell.Io)
+qt_add_library(compat_core STATIC)
+qt_add_qml_module(compat_core
+    URI Quickshell
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell"
+    SOURCES src/compat/quickshell.h src/compat/quickshell.cpp)
+target_link_libraries(compat_core PUBLIC Qt6::Core Qt6::Qml)
+target_include_directories(compat_core PUBLIC src/compat)
+
+qt_add_library(compat_io STATIC)
+qt_add_qml_module(compat_io
+    URI Quickshell.Io
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell/Io"
+    SOURCES src/compat/fileview.h src/compat/fileview.cpp src/compat/process.h src/compat/process.cpp)
+target_link_libraries(compat_io PUBLIC Qt6::Core Qt6::Qml)
+target_include_directories(compat_io PUBLIC src/compat)
+
+# ---- the machine itself: the power supply (no Qt in the protocol, so the tests and the tool need none)
+add_library(machine_core STATIC src/machine/corsair.cpp src/machine/corsair.h src/machine/psu.cpp src/machine/psu.h src/machine/hid.h)
+target_include_directories(machine_core PUBLIC src/machine)
+if(WIN32)
+    target_sources(machine_core PRIVATE src/machine/hid_win.cpp)
+    target_link_libraries(machine_core PUBLIC hid setupapi)
+else()
+    target_sources(machine_core PRIVATE src/machine/hid_linux.cpp)
+endif()
+if(MSVC)
+    target_compile_options(machine_core PUBLIC /utf-8)
+endif()
+qt_add_library(machine STATIC)
+qt_add_qml_module(machine
+    URI BArch.Machine
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Machine"
+    SOURCES src/machine/lightsettings.h src/machine/lightsmodel.h src/machine/lightsmodel.cpp src/machine/psumodel.h src/machine/psumodel.cpp src/machine/reportmodel.h src/machine/reportmodel.cpp src/machine/reportsettings.h)
+target_link_libraries(machine PRIVATE machine_core Qt6::Core Qt6::Qml)
+target_include_directories(machine PUBLIC src/machine)
+
+add_executable(barch-psu src/machine/psu_tool.cpp)
+target_link_libraries(barch-psu PRIVATE machine_core)
+add_executable(barch-rgb src/machine/rgb_tool.cpp)
+target_link_libraries(barch-rgb PRIVATE machine_core)
+
+# the lights with no window (on Linux barch-rgb.service does it)
+if(WIN32)
+    qt_add_executable(barch-lightsd WIN32 src/lightsd/main.cpp src/lightsd/lightsd.h src/lightsd/lightsd.cpp)
+    target_link_libraries(barch-lightsd PRIVATE machine_core Qt6::Core)
+    # this PC's readings to the collector on the NAS (on Linux barch-events has them)
+    qt_add_executable(barch-reportd WIN32 src/reportd/main.cpp src/reportd/minute.h)
+    target_link_libraries(barch-reportd PRIVATE machine_core Qt6::Core Qt6::Network)
+    # the Windows theme in the tray: no Qt, no runtime to install next to it
+    add_executable(barch-theme WIN32 src/themetray/main.cpp src/themetray/schedule.h)
+    target_link_libraries(barch-theme PRIVATE gdiplus wtsapi32 shell32 user32 gdi32 advapi32)
+    target_compile_definitions(barch-theme PRIVATE UNICODE _UNICODE)
+    set_target_properties(barch-theme PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    target_compile_options(barch-theme PRIVATE /utf-8)
+endif()
+
+enable_testing()
+add_executable(test_psu tests/test_psu.cpp)
+target_link_libraries(test_psu PRIVATE machine_core)
+add_test(NAME psu COMMAND test_psu)
+add_executable(test_corsair tests/test_corsair.cpp)
+target_link_libraries(test_corsair PRIVATE machine_core)
+add_test(NAME corsair COMMAND test_corsair)
+add_executable(test_report tests/test_report.cpp)
+target_include_directories(test_report PRIVATE src/reportd)
+target_link_libraries(test_report PRIVATE machine_core)
+add_test(NAME report COMMAND test_report)
+add_executable(test_schedule tests/test_schedule.cpp)
+target_include_directories(test_schedule PRIVATE src/themetray)
+add_test(NAME schedule COMMAND test_schedule)
+
+# ---- one QML module per section, from the files of its Quickshell app
+# barch_section(<target> <uri> <quickshell folder> UI <shared controls> PAGES <files of the folder> LOCAL <files of this app>)
+# Ui.qml and Store.qml are singletons.
+function(barch_section target uri dir)
+    cmake_parse_arguments(A "" "" "UI;PAGES;LOCAL" ${ARGN})
+    set(sources)
+    set(files)
+    foreach(f IN LISTS A_UI)
+        list(APPEND sources "${QS}/ui/${f}")
+    endforeach()
+    foreach(f IN LISTS A_PAGES)
+        list(APPEND sources "${QS}/${dir}/${f}")
+    endforeach()
+    foreach(f IN LISTS A_LOCAL)
+        list(APPEND sources "${CMAKE_CURRENT_SOURCE_DIR}/${f}")
+    endforeach()
+    # Qt's generators want the files under the build's own tree: mirrored there, again when one changes
+    foreach(f IN LISTS sources)
+        get_filename_component(name "${f}" NAME)
+        set(out "${CMAKE_CURRENT_BINARY_DIR}/sections/${dir}/${name}")
+        configure_file("${f}" "${out}" COPYONLY)
+        list(APPEND files "${out}")
+    endforeach()
+    foreach(f IN LISTS files)
+        get_filename_component(name "${f}" NAME)
+        set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+        if(name STREQUAL "Ui.qml" OR name STREQUAL "Store.qml")
+            set_source_files_properties("${f}" PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+        endif()
+    endforeach()
+    string(REPLACE "." "/" path "${uri}")
+    qt_add_library(${target} STATIC)
+    qt_add_qml_module(${target}
+        URI ${uri}
+        VERSION 1.0
+        OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/${path}"
+        DEPENDENCIES QtQuick
+        QML_FILES ${files})
+    target_link_libraries(${target} PRIVATE Qt6::Quick)
+endfunction()
+
+# the shared controls, for this app's own pages
+barch_section(section_ui BArch.Ui ui
+    UI    Badge.qml Card.qml Chart.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiField.qml UiSlider.qml UiSwitch.qml)
+
+barch_section(section_torrents BArch.Torrents torrents
+    UI    Badge.qml Bars.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
+    PAGES HistoryPanel.qml OverviewPage.qml SourcesPage.qml Store.qml TorrentsPage.qml)
+
+# the NAS and the firewalls as the System Center shows them, with a Store that asks the collector
+barch_section(section_house BArch.House center
+    UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiSwitch.qml
+    PAGES FirewallPage.qml NasPage.qml
+    LOCAL qml/house/HistoryPage.qml qml/house/Store.qml)
+
+# ---- the app
+qt_add_executable(barch-control WIN32 src/main.cpp)
+qt_add_qml_module(barch-control
+    URI BArch.Control
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
+    DEPENDENCIES QtQuick
+    QML_FILES qml/HouseSection.qml qml/Main.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/TorrentsSection.qml)
+target_link_libraries(barch-control PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
+    compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin machine machineplugin)
+
+# Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
+# SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.
+if(WIN32)
+    include(FetchContent)
+    set(NF "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1")
+    FetchContent_Declare(symbols_font URL "${NF}/NerdFontsSymbolsOnly.zip" DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+    FetchContent_Declare(mono_font URL "${NF}/JetBrainsMono.zip" DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+    FetchContent_MakeAvailable(symbols_font mono_font)
+    set(fonts "${symbols_font_SOURCE_DIR}/SymbolsNerdFont-Regular.ttf"
+              "${mono_font_SOURCE_DIR}/JetBrainsMonoNerdFont-Regular.ttf")
+    foreach(f IN LISTS fonts)
+        get_filename_component(name "${f}" NAME)
+        set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+    endforeach()
+    qt_add_resources(barch-control fonts PREFIX /fonts FILES ${fonts})
+endif()
+
+install(TARGETS barch-control RUNTIME DESTINATION bin)
