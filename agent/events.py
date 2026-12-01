@@ -13,7 +13,8 @@ One daemon (barch-events.service) does three things:
     DNSBL, a device never seen before taking a lease) and the local disks (agent/disk.py, from the
     hourly dump of barch-disk-health: SMART failing, media errors, a failed self-test, btrfs error
     counters growing, a scrub with errors or overdue) and the power supply (agent/psu.py, its USB
-    cable: a 12V-2x6 wire overloaded or uneven, the PSU's own protection, it stopped answering);
+    cable: a 12V-2x6 wire overloaded or uneven, the PSU's own protection, it stopped answering)
+    and BArch itself (agent/repo.py, once per start: something newer on GitHub, or only here);
   * runs the rules of agent/rules.json: "when <event or metric threshold>, do <commands>", with
     notification, spoken sentence, cooldown and an optional "ask first" button.
 
@@ -55,6 +56,7 @@ import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
 import psu  # noqa: E402  agent/psu.py
+import repo  # noqa: E402  agent/repo.py
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 
 DEFAULTS = {
@@ -1020,6 +1022,20 @@ class Daemon:
             self.emit(name, data)
         return psu.metrics(snap)
 
+    def watch_repo(self):
+        """BArch against GitHub (agent/repo.py), in its own thread: once per start of the daemon, tried
+        again until GitHub answers. Events repo.update and repo.local."""
+        self.stop.wait(repo.FIRST_S)
+        for _ in range(repo.TRIES):
+            if self.stop.is_set():
+                return
+            st = repo.check()
+            if st:
+                for name, data in repo.events(st):
+                    self.emit(name, data)
+                return
+            self.stop.wait(repo.RETRY_S)
+
     def sample_fw(self) -> list[tuple[str, float]]:
         """The firewalls through their REST API (agent/pfsense.py; needs ~/.config/barch/pfsense.json,
         `barch fw setup`), each every `fw_every_s`: metrics fw.<site>.* and the events of
@@ -1270,6 +1286,7 @@ class Daemon:
     def loop(self):
         log(f"{len(self.rules.rules)} rules, sampling every {self.cfg['interval_s']}s → {DB_FILE}")
         threading.Thread(target=self.hypr_thread, daemon=True).start()
+        threading.Thread(target=self.watch_repo, daemon=True).start()
         self.watch_files(first=True)
         self.emit("startup", {"boot_age_s": int(float(open('/proc/uptime').readline().split()[0]))})
         while not self.stop.is_set():

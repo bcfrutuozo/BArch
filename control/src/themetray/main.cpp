@@ -1,9 +1,11 @@
 // barch-theme (Windows): Light / Dark / Auto in the tray, the Control Center's choice (Theme.qml) for the Windows
 // theme. Auto is light from 8 to 18; a change made elsewhere meanwhile stays until the next turn of the hours.
 // The choice is saved in ~/.local/state/quickshell/appearance, as on Linux.
+// At logon it also looks for a newer BArch on GitHub and offers it (update.h; barch-events does on Linux).
 //
 //   barch-theme [light|dark|auto]      with one already running, tells it the choice
 #include "schedule.h"
+#include "update.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -17,7 +19,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
+#include <thread>
 
 namespace Gdiplus { using std::max; using std::min; }
 #include <gdiplus.h>
@@ -25,8 +29,8 @@ namespace Gdiplus { using std::max; using std::min; }
 namespace {
 
 enum Choice : UINT { None = 0, Light = 1, Dark = 2, Auto = 3 };
-constexpr UINT kStartup = 10, kQuit = 11;
-constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2;
+constexpr UINT kStartup = 10, kQuit = 11, kUpdate = 12;
+constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2, kChecked = WM_APP + 3;
 constexpr UINT_PTR kTimer = 1;
 constexpr const wchar_t *kClass = L"BArchTheme";
 constexpr const wchar_t *kPersonalize = LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)";
@@ -38,6 +42,8 @@ UINT taskbarCreated;
 Choice choice = Auto;
 int lastAuto = -1;          // the mode the hours last asked for
 HICON icon;
+update::Status barch;       // as last checked
+bool checking = false;      // a check or an update is running
 
 // ---------------------------------------------------------------- settings
 
@@ -179,6 +185,58 @@ void choose(Choice c) {
     tray(NIM_MODIFY);
 }
 
+// ---------------------------------------------------------------- BArch's own updates
+
+enum class Ask : WPARAM { Startup, Menu, Updated };
+
+std::wstring wide(const std::string &s) {
+    std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), static_cast<int>(w.size()));
+    return w;
+}
+
+void balloon(const wchar_t *title, const std::wstring &body) {
+    NOTIFYICONDATAW n{};
+    n.cbSize = sizeof n;
+    n.hWnd = window;
+    n.uID = 1;
+    n.uFlags = NIF_INFO;
+    n.dwInfoFlags = NIIF_INFO;
+    lstrcpynW(n.szInfoTitle, title, ARRAYSIZE(n.szInfoTitle));
+    lstrcpynW(n.szInfo, body.c_str(), ARRAYSIZE(n.szInfo));
+    Shell_NotifyIconW(NIM_MODIFY, &n);
+}
+
+// off the window's thread; the answer comes back as kChecked
+void look(Ask ask) {
+    if (checking) return;
+    checking = true;
+    std::thread([ask] {
+        auto s = std::make_unique<update::Status>();
+        if (ask == Ask::Updated) update::apply();
+        for (int i = 0; i < (ask == Ask::Startup ? 30 : 1) && !s->ok; ++i) {
+            if (ask == Ask::Startup) Sleep(30000);          // the network and the taskbar come up first
+            *s = update::check();
+        }
+        if (PostMessageW(window, kChecked, static_cast<WPARAM>(ask), reinterpret_cast<LPARAM>(s.get()))) s.release();
+    }).detach();
+}
+
+void checked(Ask ask, const update::Status &s) {
+    checking = false;
+    if (s.ok) barch = s;
+    if (!s.ok) {
+        if (ask == Ask::Menu) balloon(L"BArch", L"GitHub did not answer.");
+    } else if (ask == Ask::Updated) {          // its console said how it went
+    } else if (s.available()) {
+        balloon(L"BArch update", wide(s.text) + (s.local.empty() ? L"" : L"\nOnly here: " + wide(s.local)) + L"\nClick to update.");
+    } else if (!s.local.empty()) {
+        balloon(L"BArch: not on both systems yet", L"Only here: " + wide(s.local));
+    } else if (ask == Ask::Menu) {
+        balloon(L"BArch", L"This is the newest version.");
+    }
+}
+
 // menus in the system's mode: uxtheme's SetPreferredAppMode (135) and FlushMenuThemes (136), by ordinal
 void darkMenus() {
     const HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -197,6 +255,7 @@ void menu(int x, int y) {
     AppendMenuW(m, MF_STRING, Auto, label);
     CheckMenuRadioItem(m, Light, Auto, choice, MF_BYCOMMAND);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING | (checking ? MF_GRAYED : 0), kUpdate, barch.available() ? L"Update BArch" : L"Check for BArch updates");
     AppendMenuW(m, MF_STRING | (startsWithWindows() ? MF_CHECKED : 0), kStartup, L"Start with Windows");
     AppendMenuW(m, MF_STRING, kQuit, L"Quit");
     SetForegroundWindow(window);          // or it stays open after a click elsewhere
@@ -205,6 +264,7 @@ void menu(int x, int y) {
     DestroyMenu(m);
     if (c >= Light && c <= Auto) choose(static_cast<Choice>(c));
     else if (c == kStartup) setStartup(!startsWithWindows());
+    else if (c == kUpdate) look(barch.available() ? Ask::Updated : Ask::Menu);
     else if (c == kQuit) DestroyWindow(window);
 }
 
@@ -217,7 +277,13 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     case kTray:
         if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT || LOWORD(l) == WM_CONTEXTMENU)
             menu(static_cast<short>(LOWORD(w)), static_cast<short>(HIWORD(w)));
+        else if (LOWORD(l) == NIN_BALLOONUSERCLICK && barch.available()) look(Ask::Updated);
         return 0;
+    case kChecked: {
+        const std::unique_ptr<update::Status> s(reinterpret_cast<update::Status *>(l));
+        checked(static_cast<Ask>(w), *s);
+        return 0;
+    }
     case kChoose:
         if (w >= Light && w <= Auto) choose(static_cast<Choice>(w));
         return 0;
@@ -281,6 +347,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     choice = asked ? asked : saved ? saved : Auto;
     tray(NIM_ADD);
     choose(choice);
+    if (!update::script().empty()) look(Ask::Startup);
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {

@@ -148,3 +148,21 @@ barch metrics series gpu.temp --since 7d
 The System Center shows the same: **Automation** (rules with a switch each, Run, the event log)
 and **History** (the charts). Rules are plain commands, so a rule can also run a scheduled agent
 task (`barch agent run …`) or open Claude on something (`barch agent ask "…"`).
+
+## The same version on Windows and Linux
+
+Both systems follow `origin/main` on GitHub (and the current branch, when it is another one that is there too).
+`scripts/update.sh` is the same file on both (Git Bash on Windows): `check` fetches, without credentials, and says what
+is new there and what is only here (files not committed, commits not pushed or not in `main`); `apply` only
+fast-forwards, so it stops instead of overwriting a file edited here or merging two histories, and then does what
+the new files need. A step that fails is kept in `~/.local/state/barch/update-from` and tried again by the next `apply`.
+
+- **Linux:** `barch-events` checks a minute after it starts, until GitHub answers: `repo.update` (rule `repo-update`,
+  a notification with **Run**) and `repo.local` (rule `repo-local`). The update restarts `barch-voice` and
+  `barch-events` when theirs changed, and the notification at the end lists what is left for a terminal (`install.sh`,
+  `apply-system.sh`, the lock screen's relaunch). `barch repo status|update` by hand.
+- **Windows:** `barch-theme` checks at logon and shows a notification; clicking it, or **Update BArch** in its tray menu,
+  opens a console that updates, rebuilds BArch Control when it changed (close it first) and installs Dictation when it
+  changed (UAC asks). It needs barch-theme registered at logon (**Start with Windows** in its menu).
+
+Nothing is updated without a click, and nothing is ever committed or pushed by it: that is still `sync.sh`.

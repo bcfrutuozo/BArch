@@ -81,7 +81,7 @@ Desktop (through the bar):
                               language whisper knows; only Portuguese has the command table,
                               the rest goes to Claude; the Piper voice is downloaded when picked)
   voice dictate [start|stop|toggle|cancel]
-                              dictation (Super+D): records until a pause (or Super+D again), whisper
+                              dictation (Super+D): records until Super+D again, then whisper
                               writes it all, typed in the focused window and copied to the clipboard
   voice dictate lang [<code>|follow|list]
                               the dictation's language; follow (default) = the one voice control uses
@@ -239,6 +239,9 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               12V-2x6 connectors and the PSU's own protection; barch-events samples the same
                               (psu.* metrics and rules); exit 1 with problems
   psu watch [seconds]         one line per second, the peaks at the end (Ctrl+C): for a load test
+  repo status                 BArch against GitHub (scripts/update.sh): commits to bring here, what is only here;
+                              barch-events looks once per start and offers the update (repo.* rules)
+  repo update                 fast-forward to it (never over local changes) and restart what changed
   fw status [site]            the pfSense firewalls (omni, chaos) through their REST API (agent/pfsense.py):
                               load, gateways, interfaces, IPsec tunnel, DNSBL alive, blocked connections;
                               barch-events samples the same (fw.* rules: down, reboot, gateway, tunnel, new device)

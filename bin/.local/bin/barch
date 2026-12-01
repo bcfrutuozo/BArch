@@ -122,6 +122,7 @@ case $cmd in
   nas) cmd_nas "$@" ;;
   disk) cmd_disk "$@" ;;
   psu) cmd_psu "$@" ;;
+  repo) cmd_repo "$@" ;;
   fw | pfsense) cmd_fw "$@" ;;
   rgb) cmd_rgb "$@" ;;
   drop) cmd_drop "$@" ;;
