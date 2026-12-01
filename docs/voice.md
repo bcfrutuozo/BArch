@@ -18,13 +18,13 @@ and the language of the [dictation](#dictation) (Super+D).
 
 **Super+D** starts a dictation: a chime, the bar's microphone turns red and pulses, and everything the
 fifine hears is recorded (the wake word and the commands are off meanwhile, so dictating "barch
-fecha a janela" only writes it). A pause of 2.5 s after you spoke (`dictation_end_ms`), or Super+D
-again, ends it; whisper then transcribes the whole recording at once (punctuation included, up to
-`dictation_max_s`, 5 minutes) and the text is **typed into the focused window** with `wtype` and
+fecha a janela" only writes it). Super+D again ends it (with `dictation_end_ms`
+above 0, so does that much silence after you spoke); whisper then transcribes the whole recording at
+once (punctuation included, up to `dictation_max_s`, 30 minutes) and the text is **typed into the focused window** with `wtype` and
 copied to the clipboard (`dictation_output`: `type`, `clipboard` or `both`, the default). A chime
-says it is done; a low one that nothing was heard (nothing said within `dictation_wait_s`, 10 s).
+says it is done; a low one that nothing was heard (`dictation_wait_s` above 0: it gives up by itself after that long).
 **Super+Shift+D** cancels it without writing anything. It works while the voice control is paused,
-not while the session is locked, and nothing is typed if it locks before the text is ready. The text
+not while the session is locked (locking cancels it), and nothing is typed if it locks before the text is ready. The text
 shows next to the microphone for a few seconds.
 
 **Language.** By default the dictation uses the language the voice control listens in (`follow`), so
@@ -37,6 +37,30 @@ of the commands, which whisper would write back on silence.
 ```bash
 barch voice dictate                   # toggle (what Super+D runs) · start · stop · cancel
 barch voice dictate lang [<code>|follow|list]
+```
+
+### On Windows
+
+`control/dictation/` (a tray app in .NET) is the same dictation there: **Win+D** starts and ends it,
+**Win+Shift+D** cancels, and the text is typed into the focused window and copied to the clipboard. There is
+no voice control, only the dictation, and the microphone is open only while it records. Both run whisper.cpp's
+`whisper-server`, kept warm, on CUDA, with the same model (`large-v3-turbo-q5_0`), temperature 0, non-speech
+tokens suppressed (`suppress_nst`) and the same list of sentences whisper writes to silence, and both end only with
+the shortcut or after 30 minutes. They differ in:
+
+| | Linux (`voice.py`) | Windows (`control/dictation`) |
+|---|---|---|
+| whisper.cpp | Arch's `whisper-cpp` + `ggml-cuda` | the release pinned in `install.ps1` (CUDA 12.4) |
+| Settings | `quickshell/voice/config.json` | `%LOCALAPPDATA%\Dictation\config.json` |
+
+Without `ggml-cuda` (or when it does not load) Linux still works, on the CPU and slowly, and nothing says so.
+To check there: `nvidia-smi` lists `whisper-server` while the service runs.
+
+Install or update, in an administrator PowerShell (needs the .NET SDK; the first run downloads whisper.cpp and
+the model, 1.3 GB, checked against pinned hashes, and creates the task that starts it elevated at logon):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File control\dictation\install.ps1
 ```
 
 ## The daemon

@@ -1,5 +1,5 @@
-// barch-lightsd (Windows): the lights of the Corsair keyboard and mouse, with no window. BArch Control starts it
-// and registers it at logon while "Control the lights" is on; off, it gives the devices back and leaves.
+// barch-lightsd (Windows): the lights and the bound keys of the Corsair keyboard and mouse, with no window. BArch
+// Control starts it and registers it at logon while "Control the lights" is on; off, it gives the devices back and leaves.
 #include "lightsd.h"
 
 #include "lightsettings.h"

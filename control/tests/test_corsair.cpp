@@ -1,9 +1,11 @@
-// The Corsair lights: what goes out, and what never may.
+// The Corsair lights and bindable keys: what goes out, and what never may.
 #include "corsair.h"
 
 #include <cstdio>
 #include <deque>
 #include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 static int failures = 0;
@@ -56,21 +58,23 @@ int main() {
             if (r[1] == 0x40)
                 for (int i = 0; i < r[2]; i++) {
                     keys.insert(r[4 + i * 2]);
-                    CHECK(r[5 + i * 2] == (r[4 + i * 2] == 71 ? 0x40 : 0x80));          // only the light key tells software
+                    const int k = r[4 + i * 2];
+                    const bool told = k == 71 || k == 70 || k == 96 || (k >= 120 && k <= 125);          // light, profile, lock, G1-G6
+                    CHECK(r[5 + i * 2] == (told ? 0x40 : 0x80));          // nothing that types tells software
                 }
         CHECK(keys.size() == 152 && std::set<int>(keys.begin(), keys.end()).size() == 152);
     }
     {   // the light key, and only it
         std::vector<uint8_t> r(64);
         r[0] = 3;
-        CHECK(!corsair::lightKeyDown(r));
+        CHECK(!corsair::keyDown(r, 71));
         r[9] = 0x80;
-        CHECK(corsair::lightKeyDown(r));
+        CHECK(corsair::keyDown(r, 71));
         r[0] = 1;
-        CHECK(!corsair::lightKeyDown(r));
+        CHECK(!corsair::keyDown(r, 71));
         r[0] = 3;
         r[9] = 0x7F;
-        CHECK(!corsair::lightKeyDown(r) && !corsair::lightKeyDown(std::span<const uint8_t>(r).first(5)));
+        CHECK(!corsair::keyDown(r, 71) && !corsair::keyDown(std::span<const uint8_t>(r).first(5), 71));
     }
     {   // its colors: three streams and a submit per channel
         Fake f;
@@ -81,15 +85,31 @@ int main() {
         CHECK(f.sent[3] == rep({0x07, 0x28, 1, 3, 1}) && f.sent[7] == rep({0x07, 0x28, 2, 3, 1}) && f.sent[11] == rep({0x07, 0x28, 3, 3, 2}));
         CHECK(f.sent[4][4] == 2 && f.sent[8][4] == 3);
     }
-    {   // the mouse: every button given HID events, then the lights
+    {   // the mouse: the clicks stay HID, the side and top buttons report; then the lights
         Fake f;
         corsair::mouseSoftware(f);
         CHECK(f.sent.size() == 3 && f.sent[0] == rep({0x07, 0x04, 0x02}) && f.sent[2] == rep({0x07, 0x05, 0x02, 0, 1}));
         CHECK(f.sent[1][1] == 0x40 && f.sent[1][2] == 20);
-        for (int i = 0; i < 20; i++) CHECK(f.sent[1][4 + i * 2] == i + 1 && f.sent[1][5 + i * 2] == 0x80);
+        for (int i = 0; i < 20; i++) CHECK(f.sent[1][4 + i * 2] == i + 1 && f.sent[1][5 + i * 2] == (i < 5 ? 0x80 : 0x40));
         corsair::mousePaint(f, {9, 8, 7});
         const auto &p = f.sent[3];
         CHECK(p[1] == 0x22 && p[2] == 6 && p[4] == 1 && p[5] == 9 && p[24] == 6 && p[27] == 7);
+    }
+    {   // the wheel's click, bound: it reports, and left and right never do
+        Fake f;
+        corsair::mouseSoftware(f, true);
+        for (int i = 0; i < 5; i++) CHECK(f.sent[1][5 + i * 2] == (i == 2 ? 0x40 : 0x80));
+    }
+    {   // the bindable keys: the mouse's as its ids (bit + 1), all different
+        std::set<std::pair<int, int>> at;
+        std::set<std::string> names;
+        for (const auto &b : corsair::kButtons) {
+            at.insert({b.product, b.bit});
+            names.insert(b.name);
+            CHECK(b.product != corsair::kMouse || b.bit == 2 || (b.bit >= 5 && b.bit < 20));
+        }
+        CHECK(at.size() == corsair::kButtons.size() && names.size() == corsair::kButtons.size());
+        CHECK(corsair::button("thumb12") == 11 && corsair::button("mouse1") == -1);
     }
     {   // back to hardware
         Fake f;

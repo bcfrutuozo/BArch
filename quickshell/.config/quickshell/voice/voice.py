@@ -23,8 +23,8 @@ $XDG_RUNTIME_DIR/barch-voice.sock (newline-delimited JSON). Settings: config.jso
 file; intents: commands.json; the prompt of the Claude fallback: fallback.md; the languages and
 their Piper voices: languages.json (the choice is kept in ~/.local/state/barch/voice/language).
 
-Dictation: Super+D starts recording the whole microphone (commands are off meanwhile); a pause
-of dictation_end_ms after speech, or Super+D again, ends it; whisper transcribes all of it at once
+Dictation: Super+D starts recording the whole microphone (commands are off meanwhile) and Super+D
+again ends it (so does a pause of dictation_end_ms, when set); whisper transcribes all of it at once
 in the dictation language (the voice language unless one is set) and the text is typed with wtype
 into the focused window and copied to the clipboard (dictation_output).
 
@@ -169,10 +169,11 @@ DEFAULTS = {
     "project_roots": ["~/Source", "~/Projects", "~/BArch"],
     "terminal": "foot",
     # dictation (Super+D): ends after this much silence once speech was heard, gives up when nothing
-    # is said in dictation_wait_s, stops at dictation_max_s; output: "type", "clipboard" or "both"
-    "dictation_end_ms": 2500,
-    "dictation_wait_s": 10,
-    "dictation_max_s": 300,
+    # is said in dictation_wait_s (0 = never, only Super+D ends it, as in control/dictation), stops
+    # at dictation_max_s; output: "type", "clipboard" or "both"
+    "dictation_end_ms": 0,
+    "dictation_wait_s": 0,
+    "dictation_max_s": 1800,
     "dictation_output": "both",
     "dictation_prompt": "",      # words whisper should spell your way (names, jargon); never "Barch."
     "debug": False,
@@ -351,6 +352,24 @@ def read_exact(f, n: int) -> bytes | None:
     return b"".join(chunks)
 
 
+DICT_TAIL_FRAMES = 8             # recorded after Super+D: the end of the last word is still on its way
+
+
+def dictation_end(stop: str, tail: int, speech: int, silence: int, frames: int, start: int,
+                  end: int, wait: int, most: int) -> str:
+    """Does the dictation end at this frame? "" (no), "stop" (asked for), "pause", "max" or "cancel".
+    All counts in frames; `tail`: since it was asked to stop; end/wait 0 = never by itself."""
+    if stop == "cancel":
+        return "cancel"
+    if stop:
+        return "stop" if tail >= DICT_TAIL_FRAMES else ""
+    if end and speech >= start and silence >= end:
+        return "pause"                              # he stopped talking
+    if wait and speech < start and frames >= wait:
+        return "cancel"                             # nothing was said
+    return "max" if frames >= most else ""
+
+
 def wav_bytes(pcm: bytes) -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
@@ -419,9 +438,11 @@ class Whisper:
             except subprocess.TimeoutExpired:
                 self.server.kill()
 
-    def transcribe(self, pcm: bytes, lang: str = "pt", prompt: str | None = None, timeout: float = 60) -> str:
+    def transcribe(self, pcm: bytes, lang: str = "pt", prompt: str | None = None, timeout: float = 60,
+                   suppress_nst: bool = False) -> str:
         """The words in `lang` (a whisper code, or "auto"); the language whisper heard goes to
-        self.detected (a code; only the server reports it, the CLI leaves the asked one)."""
+        self.detected (a code; only the server reports it, the CLI leaves the asked one). suppress_nst: no
+        non-speech tokens (the dictation; the commands keep whisper's default)."""
         if not self.available:
             return ""
         self.detected = lang
@@ -429,16 +450,18 @@ class Whisper:
             try:
                 p = self.cfg["whisper_prompt"] if prompt is None else prompt
                 if self.server and self.server.poll() is None:
-                    return self._server(pcm, lang, p, timeout)
-                return self._cli(pcm, lang, p, timeout)
+                    return self._server(pcm, lang, p, timeout, suppress_nst)
+                return self._cli(pcm, lang, p, timeout, suppress_nst)
             except Exception as e:  # noqa: BLE001
                 log("whisper failed:", e)
                 return ""
 
-    def _server(self, pcm: bytes, lang: str, prompt: str, timeout: float) -> str:
+    def _server(self, pcm: bytes, lang: str, prompt: str, timeout: float, suppress_nst: bool) -> str:
         import urllib.request
         boundary = "----barchvoice"
         fields = {"temperature": "0.0", "response_format": "verbose_json", "language": lang, "prompt": prompt}
+        if suppress_nst:
+            fields["suppress_nst"] = "true"
         body = b""
         for k, v in fields.items():
             body += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
@@ -452,11 +475,11 @@ class Whisper:
         self.detected = LANG_BY_NAME.get(name, lang)
         return (data.get("text") or "").strip()
 
-    def _cli(self, pcm: bytes, lang: str, prompt: str, timeout: float) -> str:
+    def _cli(self, pcm: bytes, lang: str, prompt: str, timeout: float, suppress_nst: bool) -> str:
         path = RUNTIME / "barch-voice-in.wav"
         path.write_bytes(wav_bytes(pcm))
         r = run([self.cli, "-m", self.model, "-l", lang, "-t", str(self.cfg["whisper_threads"]), "-nt", "-np",
-                 *(["--prompt", prompt] if prompt else []), "-f", str(path)], timeout=max(120, timeout * 2))
+                 *(["--prompt", prompt] if prompt else []), *(["-sns"] if suppress_nst else []), "-f", str(path)], timeout=max(120, timeout * 2))
         return " ".join(line.strip() for line in r.stdout.splitlines() if line.strip())
 
 
@@ -1350,7 +1373,7 @@ class Voice:
             in_speech = False
             recent = []
             out = self.capture.stdout
-            dict_speech = dict_silence = dict_frames = 0
+            dict_speech = dict_silence = dict_frames = dict_tail = 0
             dict_end = int(self.cfg["dictation_end_ms"] / 20)
             dict_wait = int(float(self.cfg["dictation_wait_s"]) * 50)
             dict_max = int(float(self.cfg["dictation_max_s"]) * 50)
@@ -1364,7 +1387,7 @@ class Voice:
                     if time.time() < self.playing_until:
                         continue                            # the start chime
                     if not dict_frames:
-                        dict_speech = dict_silence = 0
+                        dict_speech = dict_silence = dict_tail = 0
                     dict_frames += 1
                     self.dict_buf.append(buf)
                     x = np.frombuffer(buf, dtype=np.int16).astype(np.float32)
@@ -1376,19 +1399,16 @@ class Voice:
                         dict_silence = 0
                     else:
                         dict_silence += 1
-                    why = self.dict_stop
-                    if not why and dict_speech >= start_frames and dict_silence >= dict_end:
-                        why = "stop"                        # he stopped talking
-                    elif not why and dict_speech < start_frames and dict_frames >= dict_wait:
-                        why = "cancel"                      # nothing was said
-                    elif not why and dict_frames >= dict_max:
-                        why = "stop"
+                    stop = self.dict_stop
+                    dict_tail = dict_tail + 1 if stop else 0
+                    why = dictation_end(stop, dict_tail, dict_speech, dict_silence, dict_frames, start_frames,
+                                        dict_end, dict_wait, dict_max)
                     if why:
                         pcm = b"".join(self.dict_buf)
-                        if why == "stop" and dict_silence > 15:
+                        if why == "pause" and dict_silence > 15:
                             pcm = pcm[: len(pcm) - (dict_silence - 15) * BYTES_PER_FRAME]   # keep 300 ms of the tail
                         self.dictating, self.dict_buf, self.dict_stop, dict_frames = False, [], "", 0
-                        threading.Thread(target=self._dictation_done, args=(pcm if why == "stop" else b"", why),
+                        threading.Thread(target=self._dictation_done, args=(b"" if why == "cancel" else pcm, why),
                                          daemon=True).start()
                     continue
                 dict_frames = 0
@@ -1448,7 +1468,7 @@ class Voice:
     # -- dictation
     def dictate(self, action: str = "toggle") -> dict:
         """Super+D: start recording everything the microphone hears, or end it (stop = transcribe and
-        type it, cancel = drop it). The capture loop ends it by itself after a pause."""
+        type it, cancel = drop it). The capture loop ends it by itself at dictation_max_s, after a pause if set."""
         action = action or "toggle"
         if action == "toggle":
             action = "stop" if self.dictating else "start"
@@ -1475,8 +1495,19 @@ class Voice:
             self.write_state("dictating", heard="")
             self.speaker.chime("wake")       # the loop drops frames while it plays
             self.dictating = True
+            threading.Thread(target=self._dictation_lock, args=(self.dict_buf,), daemon=True).start()
             log("dictation: start, language", self.dictation_lang())
             return {"ok": True, "dictating": True, "action": "start", "language": self.dictation_lang()}
+
+    def _dictation_lock(self, mine: list):
+        """A forgotten dictation would go on recording: locking the session cancels it."""
+        while self.dictating and self.dict_buf is mine:
+            if self.desktop.locked():
+                with self.dict_lock:
+                    if self.dictating and self.dict_buf is mine:
+                        self.dict_stop = "cancel"
+                return
+            time.sleep(2)
 
     def _dictation_done(self, pcm: bytes, why: str):
         idle = "paused" if self.paused else "listening"
@@ -1491,7 +1522,7 @@ class Voice:
         t0 = time.time()
         with self.worklock:
             text = self.whisper.transcribe(pcm, lang, prompt=str(self.cfg["dictation_prompt"]),
-                                           timeout=max(60.0, secs * 2))
+                                           timeout=max(60.0, secs * 2), suppress_nst=True)
         text = " ".join(text.split())
         log(f"dictation: {secs:.1f}s of audio, {len(text)} chars in {time.time() - t0:.1f}s [{self.whisper.detected}]")
         if not text or self.hallucinated(text) or normalize(text) in ("barch", ""):

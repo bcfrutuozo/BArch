@@ -53,7 +53,7 @@ Singleton {
                                   : state === "error" ? (error || "Error")
                                   : !whisper ? "whisper.cpp missing"
                                   : paused || state === "paused" ? "Paused"
-                                  : state === "dictating" ? "Dictating… (pause or Super+D to end)"
+                                  : state === "dictating" ? "Dictating… (Super+D to end)"
                                   : state === "transcribing" ? "Writing the dictation…"
                                   : state === "wake" ? "Listening…"
                                   : state === "followup" ? "Still listening (no \"barch\" needed)"

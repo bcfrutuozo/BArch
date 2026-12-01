@@ -31,7 +31,7 @@ int main(int argc, char *argv[]) {
     QCommandLineParser args;
     args.addHelpOption();
     args.addVersionOption();
-    args.addOption({"page", "Page to open: torrents/overview, torrents/sources, torrents/torrents, house/nas, house/firewalls, house/history, machine/psu, machine/lighting.", "page"});
+    args.addOption({"page", "Page to open: torrents/overview, torrents/sources, torrents/torrents, house/nas, house/firewalls, house/history, machine/psu, machine/lighting, machine/keys.", "page"});
     args.addOption({"grab", "Draw the window, save it as a picture and quit.", "file"});
     args.process(app);
 

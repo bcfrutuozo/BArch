@@ -42,11 +42,12 @@ void Painter::paint(quint64 job, uint rgb, bool full) {
             if (!dev) continue;
             if (full) {
                 if (k.keyboard) corsair::keyboardSoftware(*dev);
-                else corsair::mouseSoftware(*dev);
+                else corsair::mouseSoftware(*dev, wheelBound);
             }
             open.emplace_back(k.keyboard, std::move(dev));
         } catch (const std::exception &e) {
             qWarning() << "lights:" << e.what();
+            emit failed();
         }
     }
     // the mouse's side keypad only takes a color that keeps arriving: a second of frames
@@ -75,37 +76,6 @@ void Painter::release() {
     }
 }
 
-// ---------------------------------------------------------------- the light key
-
-void LightKey::begin() {
-    if (isRunning()) return;
-    try {
-        m_listener = corsair::listenKeys();
-    } catch (const std::exception &e) {
-        qWarning() << "lights: the light key:" << e.what();
-        m_listener.reset();
-    }
-    if (m_listener) start();
-}
-
-void LightKey::end() {
-    if (m_listener) m_listener->stop();
-    wait();
-    m_listener.reset();
-}
-
-void LightKey::run() {
-    bool was = false;
-    try {
-        while (const auto r = m_listener->next()) {
-            const bool down = corsair::lightKeyDown(*r);
-            if (down && !was) emit pressed();
-            was = down;
-        }
-    } catch (const std::exception &) {          // unplugged: the next apply() starts it again
-    }
-}
-
 // ---------------------------------------------------------------- service
 
 LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new Painter) {
@@ -125,15 +95,19 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, look);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, look);
-    connect(&m_key, &LightKey::pressed, this, &LightsService::step);
+    connect(&m_keyboard, &DeviceKeys::light, this, &LightsService::step);
+    connect(m_painter, &Painter::failed, this, &LightsService::retry);
+    for (const DeviceKeys *d : {&m_keyboard, &m_mouse}) connect(d, &DeviceKeys::failed, this, &LightsService::retry);
 
     watch();
+    loadKeys();
     if (lightsettings::read()["control"].toBool()) apply(true);
     else QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
 }
 
 LightsService::~LightsService() {
-    m_key.end();
+    m_keyboard.end();
+    m_mouse.end();
     ++m_painter->wanted;
     m_thread.quit();
     m_thread.wait();
@@ -141,7 +115,7 @@ LightsService::~LightsService() {
 
 // the files are replaced when written, which ends their watch: the folders' say so
 void LightsService::watch() {
-    for (const QString &p : {lightsettings::path(), themePath()}) {
+    for (const QString &p : {lightsettings::path(), themePath(), bindsettings::path()}) {
         const QFileInfo f(p);
         if (QFileInfo::exists(f.absolutePath()) && !m_watcher.directories().contains(f.absolutePath())) m_watcher.addPath(f.absolutePath());
         if (f.exists() && !m_watcher.files().contains(f.absoluteFilePath())) m_watcher.addPath(f.absoluteFilePath());
@@ -152,13 +126,34 @@ void LightsService::follow() {
     const QJsonObject o = lightsettings::read();
     if (o.isEmpty()) return;          // half written, or gone: nothing to follow
     if (!o["control"].toBool()) {
-        m_key.end();
+        m_keyboard.end();
+        m_mouse.end();
         ++m_painter->wanted;
         QMetaObject::invokeMethod(m_painter, &Painter::release, Qt::BlockingQueuedConnection);
         QCoreApplication::quit();
         return;
     }
-    if (target() != m_shown) apply(false);
+    const bool tell = loadKeys();
+    if (tell || target() != m_shown) apply(tell);
+}
+
+void LightsService::retry() {
+    if (m_retries++ < 5) m_again.start();
+}
+
+bool LightsService::loadKeys() {
+    QJsonObject o;
+    if (QFile f(bindsettings::path()); f.open(QIODevice::ReadOnly)) {
+        const auto doc = QJsonDocument::fromJson(f.readAll());
+        if (!doc.isObject()) return false;          // half written: what is in use stays
+        o = doc.object();
+    }
+    if (o == m_binds) return false;
+    m_binds = o;
+    auto config = bindsettings::parse(o);
+    const bool wheel = bindsettings::bound(config, corsair::button("mouse3"));
+    m_engine.setConfig(std::move(config));
+    return m_painter->wheelBound.exchange(wheel) != wheel;
 }
 
 // the steps the keyboard takes by itself
@@ -178,7 +173,8 @@ void LightsService::step() {
 
 void LightsService::apply(bool full) {
     m_shown = target();
-    m_key.begin();
+    m_keyboard.begin();
+    m_mouse.begin();
     const quint64 job = ++m_painter->wanted;
     QMetaObject::invokeMethod(m_painter, [p = m_painter, job, rgb = m_shown, full] { p->paint(job, rgb, full); });
 }

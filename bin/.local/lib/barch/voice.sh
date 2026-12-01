@@ -59,7 +59,7 @@ cmd_voice() {
         [[ $why == "not dictating" ]] || post "Dictation" "$why" normal barch-voice
         die "$rc" "$why"
       fi
-      show "$out" 'if .dictating then "dictating (\(.language // "")): speak, it ends after a pause or with Super+D" else "dictation: \(.action)" end' ;;
+      show "$out" 'if .dictating then "dictating (\(.language // "")): speak, Super+D ends it" else "dictation: \(.action)" end' ;;
     pause | resume | reload)
       local out
       out=$(python3 -I "$py" "$sub") || die 1 "$(jq -r '.error // "failed"' <<<"$out" 2>/dev/null)"

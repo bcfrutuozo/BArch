@@ -13,6 +13,7 @@ constexpr uint8_t kIdent = 0x01, kSpecial = 0x04, kLighting = 0x05, kMouseColor 
 constexpr uint8_t kHardware = 0x01, kSoftware = 0x02;
 constexpr uint8_t kInHid = 0x80, kInCorsair = 0x40;
 constexpr int kKeys = 152, kLeds = 168, kMouseZones = 6, kMouseButtons = 20;
+constexpr int kWheelId = 3, kFirstExtraId = 6;          // the mouse's buttons count from 1, its report from 0
 
 void settle() { std::this_thread::sleep_for(std::chrono::milliseconds(30)); }
 
@@ -23,7 +24,8 @@ Report report(std::initializer_list<uint8_t> head) {
 }
 
 // which events every key or button gives, 30 to a report
-void keyInput(hid::Device &dev, int first, int count, uint8_t (*mode)(int)) {
+template <typename Mode>
+void keyInput(hid::Device &dev, int first, int count, Mode mode) {
     for (int k = 0; k < count;) {
         Report r = report({kSet, kKeyInput});
         int pair = 0;
@@ -63,15 +65,22 @@ std::unique_ptr<hid::Device> open(uint16_t product) {
     return found ? hid::open(found->path) : nullptr;
 }
 
-std::unique_ptr<hid::Listener> listenKeys() {
-    const std::array<uint16_t, 1> products{kKeyboard};
-    const auto found = hid::find(kVendor, products, kKeysUsage);
+int button(std::string_view name) {
+    for (size_t i = 0; i < kButtons.size(); i++)
+        if (name == kButtons[i].name) return static_cast<int>(i);
+    return -1;
+}
+
+std::unique_ptr<hid::Listener> listenKeys(uint16_t product) {
+    const std::array<uint16_t, 1> products{product};
+    const auto found = hid::find(kVendor, products, product == kMouse ? kButtonsUsage : kKeysUsage);
     return found ? hid::listen(found->path) : nullptr;
 }
 
 // report 3: a bit per key
-bool lightKeyDown(std::span<const uint8_t> r) {
-    return r.size() > 1 + kLightKey / 8 && r[0] == 0x03 && (r[1 + kLightKey / 8] >> (kLightKey % 8) & 1);
+bool keyDown(std::span<const uint8_t> r, int bit) {
+    const size_t at = 1 + static_cast<size_t>(bit) / 8;
+    return r.size() > at && r[0] == 0x03 && (r[at] >> (bit % 8) & 1);
 }
 
 Info info(hid::Device &dev) {
@@ -88,7 +97,10 @@ Info info(hid::Device &dev) {
 void keyboardSoftware(hid::Device &dev) {
     send(dev, report({kSet, kSpecial, kSoftware}));
     settle();
-    keyInput(dev, 0, kKeys, [](int k) { return k == kLightKey ? kInCorsair : kInHid; });
+    keyInput(dev, 0, kKeys, [](int k) {
+        const bool bindable = std::any_of(kButtons.begin(), kButtons.end(), [k](const Button &b) { return b.product == kKeyboard && b.bit == k; });
+        return k == kLightKey || bindable ? kInCorsair : kInHid;
+    });
     send(dev, report({kSet, kLighting, kSoftware, 0, 3}));          // commits the input; 3: full brightness
     settle();
 }
@@ -107,10 +119,10 @@ void keyboardPaint(hid::Device &dev, Rgb c) {
 }
 
 // the whole mouse: with only its lights taken, its own effect draws over the color at once
-void mouseSoftware(hid::Device &dev) {
+void mouseSoftware(hid::Device &dev, bool wheelBound) {
     send(dev, report({kSet, kSpecial, kSoftware}));
     settle();
-    keyInput(dev, 1, kMouseButtons, [](int) { return kInHid; });
+    keyInput(dev, 1, kMouseButtons, [wheelBound](int id) { return id >= kFirstExtraId || (id == kWheelId && wheelBound) ? kInCorsair : kInHid; });
     send(dev, report({kSet, kLighting, kSoftware, 0, 1}));
     // as agent/rgb.py: the colors that come too soon after it are lost
     std::this_thread::sleep_for(std::chrono::milliseconds(300));

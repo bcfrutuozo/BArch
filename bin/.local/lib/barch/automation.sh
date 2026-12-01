@@ -157,3 +157,26 @@ cmd_drop() {
     *) usage_error "drop status|setup|open" ;;
   esac
 }
+
+# repo: BArch itself against GitHub (scripts/update.sh, the same on Windows)
+cmd_repo() {
+  local sub=${1:-status} out rc=0
+  case $sub in
+    status)
+      out=$(bash "$REPO/scripts/update.sh" check) || rc=$?
+      # every line is key=value; only the first = separates
+      out=$(jq -Rnc '[inputs | capture("^(?<key>[a-z]+)=(?<value>.*)$")] | from_entries
+        | with_entries(if .key | IN("behind", "unpushed", "unmerged", "dirty", "pending") then .value |= tonumber else . end)
+        | .ok = (has("error") | not)' <<<"$out") || die 1 "update.sh answered nothing readable"
+      show "$out" 'if .ok then "\(.branch) \(.head): " + (if .text != "" then .text else "the newest" end)
+        + (if .local != "" then "\nonly here: \(.local)" else "" end) else "error: \(.error)" end' ;;
+    update)
+      out=$(bash "$REPO/scripts/update.sh" apply 2>&1) || rc=$?
+      out=$(sed 's/\x1b\[[0-9;]*m//g' <<<"$out")
+      echo "$out"
+      # the warnings (what to run by hand) and how it ended
+      post "BArch update" "$(grep -E '^  [!✓✗]' <<<"$out" | sed 's/^  //')" "$( ((rc)) && echo critical || echo normal)" Automation ;;
+    *) usage_error "repo status|update" ;;
+  esac
+  return "$rc"
+}

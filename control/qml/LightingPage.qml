@@ -52,7 +52,7 @@ ColumnLayout {
                 Line {
                     visible: Lights.direct
                     label: "Control the lights"
-                    hint: "Off, the keyboard and the mouse show their own profile. On, the keyboard's light key steps the brightness of both (100, 66, 33, off); its G and macro keys and the mouse's DPI buttons may do nothing."
+                    hint: "Off, the keyboard and the mouse show their own profile. On, the keyboard's light key steps the brightness of both (100, 66, 33, off), and its G keys and the mouse's side and top buttons do what Keys and buttons says: nothing, until bound."
                     UiSwitch { checked: Lights.control; onToggled: v => Lights.setControl(v) }
                 }
                 RowLayout {
