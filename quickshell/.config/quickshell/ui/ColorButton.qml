@@ -53,6 +53,7 @@ Item {
     Popup {
         id: pop
         y: cb.height + 4
+        margins: 8          // kept inside the window, wherever the swatch is
         width: 300
         padding: 12
         modal: false
