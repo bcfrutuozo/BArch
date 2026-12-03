@@ -2,24 +2,31 @@
 // theme. Auto is light from 8 to 18; a change made elsewhere meanwhile stays until the next turn of the hours.
 // The choice is saved in ~/.local/state/quickshell/appearance, as on Linux.
 // At logon it also looks for a newer BArch on GitHub and offers it (update.h; barch-events does on Linux).
+// It also keeps the other apps' tray icons on the taskbar, and in their place after an update (traykeep.h).
 //
 //   barch-theme [light|dark|auto]      with one already running, tells it the choice
+#include "palette.h"
 #include "schedule.h"
+#include "traykeep.h"
 #include "update.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 
+#include <knownfolders.h>
 #include <objidl.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <wtsapi32.h>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -102,6 +109,27 @@ void setLight(bool light) {
         RegSetKeyValueW(HKEY_CURRENT_USER, kPersonalize, name, REG_DWORD, &v, sizeof v);
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"ImmersiveColorSet"),
                         SMTO_ABORTIFHUNG, 200, nullptr);
+}
+
+std::string readAll(const std::filesystem::path &p) {
+    std::ifstream f(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(f), {});
+}
+
+// the BArch apps' theme.json (palette.h) for the mode the apps are in now, whoever changed it; rewritten only when
+// it differs, and whole (a reader never sees half of it)
+void writeTheme() {
+    const auto palettes = update::script().parent_path().parent_path() / "quickshell" / ".config" / "quickshell" / "theme" / "palettes.json";
+    const std::string p = readAll(palettes);
+    if (p.empty()) return;
+    const auto dir = statePath().parent_path();
+    const std::string json = palette::themeJson(p, readAll(dir / "flavors.json"), !lightValue(L"AppsUseLightTheme"));
+    if (json == readAll(dir / "theme.json")) return;
+    std::error_code e;
+    std::filesystem::create_directories(dir, e);
+    const auto tmp = dir / "theme.json.tmp";
+    std::ofstream(tmp, std::ios::binary | std::ios::trunc) << json;
+    MoveFileExW(tmp.c_str(), (dir / "theme.json").c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
 // sets the timer for the next turn too: nothing runs until then
@@ -237,6 +265,201 @@ void checked(Ask ask, const update::Status &s) {
     }
 }
 
+// ---------------------------------------------------------------- the other apps' tray icons
+
+namespace keep {
+
+constexpr const wchar_t *kIcons = LR"(Control Panel\NotifyIconSettings)";
+constexpr DWORD kSettle = 1500;             // Explorer writes a new icon's key in more than one go
+constexpr ULONGLONG kHold = 120000;         // what was decided for a new icon is held this long against Explorer
+
+struct Held {
+    bool hasPromoted = false, promoted = false;
+    bool hasAfter = false;
+    uint64_t after = 0;                     // the id it stands right after (0: the first)
+    ULONGLONG until = 0;
+};
+
+std::filesystem::path stateDir() {
+    wchar_t home[MAX_PATH]{};
+    GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH);
+    return std::filesystem::path(home) / ".local" / "state" / "barch";
+}
+
+void note(const std::wstring &what) {
+    std::error_code e;
+    std::filesystem::create_directories(stateDir(), e);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char stamp[32];
+    wsprintfA(stamp, "%04d-%02d-%02d %02d:%02d:%02d ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring w = what + L"\n";
+    std::string s(WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), static_cast<int>(s.size()), nullptr, nullptr);
+    std::ofstream(stateDir() / "tray.log", std::ios::app) << stamp << s;
+}
+
+// the ids seen before; none yet means the first run, which only takes note of them
+bool loadKnown(std::set<uint64_t> &known) {
+    std::ifstream f(stateDir() / "tray-known");
+    if (!f) return false;
+    for (uint64_t id; f >> id;) known.insert(id);
+    return true;
+}
+
+void saveKnown(const std::set<uint64_t> &known) {
+    std::error_code e;
+    std::filesystem::create_directories(stateDir(), e);
+    std::ofstream f(stateDir() / "tray-known", std::ios::trunc);
+    for (uint64_t id : known) f << id << '\n';
+}
+
+// "{known folder GUID}\rest" as Explorer stores it, made a real path; empty when it cannot be
+std::wstring realPath(const std::wstring &stored) {
+    if (stored.empty() || stored[0] != L'{') return stored;
+    const size_t close = stored.find(L'}');
+    if (close == std::wstring::npos) return {};
+    GUID id;
+    if (FAILED(CLSIDFromString(stored.substr(0, close + 1).c_str(), &id))) return {};
+    PWSTR base = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &base))) out = std::wstring(base) + stored.substr(close + 1);
+    CoTaskMemFree(base);
+    return out;
+}
+
+std::wstring name(const std::wstring &path) { return std::filesystem::path(path).filename().wstring(); }
+
+std::vector<traykeep::Entry> read(HKEY root) {
+    std::vector<traykeep::Entry> out;
+    wchar_t sub[64];
+    for (DWORD i = 0;; ++i) {
+        DWORD n = ARRAYSIZE(sub);
+        const LSTATUS r = RegEnumKeyExW(root, i, sub, &n, nullptr, nullptr, nullptr, nullptr);
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS) continue;
+        traykeep::Entry e;
+        e.id = _wcstoui64(sub, nullptr, 10);
+        if (!e.id) continue;
+        wchar_t path[1024]{};
+        DWORD size = sizeof path;
+        if (RegGetValueW(root, sub, L"ExecutablePath", RRF_RT_REG_SZ, nullptr, path, &size) != ERROR_SUCCESS) continue;
+        e.path = path;
+        DWORD v = 0;
+        size = sizeof v;
+        e.promoted = RegGetValueW(root, sub, L"IsPromoted", RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS && v;
+        const std::wstring real = realPath(e.path);
+        e.exists = real.empty() || GetFileAttributesW(real.c_str()) != INVALID_FILE_ATTRIBUTES;
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+
+std::vector<uint64_t> readOrder(HKEY root) {
+    DWORD size = 0;
+    if (RegGetValueW(root, nullptr, L"UIOrderList", RRF_RT_REG_BINARY, nullptr, nullptr, &size) != ERROR_SUCCESS) return {};
+    std::vector<uint8_t> b(size);
+    if (RegGetValueW(root, nullptr, L"UIOrderList", RRF_RT_REG_BINARY, nullptr, b.data(), &size) != ERROR_SUCCESS) return {};
+    b.resize(size);
+    return traykeep::decode(b);
+}
+
+void place(std::vector<uint64_t> &order, uint64_t id, uint64_t after) {
+    order.erase(std::remove(order.begin(), order.end(), id), order.end());
+    auto at = order.begin();
+    if (after) {
+        at = std::find(order.begin(), order.end(), after);
+        if (at != order.end()) ++at;
+    }
+    order.insert(at, id);
+}
+
+void pass(HKEY root, std::set<uint64_t> &known, std::map<uint64_t, Held> &held) {
+    const auto entries = read(root);
+    const auto order = readOrder(root);
+    traykeep::Plan p = traykeep::plan(entries, known, order);
+    std::map<uint64_t, const traykeep::Entry *> byId;
+    for (const auto &e : entries) byId[e.id] = &e;
+    const ULONGLONG now = GetTickCount64();
+
+    for (const auto &[id, v] : p.promote) {
+        held[id].hasPromoted = true;
+        held[id].promoted = v;
+        held[id].until = now + kHold;
+        note(std::wstring(v ? L"shown " : L"kept hidden ") + name(byId[id]->path));
+    }
+    for (const auto &[id, old] : p.moved) {
+        const auto it = std::find(p.order.begin(), p.order.end(), id);
+        held[id].hasAfter = true;
+        held[id].after = it == p.order.begin() ? 0 : *(it - 1);
+        held[id].until = now + kHold;
+        note(L"in the place of its old version: " + byId[id]->path + L" (was " + byId[old]->path + L")");
+    }
+    // Explorer may write the key or the list again just after: what was decided stands for a while
+    for (auto it = held.begin(); it != held.end();) {
+        const auto e = byId.find(it->first);
+        if (it->second.until < now || e == byId.end()) {
+            it = held.erase(it);
+            continue;
+        }
+        const Held &h = it->second;
+        const bool planned = std::any_of(p.promote.begin(), p.promote.end(), [&](const auto &x) { return x.first == it->first; });
+        if (h.hasPromoted && !planned && e->second->promoted != h.promoted) p.promote.emplace_back(it->first, h.promoted);
+        if (h.hasAfter && (!h.after || byId.count(h.after))) {
+            const auto at = std::find(p.order.begin(), p.order.end(), it->first);
+            const bool right = at != p.order.end() && (h.after ? at != p.order.begin() && *(at - 1) == h.after : at == p.order.begin());
+            if (!right) {
+                place(p.order, it->first, h.after);
+                p.orderChanged = true;
+            }
+        }
+        ++it;
+    }
+
+    for (const auto &[id, v] : p.promote) {
+        const DWORD d = v;
+        RegSetKeyValueW(root, std::to_wstring(id).c_str(), L"IsPromoted", REG_DWORD, &d, sizeof d);
+    }
+    for (uint64_t id : p.remove) {
+        note(L"forgot " + byId[id]->path + L" (gone from disk)");
+        RegDeleteKeyW(root, std::to_wstring(id).c_str());
+    }
+    if (p.orderChanged && p.order != order) {
+        const auto b = traykeep::encode(p.order);
+        RegSetValueExW(root, L"UIOrderList", 0, REG_BINARY, b.data(), static_cast<DWORD>(b.size()));
+    }
+
+    std::set<uint64_t> now_known;
+    for (const auto &e : entries) now_known.insert(e.id);
+    for (uint64_t id : p.remove) now_known.erase(id);
+    if (now_known != known) {
+        known = std::move(now_known);
+        saveKnown(known);
+    }
+}
+
+// on its own thread for good: wakes up when the icons' keys change
+void watch() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    HKEY root;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kIcons, 0, KEY_READ | KEY_WRITE | KEY_NOTIFY, &root) != ERROR_SUCCESS) return;
+    const HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::set<uint64_t> known;
+    std::map<uint64_t, Held> held;
+    if (!loadKnown(known)) {
+        for (const auto &e : read(root)) known.insert(e.id);
+        saveKnown(known);
+    }
+    for (;;) {
+        RegNotifyChangeKeyValue(root, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changed, TRUE);
+        pass(root, known, held);
+        WaitForSingleObject(changed, INFINITE);
+        Sleep(kSettle);
+    }
+}
+
+}  // namespace keep
+
 // menus in the system's mode: uxtheme's SetPreferredAppMode (135) and FlushMenuThemes (136), by ordinal
 void darkMenus() {
     const HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -300,7 +523,10 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == WTS_SESSION_UNLOCK) applyAuto(false);
         return 0;
     case WM_SETTINGCHANGE:
-        if (l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) tray(NIM_MODIFY);
+        if (l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) {
+            tray(NIM_MODIFY);
+            writeTheme();
+        }
         return 0;
     case WM_DESTROY: {
         NOTIFYICONDATAW n{};
@@ -348,6 +574,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     tray(NIM_ADD);
     choose(choice);
     if (!update::script().empty()) look(Ask::Startup);
+    std::thread(keep::watch).detach();
+    writeTheme();
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {

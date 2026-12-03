@@ -112,6 +112,27 @@ step() { printf '\n%s%s==> %s%s\n' "$bold" "$blue" "$*" "$reset"; }
 ok()   { printf '%s  ✓ %s%s\n' "$green" "$*" "$reset"; }
 warn() { printf '%s  ! %s%s\n' "$yellow" "$*" "$reset"; }
 die()  { printf '%s  ✗ %s%s\n' "$red" "$*" "$reset" >&2; exit 1; }
+skip() { printf '  - %s\n' "$*"; }   # a check that does not apply here (not a problem)
+
+# Windows (Git Bash, the BArch Control side of the dual boot): sync.sh and check.sh run there too, without what
+# only Linux has (BARCH_WINDOWS=1). The tools come from winget (Python, jq, ShellCheck, Lua): their folders go
+# first in PATH for a shell opened before they were installed. python.org's Python is python.exe (python3 is the
+# Store's stub there) and does not default to UTF-8: python3 is a function that fixes both, exported to the
+# scripts these run (-X utf8, not PYTHONUTF8: `python -I` ignores the environment).
+BARCH_WINDOWS=0
+if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then
+  BARCH_WINDOWS=1
+  if [[ -n ${LOCALAPPDATA:-} ]]; then
+    _la=$(cygpath -u "$LOCALAPPDATA")
+    for _d in "$_la/Microsoft/WinGet/Links" "$_la"/Programs/Python/Python3*; do
+      if [[ -d $_d && :$PATH: != *":$_d:"* ]]; then PATH="$_d:$PATH"; fi
+    done
+    unset _la _d
+  fi
+  export PATH
+  python3() { python -X utf8 "$@"; }
+  export -f python3
+fi
 
 ask() {   # ask "question" -> 0 if yes
   local a
