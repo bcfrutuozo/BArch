@@ -50,7 +50,7 @@ def blocks(s: str):
 
 
 def check(path: Path, rel: str):
-    s = strip(path.read_text())
+    s = strip(path.read_text(encoding="utf-8"))
     bl = blocks(s)
     roots = []
     for t, o, c, before in bl:
@@ -102,7 +102,7 @@ def main():
     for p in sorted(root.rglob("*.qml")):
         if p.is_symlink():
             continue
-        if "pragma ComponentBehavior: Bound" not in p.read_text():
+        if "pragma ComponentBehavior: Bound" not in p.read_text(encoding="utf-8"):
             continue
         probs += check(p, str(p.relative_to(root)))
     print("\n".join(probs)) if probs else None

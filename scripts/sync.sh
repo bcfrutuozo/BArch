@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Everyday command: check the repo (scripts/check.sh), refresh package lists and system files,
-# then commit and push.
+# then commit and push. On Windows (Git Bash) the same, without the package lists and the system files,
+# which are this Linux machine's, and never with sudo.
 #   ./scripts/sync.sh "message"          # BARCH_NO_CHECK=1 skips the checks
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -8,8 +9,13 @@ source "$(dirname "$0")/lib.sh"
 
 [[ ${BARCH_NO_CHECK:-} == 1 ]] || "$REPO/scripts/check.sh" || exit 1
 
-"$REPO/scripts/update-packages.sh"
-"$REPO/scripts/collect-system.sh"
+if ((BARCH_WINDOWS)); then
+  step "Packages and system files"
+  skip "Linux's (pacman, /etc, /boot): refreshed by a sync there"
+else
+  "$REPO/scripts/update-packages.sh"
+  "$REPO/scripts/collect-system.sh"
+fi
 
 step "Git"
 cd "$REPO"

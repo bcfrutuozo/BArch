@@ -10,6 +10,13 @@ the system pieces that make this machine boot, update and recover the way it doe
 cd ~/BArch && ./scripts/sync.sh "what changed"     # never with sudo; it asks where needed
 ```
 
+On Windows (the other side of the dual boot) the same command runs in Git Bash: the checks that need Linux
+(systemd, qmllint, the rules' lint, test modules importing Linux-only modules) are reported as skipped, BArch
+Control's tests are added (`control/test-windows.bat`), and the package lists and system files are left to a sync
+on Linux. It needs Python, jq, ShellCheck and Lua from winget (`winget install Python.Python.3.14 jqlang.jq
+koalaman.shellcheck DEVCOM.Lua`) and `~/.config/barch/private.txt` copied from Linux: without it no commit leaves
+Windows.
+
 Runs `scripts/check.sh` first (bash -n and shellcheck on every script, `luac -p` on the Lua
 config, `scripts/qml-check.sh` on the QML (every qmldir complete, no broken links, the part of
 qmllint that is reliable with Quickshell's types), jq on the JSON files, `systemd-analyze verify`

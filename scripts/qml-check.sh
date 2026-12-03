@@ -14,11 +14,22 @@
 #   declared without a version), so it is not checked; -v prints all of it.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+source "$here/lib.sh"          # BARCH_WINDOWS, and python3 there
 cd "$here/../quickshell/.config/quickshell" || exit 1
 verbose=0
 [[ ${1:-} == -v ]] && verbose=1
 fail=0
 bad() { echo "  $*"; fail=1; }
+
+# the links: real ones, or, where git checks them out as small text files holding the target (Windows, with
+# core.symlinks off), the files git records as links
+declare -A link=()
+while IFS= read -r l; do link["./$l"]=1; done < <(git ls-files -s . | awk '$1 == "120000" {print $4}')
+islink() { [[ -L $1 || -n ${link[$1]:-} ]]; }
+for l in "${!link[@]}"; do
+  [[ -L $l || ! -f $l ]] && continue
+  [[ -e $(dirname "$l")/$(<"$l") ]] || bad "broken link: $l -> $(<"$l")"
+done
 
 for q in */qmldir; do
   d=${q%/qmldir}
@@ -39,6 +50,7 @@ while IFS= read -r l; do bad "broken symlink: $l"; done < <(find . -xtype l)
 # from delegates, model data only through `required property`); lock/ is left as it is: the
 # resident lock process is never reloaded by hand (see CLAUDE.md)
 while IFS= read -r f; do
+  islink "$f" && continue
   grep -q '^pragma ComponentBehavior: Bound' "$f" || bad "$f: no 'pragma ComponentBehavior: Bound'"
 done < <(find . -name '*.qml' -not -type l -not -path './lock/*')
 # under Bound a delegate reading modelData/index without declaring them throws when it is created
@@ -50,6 +62,11 @@ while IFS= read -r f; do
   grep -qE '^import Quickshell( |$)' "$f" || bad "$f: uses Quickshell.* without 'import Quickshell'"
 done < <(grep -rlE '(^|[^.A-Za-z])Quickshell\.[a-z]' --include='*.qml' . | while read -r f; do [[ -L $f ]] || echo "$f"; done)
 
+if ((BARCH_WINDOWS)); then
+  # Quickshell's types are Linux's and Qt here is another version: thousands of findings that are not
+  echo "  - qmllint runs on Linux (it needs Quickshell's types): only the qmldir checks here"
+  exit "$fail"
+fi
 QMLLINT=/usr/lib/qt6/bin/qmllint
 if [[ ! -x $QMLLINT ]]; then
   echo "  qmllint (Qt 6) not installed (pacman -S qt6-declarative): only the qmldir checks"

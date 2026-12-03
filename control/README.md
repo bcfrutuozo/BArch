@@ -31,6 +31,28 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run
   registers it at logon; `barch-theme light|dark|auto` tells the running one.
   At logon it also looks for a newer BArch on GitHub (`update.h`, `docs/agent.md`).
+  It also keeps the other apps' tray icons (`traykeep.h`): Windows 11 has no "show all icons", and an app that
+  updates to another path (WindowsApps' `Name_<version>_...`, Discord's `app-<version>`) comes back as a new icon,
+  hidden and last. Watching `HKCU\Control Panel\NotifyIconSettings`, a new icon is shown (`IsPromoted`, live) and
+  a new version takes its old one's place in `UIOrderList` and its shown or hidden state; the old key goes when its
+  executable is gone from disk. Explorer reads that order only as it starts, so the place shows at the next logon.
+  What it did: `~/.local/state/barch/tray.log`; the icons it has seen: `tray-known` there (the first run only
+  takes note, so whatever is hidden then stays hidden).
+  It is also what the bar's Theme.qml is on Linux for the BArch apps: it writes `~/.local/state/quickshell/theme.json`
+  (`palette.h`) from the repo's `palettes.json` for the mode the apps are in (flavors.json's palettes if any, else
+  Dracula and Latte), at start and whenever the mode turns, so every `Ui.qml` here (BArch Control) follows light and
+  dark live.
+- `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the
+  bar's robot of `quickshell/claude` (`docs/bar.md`). The robot is in the taskbar's ink, Fluent's caution yellow from
+  70 % and critical red from 90 % of any limit; its tooltip has the session and the week; a click opens
+  `qml/claude/Panel.qml` above it (each limit with its reset, the plan, where the week went, extra usage). The panel is
+  Windows 11's own look, not the bar's palette: a flyout like the volume and network ones (WinUI's sizes and colors,
+  Segoe UI Variable and Segoe Fluent Icons, the system's light or dark and its accent, `look.h`), on the solid
+  background flyouts fall back to, with the round corners, border and shadow DWM draws (DWM's acrylic is not applied
+  to a tool popup: it showed gray). It asks Anthropic's OAuth usage endpoint with
+  this machine's Claude Code login (`~/.claude/.credentials.json`; the token never leaves `model.cpp` and is never
+  refreshed here) every five minutes; `usage.h` turns the answer into what the panel reads, as `usage.py` does.
+  The first run registers it at logon (**Start with Windows** in its menu); `barch-claude` again opens the panel.
 - `dictation/` (Windows, .NET, elevated): Win+D dictation, the Windows half of `docs/voice.md`'s Super+D. Not part of the
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
 - `qml/`: the sidebar and what surrounds a section's pages.

@@ -9,6 +9,8 @@ source "$(dirname "$0")/lib.sh"
 list=${BARCH_PRIVATE:-$HOME/.config/barch/private.txt}
 step "Private patterns"
 if [[ ! -s $list ]]; then
+  # a Windows install starts without it, and the repo is public: no commit from there until it is copied over
+  ((BARCH_WINDOWS)) && die "$list is missing or empty: copy it from Linux (or restore it from the backup) before committing from Windows."
   warn "$list is missing or empty: nothing private is checked (one regex per line, e.g. example\\.com)"
   exit 0
 fi

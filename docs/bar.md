@@ -67,6 +67,8 @@ The main pieces:
   books and video agents), with buttons to the Center's History and Agent pages. Every 5 minutes and on open;
   `barch-events` keeps `claude.session.pct`, `claude.week.pct` and `claude.fable.pct` in the metrics and warns at
   90 % of the window, 85 % of the week or of the Fable share (rules `claude-*`).
+  On Windows the same robot sits in the tray (`barch-claude`, `control/README.md`), and its panel is a Windows 11
+  flyout (Fluent, the system's mode and accent) with the same limits; it reads the plan only (no agents run there).
 - **Inbox** (`quickshell/inbox/`, `barch inbox`): what waits for a decision of yours, in one place: the music
   pipeline's review queue (and how many of those wait only on a year-only date, which one button in the
   Music app settles: **Accept the year for N albums**, `barch music accept-year [--dry-run]`), the library
