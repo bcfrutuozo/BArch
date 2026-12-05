@@ -20,7 +20,6 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
-#include <QScreen>
 #include <QSettings>
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -31,6 +30,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellscalingapi.h>
 
 namespace {
 
@@ -135,19 +135,24 @@ int main(int argc, char *argv[]) {
     };
     QObject::connect(&model, &UsageModel::changed, paint);
 
-    // the panel: 12 px above the taskbar like Windows' flyouts, over the icon; it goes away when it loses the focus
+    // the panel: 12 px above the taskbar like Windows' flyouts, over the icon; it goes away when it loses the focus.
+    // Placed in physical pixels from what Windows says, not from Qt's tray geometry and screens: after a monitor slept
+    // and woke those were stale, and the panel opened in the middle of the screen (2026-12-03).
     qint64 hiddenAt = 0;
-    QRect iconAt;
-    // on the icon's screen first: positions are in that screen's scale, and the side monitor's is another
+    POINT anchor{};
     const auto place = [&] {
-        QScreen *screen = QGuiApplication::screenAt(iconAt.center());
-        if (!screen) screen = QGuiApplication::primaryScreen();
-        const QRect area = screen->availableGeometry();
-        const QSize size = panel->size();
-        const int x = std::clamp(iconAt.center().x() - size.width() / 2, area.left() + 12, area.right() - size.width() - 12);
-        const int y = iconAt.top() > area.center().y() ? std::min(iconAt.top(), area.bottom()) - size.height() - 12 : area.top() + 12;
-        panel->setScreen(screen);
-        panel->setPosition(x, y);
+        const HMONITOR mon = MonitorFromPoint(anchor, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof mi;
+        GetMonitorInfoW(mon, &mi);
+        UINT dpi = 96, dpiY = 96;
+        GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dpi, &dpiY);
+        const double s = dpi / 96.0;
+        const int w = int(panel->width() * s + 0.5), h = int(panel->height() * s + 0.5), gap = int(12 * s + 0.5);
+        const RECT a = mi.rcWork;
+        const int x = std::clamp(int(anchor.x) - w / 2, int(a.left) + gap, std::max(int(a.left) + gap, int(a.right) - w - gap));
+        const int y = anchor.y > (a.top + a.bottom) / 2 ? a.bottom - h - gap : a.top + gap;
+        SetWindowPos(reinterpret_cast<HWND>(panel->winId()), nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     };
     // its height comes with the answer: it grows upwards from the icon
     QObject::connect(panel, &QWindow::heightChanged, [&] { if (panel->isVisible()) place(); });
@@ -157,18 +162,27 @@ int main(int argc, char *argv[]) {
             hiddenAt = QDateTime::currentMSecsSinceEpoch();
         }
     });
-    const auto open = [&] {
+    // anchored where the icon was clicked; opened by a second start, over the taskbar's notification area
+    const auto trayCorner = [] {
+        RECT r{};
+        const HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
+        const HWND area = bar ? FindWindowExW(bar, nullptr, L"TrayNotifyWnd", nullptr) : nullptr;
+        if (area) GetWindowRect(area, &r);
+        else if (bar) { GetWindowRect(bar, &r); r.left = r.right - 1; }
+        return POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+    };
+    const auto open = [&](bool clicked) {
         model.refresh(false);
-        iconAt = tray.geometry();
+        if (!clicked || !GetCursorPos(&anchor)) anchor = trayCorner();
         place();
         panel->show();
-        place();          // again once it is a real window on that screen
+        place();          // again once it is shown: moving to a monitor of another scale resizes it
         panel->raise();
         panel->requestActivate();
     };
     const auto toggle = [&] {
         if (panel->isVisible()) panel->hide();
-        else if (QDateTime::currentMSecsSinceEpoch() - hiddenAt > 300) open();     // the click that just closed it
+        else if (QDateTime::currentMSecsSinceEpoch() - hiddenAt > 300) open(true);     // the click that just closed it
     };
     QObject::connect(&tray, &QSystemTrayIcon::activated, [&](QSystemTrayIcon::ActivationReason r) {
         if (r == QSystemTrayIcon::Trigger) toggle();
@@ -177,7 +191,7 @@ int main(int argc, char *argv[]) {
     // a hidden window for the second start's message, and the mode's and accent's changes (the icon, the panel)
     WNDCLASSW c{};
     static std::function<void()> onOpen, onTheme;
-    onOpen = open;
+    onOpen = [&] { open(false); };
     onTheme = [&] { look.refresh(); paint(); };
     c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
         if (m == WM_APP + 1) onOpen();

@@ -204,7 +204,7 @@ if(WIN32)
         LOCAL qml/claude/Panel.qml)
     qt_add_executable(barch-claude WIN32 src/claudetray/main.cpp src/claudetray/look.h src/claudetray/look.cpp src/claudetray/model.h src/claudetray/model.cpp src/claudetray/usage.h)
     target_link_libraries(barch-claude PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 advapi32 user32 dwmapi
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 advapi32 user32 dwmapi shcore
         section_claude section_claudeplugin)
     qt_add_resources(barch-claude fonts PREFIX /fonts FILES ${fonts})
 endif()

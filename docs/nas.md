@@ -53,3 +53,15 @@ package: copy the `.txz` to `/boot/extra/` (installed at every boot) and add
 `modprobe -a i2c-dev i2c-i801 i2c-nct6793` to `/boot/config/go`; the new `/dev/i2c-N` ("SMBus
 NCT6793D adapter") goes to the OpenRGB container. The package is per kernel: redo it after every
 Unraid update. The header of the script has the exact commands.
+
+**LG TV** (`server/lgtv/`): the living room's LG (webOS 25) runs YouTube AdFree (`webosbrew/youtube-webos`,
+ads blocked, SponsorBlock; the green button opens its settings) and the Homebrew Channel, installed through
+Developer Mode with LG's `ares-cli` (`@webos-tools/cli`; the official YouTube app had to be removed first, they
+share an ID). LG ends a Developer Mode session after ~1000 hours and the apps go with it, so the NAS keeps it
+alive: the daily User Script "LG TV Developer Mode" (`renew.sh`) reads the session token from the TV over its
+developer SSH (port 9922, user `prisoner`), keeps the last one for when the TV is off and asks LG to reset the
+timer; Unraid notifies only when the renewal fails or less than ten days are left. The TV's address, its
+decrypted developer key and the token stay on the flash (`/boot/config/barch/lgtv/`), never in the repo.
+`server/lgtv/install.sh <tv-address> <key>` installs it the first time (`install.sh` alone updates the
+script) and runs it once. If Developer Mode ever lapses: open the Developer Mode app on the TV, turn it on
+again, reinstall the two `.ipk` from their GitHub releases with `ares-install`, then run the script.
