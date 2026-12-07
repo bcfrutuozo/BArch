@@ -36,6 +36,10 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   hidden and last. Watching `HKCU\Control Panel\NotifyIconSettings`, a new icon is shown (`IsPromoted`, live) and
   a new version takes its old one's place in `UIOrderList` and its shown or hidden state; the old key goes when its
   executable is gone from disk. Explorer reads that order only as it starts, so the place shows at the next logon.
+  It also remembers each app apart from its version (`tray-apps`: shown or hidden, left to right, kept after the
+  app's keys are gone), so a version that shows up after Windows already dropped the old key, or while
+  `barch-theme` was not running, still goes back after the app it followed and keeps the state you gave it.
+  An icon you hide by hand stays hidden, and so do its next versions.
   What it did: `~/.local/state/barch/tray.log`; the icons it has seen: `tray-known` there (the first run only
   takes note, so whatever is hidden then stays hidden).
   It is also what the bar's Theme.qml is on Linux for the BArch apps: it writes `~/.local/state/quickshell/theme.json`
