@@ -22,11 +22,21 @@ struct Entry {
     bool exists = true;         // the executable is still on disk (true when unknown)
 };
 
+// what is remembered of each app across its versions, left to right: its identity() and whether it is shown. It
+// outlives the app's keys, so a version that comes back after Explorer (or the uninstaller) dropped the old key, or
+// while nothing was watching, still gets its place and state.
+struct App {
+    std::wstring identity;
+    bool promoted = true;
+    bool operator==(const App &o) const { return identity == o.identity && promoted == o.promoted; }
+};
+
 struct Plan {
     std::vector<std::pair<uint64_t, bool>> promote;    // IsPromoted to write
     std::vector<uint64_t> remove;                       // stale keys of an older version, gone from disk
     std::vector<uint64_t> order;                        // UIOrderList to write, when orderChanged
     std::vector<std::pair<uint64_t, uint64_t>> moved;   // new id, the old one whose place it took
+    std::vector<uint64_t> restored;                     // new ids put back where the remembered app stood
     bool orderChanged = false;
 };
 
@@ -98,8 +108,9 @@ inline bool samePath(const std::wstring &a, const std::wstring &b) {
            std::equal(a.begin(), a.end(), b.begin(), [](wchar_t x, wchar_t y) { return std::towlower(x) == std::towlower(y); });
 }
 
-// what to do about the entries that are not in known (seen before)
-inline Plan plan(const std::vector<Entry> &entries, const std::set<uint64_t> &known, const std::vector<uint64_t> &order) {
+// what to do about the entries that are not in known (seen before); memory: what remember() returned last time
+inline Plan plan(const std::vector<Entry> &entries, const std::set<uint64_t> &known, const std::vector<uint64_t> &order,
+                 const std::vector<App> &memory = {}) {
     Plan p;
     p.order = order;
     auto pos = [&p](uint64_t id) {
@@ -116,7 +127,35 @@ inline Plan plan(const std::vector<Entry> &entries, const std::set<uint64_t> &kn
             if (o.id != e.id && known.count(o.id) && !removed.count(o.id) && !samePath(o.path, e.path) && identity(o.path) == me)
                 olds.push_back(&o);
         if (olds.empty()) {
-            if (!e.promoted) p.promote.emplace_back(e.id, true);
+            // no older key to take over: what is remembered of the app, when no other icon of it is here
+            const auto mem = std::find_if(memory.begin(), memory.end(), [&me](const App &a) { return a.identity == me; });
+            const bool alone = std::none_of(entries.begin(), entries.end(), [&](const Entry &o) {
+                return o.id != e.id && !removed.count(o.id) && identity(o.path) == me;
+            });
+            if (mem == memory.end() || !alone) {
+                if (!e.promoted) p.promote.emplace_back(e.id, true);
+                continue;
+            }
+            if (e.promoted != mem->promoted) p.promote.emplace_back(e.id, mem->promoted);
+            // right after the nearest app remembered to its left that has an icon in the list, else before the
+            // nearest to its right, else first
+            auto firstOf = [&](const std::wstring &ident) {
+                for (auto it = p.order.begin(); it != p.order.end(); ++it) {
+                    if (*it == e.id) continue;
+                    for (const Entry &o : entries)
+                        if (o.id == *it && !removed.count(o.id) && identity(o.path) == ident) return it - p.order.begin();
+                }
+                return std::ptrdiff_t(-1);
+            };
+            const auto before = p.order;
+            p.order.erase(std::remove(p.order.begin(), p.order.end(), e.id), p.order.end());
+            std::ptrdiff_t at = -1;
+            for (auto m = std::make_reverse_iterator(mem); m != memory.rend() && at < 0; ++m)
+                if (const auto i = firstOf(m->identity); i >= 0) at = i + 1;
+            for (auto m = mem + 1; m != memory.end() && at < 0; ++m) at = firstOf(m->identity);
+            p.order.insert(p.order.begin() + std::max<std::ptrdiff_t>(at, 0), e.id);
+            if (p.order != before) p.orderChanged = true;
+            p.restored.push_back(e.id);
             continue;
         }
         std::sort(olds.begin(), olds.end(), [&pos](const Entry *a, const Entry *b) { return pos(a->id) < pos(b->id); });
@@ -140,6 +179,32 @@ inline Plan plan(const std::vector<Entry> &entries, const std::set<uint64_t> &kn
         }
     }
     return p;
+}
+
+// the memory after this pass: the apps with an icon now, in the list's order (the first icon of each, then those not
+// in the list), and each remembered app without an icon now kept right after the one it followed
+inline std::vector<App> remember(const std::vector<Entry> &entries, const std::vector<uint64_t> &order, const std::vector<App> &memory) {
+    std::vector<App> now;
+    auto add = [&now](const Entry &e) {
+        const std::wstring me = identity(e.path);
+        if (std::none_of(now.begin(), now.end(), [&me](const App &a) { return a.identity == me; })) now.push_back({me, e.promoted});
+    };
+    for (uint64_t id : order)
+        for (const Entry &e : entries)
+            if (e.id == id) add(e);
+    for (const Entry &e : entries)
+        if (std::find(order.begin(), order.end(), e.id) == order.end()) add(e);
+    size_t at = 0;
+    for (const App &m : memory) {
+        const auto it = std::find_if(now.begin(), now.end(), [&m](const App &a) { return a.identity == m.identity; });
+        if (it != now.end()) {
+            at = static_cast<size_t>(it - now.begin()) + 1;
+        } else {
+            now.insert(now.begin() + static_cast<std::ptrdiff_t>(at), m);
+            ++at;
+        }
+    }
+    return now;
 }
 
 }  // namespace traykeep

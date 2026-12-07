@@ -74,5 +74,40 @@ int main() {
         const auto p = traykeep::plan(e, {1}, {1, 2});
         CHECK(!p.orderChanged && p.remove.empty() && p.promote.size() == 1);
     }
+
+    using traykeep::App;
+    const std::wstring idW = identity(wa1);
+    {   // memory: the apps left to right, each one once, its shown state; the absent ones stay where they stood
+        const std::vector<Entry> e{{1, L"a.exe", true, true}, {9, wa2, false, true}, {3, L"c.exe", true, true}, {4, L"d.exe", true, true}};
+        const std::vector<App> old{{L"z.exe", true}, {L"a.exe", true}, {L"gone.exe", false}, {L"c.exe", true}};
+        const auto m = traykeep::remember(e, {3, 1, 9}, old);
+        CHECK((m == std::vector<App>{{L"z.exe", true}, {L"c.exe", true}, {L"a.exe", true}, {L"gone.exe", false}, {idW, false}, {L"d.exe", true}}));
+        CHECK(traykeep::remember(e, {3, 1, 9}, m) == m);
+    }
+    {   // the old key already gone: the new version goes back after the app it followed, in its shown state
+        const std::vector<Entry> e{{9, wa2, false, true}, {1, L"a.exe", true, true}, {3, L"c.exe", true, true}};
+        const auto p = traykeep::plan(e, {1, 3}, {9, 1, 3}, {{L"a.exe", true}, {idW, true}, {L"c.exe", true}});
+        CHECK(p.promote.size() == 1 && p.promote[0] == std::make_pair(uint64_t(9), true));
+        CHECK(p.orderChanged && (p.order == std::vector<uint64_t>{1, 9, 3}));
+        CHECK((p.restored == std::vector<uint64_t>{9}) && p.remove.empty() && p.moved.empty());
+    }
+    {   // ... hidden on purpose: stays hidden; first in memory: first in the list
+        const std::vector<Entry> e{{1, L"a.exe", true, true}, {9, wa2, true, true}};
+        const auto p = traykeep::plan(e, {1}, {1, 9}, {{idW, false}, {L"a.exe", true}});
+        CHECK(p.promote.size() == 1 && p.promote[0] == std::make_pair(uint64_t(9), false));
+        CHECK((p.order == std::vector<uint64_t>{9, 1}));
+    }
+    {   // its left neighbours gone too: before the next one remembered to its right
+        const std::vector<Entry> e{{9, wa2, true, true}, {1, L"a.exe", true, true}, {3, L"c.exe", true, true}};
+        const auto p = traykeep::plan(e, {1, 3}, {9, 1, 3}, {{L"a.exe", true}, {L"x.exe", true}, {idW, true}, {L"c.exe", true}});
+        CHECK((p.order == std::vector<uint64_t>{1, 9, 3}));
+        const auto q = traykeep::plan(e, {1, 3}, {1, 9, 3}, {{L"x.exe", true}, {idW, true}, {L"c.exe", true}, {L"a.exe", true}});
+        CHECK((q.order == std::vector<uint64_t>{1, 9, 3}) && !q.orderChanged);
+    }
+    {   // an app never seen, or another icon of an app that has one: shown, where Explorer put it
+        const std::vector<Entry> e{{1, L"X\\explorer.exe", true, true}, {2, L"X\\explorer.exe", false, true}, {5, L"new.exe", false, true}};
+        const auto p = traykeep::plan(e, {1}, {5, 2, 1}, {{L"x\\explorer.exe", true}});
+        CHECK(p.promote.size() == 2 && !p.orderChanged && p.restored.empty());
+    }
     return failed ? 1 : 0;
 }

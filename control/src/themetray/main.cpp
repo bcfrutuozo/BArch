@@ -314,6 +314,37 @@ void saveKnown(const std::set<uint64_t> &known) {
     for (uint64_t id : known) f << id << '\n';
 }
 
+std::string utf8(const std::wstring &w) {
+    std::string s(WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr), 0);
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), static_cast<int>(s.size()), nullptr, nullptr);
+    return s;
+}
+
+std::wstring wide(const std::string &s) {
+    std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0), 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), static_cast<int>(w.size()));
+    return w;
+}
+
+// each app across its versions, left to right, a line each: 1 (shown) or 0, a tab, its traykeep::identity()
+std::vector<traykeep::App> loadApps() {
+    std::vector<traykeep::App> apps;
+    std::ifstream f(stateDir() / "tray-apps", std::ios::binary);
+    for (std::string line; std::getline(f, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.size() < 3 || line[1] != '\t') continue;
+        apps.push_back({wide(line.substr(2)), line[0] == '1'});
+    }
+    return apps;
+}
+
+void saveApps(const std::vector<traykeep::App> &apps) {
+    std::error_code e;
+    std::filesystem::create_directories(stateDir(), e);
+    std::ofstream f(stateDir() / "tray-apps", std::ios::binary | std::ios::trunc);
+    for (const auto &a : apps) f << (a.promoted ? '1' : '0') << '\t' << utf8(a.identity) << '\n';
+}
+
 // "{known folder GUID}\rest" as Explorer stores it, made a real path; empty when it cannot be
 std::wstring realPath(const std::wstring &stored) {
     if (stored.empty() || stored[0] != L'{') return stored;
@@ -374,10 +405,10 @@ void place(std::vector<uint64_t> &order, uint64_t id, uint64_t after) {
     order.insert(at, id);
 }
 
-void pass(HKEY root, std::set<uint64_t> &known, std::map<uint64_t, Held> &held) {
+void pass(HKEY root, std::set<uint64_t> &known, std::vector<traykeep::App> &apps, std::map<uint64_t, Held> &held) {
     const auto entries = read(root);
     const auto order = readOrder(root);
-    traykeep::Plan p = traykeep::plan(entries, known, order);
+    traykeep::Plan p = traykeep::plan(entries, known, order, apps);
     std::map<uint64_t, const traykeep::Entry *> byId;
     for (const auto &e : entries) byId[e.id] = &e;
     const ULONGLONG now = GetTickCount64();
@@ -394,6 +425,13 @@ void pass(HKEY root, std::set<uint64_t> &known, std::map<uint64_t, Held> &held) 
         held[id].after = it == p.order.begin() ? 0 : *(it - 1);
         held[id].until = now + kHold;
         note(L"in the place of its old version: " + byId[id]->path + L" (was " + byId[old]->path + L")");
+    }
+    for (uint64_t id : p.restored) {
+        const auto it = std::find(p.order.begin(), p.order.end(), id);
+        held[id].hasAfter = true;
+        held[id].after = it == p.order.begin() ? 0 : *(it - 1);
+        held[id].until = now + kHold;
+        note(L"back where its app stood: " + byId[id]->path);
     }
     // Explorer may write the key or the list again just after: what was decided stands for a while
     for (auto it = held.begin(); it != held.end();) {
@@ -436,6 +474,20 @@ void pass(HKEY root, std::set<uint64_t> &known, std::map<uint64_t, Held> &held) 
         known = std::move(now_known);
         saveKnown(known);
     }
+
+    // each app as it is now, its version aside, for one that comes back with no key to take over
+    std::vector<traykeep::Entry> after;
+    for (auto e : entries) {
+        if (std::find(p.remove.begin(), p.remove.end(), e.id) != p.remove.end()) continue;
+        for (const auto &[id, v] : p.promote)
+            if (id == e.id) e.promoted = v;
+        after.push_back(std::move(e));
+    }
+    auto now_apps = traykeep::remember(after, p.orderChanged ? p.order : order, apps);
+    if (now_apps != apps) {
+        apps = std::move(now_apps);
+        saveApps(apps);
+    }
 }
 
 // on its own thread for good: wakes up when the icons' keys change
@@ -445,6 +497,7 @@ void watch() {
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kIcons, 0, KEY_READ | KEY_WRITE | KEY_NOTIFY, &root) != ERROR_SUCCESS) return;
     const HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     std::set<uint64_t> known;
+    std::vector<traykeep::App> apps = loadApps();
     std::map<uint64_t, Held> held;
     if (!loadKnown(known)) {
         for (const auto &e : read(root)) known.insert(e.id);
@@ -452,7 +505,7 @@ void watch() {
     }
     for (;;) {
         RegNotifyChangeKeyValue(root, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changed, TRUE);
-        pass(root, known, held);
+        pass(root, known, apps, held);
         WaitForSingleObject(changed, INFINITE);
         Sleep(kSettle);
     }
