@@ -6,7 +6,6 @@
 # gtk-4.0/gtk.css e os esquemas do qt6ct); aqui só se escolhe o lado.
 mode="${1:-dark}"
 
-cursor="Bibata-Modern-Classic"
 cursor_size=24
 font="SF Pro Text 11"
 mono="JetBrainsMono Nerd Font 11"
@@ -15,6 +14,12 @@ if [[ "$mode" == dark ]]; then
   gtk="BArch-dark"; icons="Papirus-Dark"; scheme="prefer-dark"; prefer=1
 else
   gtk="BArch-light"; icons="Papirus-Light"; scheme="prefer-light"; prefer=0
+fi
+# cursor: preto com borda branca no claro, branco com borda preta no escuro (o barch-theme faz o mesmo no Windows);
+# sem o Ice instalado (bibata-cursor-theme-bin), fica o Classic
+cursor="Bibata-Modern-Classic"
+if [[ $mode == dark ]] && [[ -d /usr/share/icons/Bibata-Modern-Ice || -d $HOME/.local/share/icons/Bibata-Modern-Ice ]]; then
+  cursor="Bibata-Modern-Ice"
 fi
 # modo claro: Papirus-Light com pastas azuis (Latte), se o papirus-accent já criou o tema
 [[ $mode != dark && -f "$HOME/.local/share/icons/BArch-Light/index.theme" ]] && icons="BArch-Light"
