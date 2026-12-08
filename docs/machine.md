@@ -64,6 +64,18 @@ True for this machine only; review before using the repo elsewhere.
   `proton/<version>`, `proton/current` links to the one in use; games on drive `G:` = `/games/Battle.net`, NTFS).
   WoW has no native HDR; gamescope's inverse tone mapping didn't work nested in Hyprland
   (gamescope 3.17, Hyprland 0.56) — use the SDR brightness slider instead.
+- **GPU tuning (RTX 5090, found on Windows on 2026-12-07):** the card sits at its 600 W limit (the BIOS's maximum
+  too) in every heavy load, so the gain is more clock per volt, never more power: **core +350, memory +2500, clock
+  limit 3000 MHz**, ~4% in 3DMark's Steel Nomad Stress Test at the same 600 W and 69-70 °C. A flat curve at 950 mV did
+  nothing (stock already runs below it at 600 W). The limit is what makes +350 game-stable: every failure (TDR, once
+  a BSOD) came when the load dropped for a second and the clock jumped to the top of the curve (3090-3382 MHz); core
+  +400 and memory +3000 failed Speed Way's Stress Test. On Windows MSI Afterburner applies the offsets at logon
+  (profile 4) and an elevated logon task "GPU clock cap" runs `nvidia-smi -lgc 0,3000` a minute later. Under the
+  limit the reported clock in heavy loads drops to ~2750-2780 MHz whatever applies the offsets (Afterburner, NVML's
+  `nvmlDeviceSetClockOffsets` or public NVAPI's `SetPstates20`, which are the same setting), yet Steel Nomad scores
+  as high or higher (15049-15255 against 15009 without it): judge this card by scores, not by the clock it reports.
+  NVML's memory offset is in twice Afterburner's unit (+5000 = +2500), its core offset in the same unit. On Linux the
+  same values go through NVML (LACT, or nvidia-smi for the limit).
 - **Red and blue swapped in HDR games:** on NVIDIA, Hyprland shows a swapchain in `A2R10G10B10`
   (DRM ARGB2101010) as ABGR ([hyprwm/Hyprland#9557](https://github.com/hyprwm/Hyprland/issues/9557),
   closed as not planned); DOOM Eternal picks it with its HDR on, and its red logo turns blue.
