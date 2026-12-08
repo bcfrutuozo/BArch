@@ -132,6 +132,36 @@ void writeTheme() {
     MoveFileExW(tmp.c_str(), (dir / "theme.json").c_str(), MOVEFILE_REPLACE_EXISTING);
 }
 
+// the pointer in the apps' mode: Bibata Classic (black, white edge) when light, Ice (white, black edge) when dark, the
+// files in <repo>/control/cursors; written only when the arrow is not that set's already
+void writeCursors() {
+    const auto repo = update::script().parent_path().parent_path();
+    if (repo.empty()) return;
+    const bool light = lightValue(L"AppsUseLightTheme");
+    const auto dir = repo / "control" / "cursors" / (light ? "classic" : "ice");
+    std::error_code e;
+    if (!std::filesystem::exists(dir / "Pointer.cur", e)) return;
+    static const struct { const wchar_t *role, *file; } kRoles[] = {
+        {L"Arrow", L"Pointer.cur"},   {L"Help", L"Help.cur"},         {L"AppStarting", L"Work.ani"},
+        {L"Wait", L"Busy.ani"},       {L"Crosshair", L"Cross.cur"},   {L"IBeam", L"Text.cur"},
+        {L"NWPen", L"Handwriting.cur"}, {L"No", L"Unavailable.cur"},  {L"SizeNS", L"Vert.cur"},
+        {L"SizeWE", L"Horz.cur"},     {L"SizeNWSE", L"Dgn1.cur"},     {L"SizeNESW", L"Dgn2.cur"},
+        {L"SizeAll", L"Move.cur"},    {L"UpArrow", L"Alternate.cur"}, {L"Hand", L"Link.cur"},
+        {L"Pin", L"Pin.cur"},         {L"Person", L"Person.cur"},
+    };
+    const wchar_t *key = L"Control Panel\\Cursors";
+    auto set = [&](const wchar_t *name, const std::wstring &v) {
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ, v.c_str(), DWORD((v.size() + 1) * sizeof(wchar_t)));
+    };
+    wchar_t now[MAX_PATH]{};
+    DWORD n = sizeof now;
+    RegGetValueW(HKEY_CURRENT_USER, key, L"Arrow", RRF_RT_REG_SZ, nullptr, now, &n);
+    if ((dir / "Pointer.cur").wstring() == now) return;
+    for (const auto &r : kRoles) set(r.role, (dir / r.file).wstring());
+    set(nullptr, light ? L"Bibata Modern Classic" : L"Bibata Modern Ice");
+    SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, SPIF_SENDCHANGE);
+}
+
 // sets the timer for the next turn too: nothing runs until then
 void applyAuto(bool force) {
     KillTimer(window, kTimer);
@@ -579,6 +609,7 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) {
             tray(NIM_MODIFY);
             writeTheme();
+            writeCursors();
         }
         return 0;
     case WM_DESTROY: {
@@ -629,6 +660,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (!update::script().empty()) look(Ask::Startup);
     std::thread(keep::watch).detach();
     writeTheme();
+    writeCursors();
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {

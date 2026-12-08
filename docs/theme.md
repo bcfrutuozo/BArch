@@ -48,7 +48,9 @@ the service steps the brightness (100, 66, 33, off) when it is pressed. `barch r
 back, which the `vpn-dropped` rule does. Changing the pinned palette of the mode in use
 repaints the bar, the borders, the lock and the open GTK apps at once; terminals, Neovim and Qt
 apps already open keep their colors until reopened. `theme-auto` switches the Hyprland theme,
-the apps (`apps-theme`: GTK theme, Papirus icons, cursor); the wallpapers are drawn in the colors
+the apps (`apps-theme`: GTK theme, Papirus icons, cursor: Bibata Modern Classic, black with a white edge, when light
+and Bibata Modern Ice, white with a black edge, when dark, from `bibata-cursor-theme-bin`; Windows gets the same pair
+from `barch-theme`, `control/cursors`); the wallpapers are drawn in the colors
 of the palette in use (see [Wallpapers](#wallpapers)). Generated files inside the repo are git-ignored.
 
 ## Wallpapers

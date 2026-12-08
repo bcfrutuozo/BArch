@@ -54,7 +54,9 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   It is also what the bar's Theme.qml is on Linux for the BArch apps: it writes `~/.local/state/quickshell/theme.json`
   (`palette.h`) from the repo's `palettes.json` for the mode the apps are in (flavors.json's palettes if any, else
   Dracula and Latte), at start and whenever the mode turns, so every `Ui.qml` here (BArch Control) follows light and
-  dark live.
+  dark live. The pointer follows the same mode: `cursors/classic` (Bibata, black with a white edge) while the apps are
+  light, `cursors/ice` (white, black edge) while dark, written to `HKCU\Control Panel\Cursors`, as `apps-theme` does on
+  Linux.
 - `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the
   bar's robot of `quickshell/claude` (`docs/bar.md`). The robot is in the taskbar's ink, Fluent's caution yellow from
   70 % and critical red from 90 % of any limit; its tooltip has the session and the week; a click opens
