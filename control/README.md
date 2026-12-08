@@ -26,6 +26,15 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
   seconds, one average a minute (with minimum and maximum) to the collector. The collector's events come back as Windows
   notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
+- `src/gpu/` (`barch-gpu`, Windows and Linux, no Qt, nothing left running): the graphics card's clock offsets and clock
+  limit, in place of Afterburner: the offsets through NVAPI on Windows and NVML on Linux (as LACT does), the limit
+  through NVML on both (`nvidia-smi -lgc 0,<max>`'s). `barch-gpu status` reads the offsets; `apply --core <MHz> --mem
+  <MHz> [--max <MHz>]` (Administrator, root on Linux) sets them in Afterburner's units (+2500 on the memory takes
+  nvidia-smi's 13801 MHz to 16301); `reset` undoes both. The driver forgets them at every boot and driver reset, so a
+  boot task applies them (`--log <file>` keeps what it did), on Windows:
+  `schtasks /create /tn "BArch GPU" /tr "\"<dist>\barch-gpu.exe\" apply --core 350 --mem 2500 --max 3000" /sc onstart /delay 0000:30 /ru SYSTEM /rl HIGHEST /f`.
+  Afterburner must not apply its own offsets as well: NVML does not see them, and the two may add up. The values are
+  this RTX 5090's, found in [docs/machine.md](../docs/machine.md). `tests/test_gpu.cpp` covers the command line.
 - `src/themetray/` (`barch-theme`, Windows, no Qt): Light / Dark / Auto in the tray for the Windows theme, the
   Control Center's choice. Auto is light from 8 to 18 (`schedule.h`, the hours of `theme-auto`); a change made in
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run
