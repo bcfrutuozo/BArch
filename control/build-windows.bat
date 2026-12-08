@@ -14,6 +14,7 @@ set LIGHTS=
 tasklist /fi "imagename eq barch-lightsd.exe" | find /i "barch-lightsd.exe" >nul && set LIGHTS=1
 if defined LIGHTS (taskkill /f /im barch-lightsd.exe >nul & ping -n 2 127.0.0.1 >nul)
 copy /y build\windows\barch-control.exe build\windows\dist\ >nul || (echo error: close BArch Control first & exit /b 1)
+copy /y build\windows\barch-gpu.exe build\windows\dist\ >nul || exit /b 1
 copy /y build\windows\barch-lightsd.exe build\windows\dist\ >nul || (echo error: barch-lightsd.exe is in use & exit /b 1)
 set REPORT=
 tasklist /fi "imagename eq barch-reportd.exe" | find /i "barch-reportd.exe" >nul && set REPORT=1
