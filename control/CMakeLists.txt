@@ -48,8 +48,8 @@ qt_add_qml_module(machine
     URI BArch.Machine
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Machine"
-    SOURCES src/machine/bindsettings.h src/machine/bindsmodel.h src/machine/bindsmodel.cpp src/machine/lightsettings.h src/machine/lightsmodel.h src/machine/lightsmodel.cpp src/machine/psumodel.h src/machine/psumodel.cpp src/machine/reportmodel.h src/machine/reportmodel.cpp src/machine/reportsettings.h)
-target_link_libraries(machine PRIVATE machine_core Qt6::Core Qt6::Qml)
+    SOURCES src/machine/bindsettings.h src/machine/bindsmodel.h src/machine/bindsmodel.cpp src/machine/lightsettings.h src/machine/lightsmodel.h src/machine/lightsmodel.cpp src/machine/lookmodel.h src/machine/lookmodel.cpp src/machine/psumodel.h src/machine/psumodel.cpp src/machine/reportmodel.h src/machine/reportmodel.cpp src/machine/reportsettings.h)
+target_link_libraries(machine PRIVATE machine_core Qt6::Core Qt6::Gui Qt6::Qml)
 target_include_directories(machine PUBLIC src/machine)
 
 add_executable(barch-psu src/machine/psu_tool.cpp)
@@ -72,7 +72,7 @@ if(WIN32)
     qt_add_executable(barch-reportd WIN32 src/reportd/main.cpp src/reportd/minute.h src/reportd/notices.h src/reportd/toast.h src/reportd/toast.cpp)
     target_link_libraries(barch-reportd PRIVATE machine_core Qt6::Core Qt6::Network windowsapp)
     # the Windows theme in the tray: no Qt, no runtime to install next to it
-    add_executable(barch-theme WIN32 src/themetray/main.cpp src/themetray/schedule.h src/themetray/update.h src/themetray/traykeep.h src/themetray/palette.h)
+    add_executable(barch-theme WIN32 src/themetray/main.cpp src/themetray/schedule.h src/themetray/update.h src/themetray/traykeep.h src/themetray/palette.h src/themetray/winlook.h)
     target_link_libraries(barch-theme PRIVATE gdiplus wtsapi32 shell32 user32 gdi32 advapi32 ole32)
     target_compile_definitions(barch-theme PRIVATE UNICODE _UNICODE)
     set_target_properties(barch-theme PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
@@ -108,6 +108,9 @@ add_test(NAME traykeep COMMAND test_traykeep)
 add_executable(test_palette tests/test_palette.cpp)
 target_include_directories(test_palette PRIVATE src/themetray)
 add_test(NAME palette COMMAND test_palette "${QS}/theme/palettes.json")
+add_executable(test_winlook tests/test_winlook.cpp)
+target_include_directories(test_winlook PRIVATE src/themetray)
+add_test(NAME winlook COMMAND test_winlook)
 add_executable(test_claude tests/test_claude.cpp)
 target_include_directories(test_claude PRIVATE src/claudetray)
 target_link_libraries(test_claude PRIVATE Qt6::Core)
@@ -184,7 +187,7 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/HouseSection.qml qml/Main.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/TorrentsSection.qml)
+    QML_FILES qml/HouseSection.qml qml/Main.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
     compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin machine machineplugin)

@@ -1,11 +1,14 @@
 // The Claude plan's usage, asked every five minutes (and when the panel opens) with the Claude Code login of this
 // machine. The token is read from the login at each ask and never leaves this object: Claude Code refreshes it
-// whenever it runs, this only reads it, as quickshell/claude/usage.py does on Linux.
+// whenever it runs, this only reads it, as quickshell/claude/usage.py does on Linux. When the token has expired (no
+// Claude Code for hours) it has Claude Code renew it rather than renewing it here, which would rotate the refresh
+// token behind Claude Code's back: a one-word request to Haiku, no tools, nothing saved, at most once in 30 minutes.
 #pragma once
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QObject>
 #include <QPointer>
+#include <QProcess>
 #include <QVariantMap>
 
 
@@ -33,6 +36,7 @@ signals:
 
 private:
     void fail(const QString &why);
+    bool renew();                       // false when it may not run now (running, or tried less than 30 min ago)
 
     QNetworkAccessManager m_net;
     QPointer<QNetworkReply> m_reply;
@@ -40,4 +44,6 @@ private:
     QString m_error;
     bool m_loaded = false;
     double m_checkedAt = 0;
+    QPointer<QProcess> m_renewal;
+    qint64 m_renewedAt = 0;
 };

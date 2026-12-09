@@ -21,6 +21,36 @@ QString credentialsPath() {
 
 UsageModel::UsageModel(QObject *parent) : QObject(parent) {}
 
+bool UsageModel::renew() {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_renewal || now - m_renewedAt < 30 * 60 * 1000) return false;
+    m_renewedAt = now;
+    auto *p = new QProcess(this);
+    m_renewal = p;
+    p->setWorkingDirectory(QDir::tempPath());           // no project: no project hooks, settings or memory
+    p->setProgram(QDir::homePath() + "/.local/bin/claude" +
+#ifdef Q_OS_WIN
+                  ".exe"
+#else
+                  ""
+#endif
+    );
+    if (!QFile::exists(p->program())) p->setProgram("claude");
+    p->setArguments({"-p", "--model", "haiku", "--tools", "", "--no-session-persistence", "--setting-sources", "",
+                     "Reply with the single word ok."});
+    connect(p, &QProcess::finished, this, [this, p] {
+        p->deleteLater();
+        refresh(true);                                  // the new token, or the error again (not renewed for 30 min)
+    });
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart) return;
+        p->deleteLater();
+        fail("The login's token expired and Claude Code could not be started to renew it: run claude once.");
+    });
+    p->start();
+    return true;
+}
+
 void UsageModel::fail(const QString &why) {
     m_error = why;
     m_loaded = true;
@@ -36,6 +66,9 @@ void UsageModel::refresh(bool force) {
     const QJsonObject oauth = QJsonDocument::fromJson(f.readAll()).object()["claudeAiOauth"].toObject();
     const QString token = oauth["accessToken"].toString();
     if (token.isEmpty()) return fail("No access token in the Claude Code login: run claude and log in.");
+    // expired already: renew before asking (expiresAt is in ms)
+    if (oauth["expiresAt"].toDouble() > 0 && oauth["expiresAt"].toDouble() < QDateTime::currentMSecsSinceEpoch() && renew())
+        return;
 
     QNetworkRequest r{QUrl(kUrl)};
     r.setRawHeader("Authorization", "Bearer " + token.toUtf8());
@@ -49,7 +82,10 @@ void UsageModel::refresh(bool force) {
         m_reply = nullptr;
         emit busyChanged();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status == 401 || status == 403) return fail("The login's token expired: run claude once to refresh it.");
+        if (status == 401 || status == 403) {
+            if (renew()) return;
+            return fail("The login's token expired and could not be renewed: run claude once to refresh it.");
+        }
         if (reply->error() != QNetworkReply::NoError)
             return fail(status ? QString("Usage endpoint: HTTP %1").arg(status) : "Usage endpoint: " + reply->errorString());
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());

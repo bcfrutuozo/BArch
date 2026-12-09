@@ -29,7 +29,6 @@ gerar aqui, em segundo plano, a de uma paleta que ainda não existe; a cena de c
 """
 import argparse
 import colorsys
-import fcntl
 import json
 import os
 import re
@@ -866,7 +865,12 @@ def main(argv):
     # catálogo dele" (a trava fica em <pasta>/.lock e cai sozinha com o processo)
     lock = open(os.path.join(out, ".lock"), "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":     # Windows (barch-theme): the same lock, through msvcrt
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("another make_wallpapers.py is rendering into", out, file=sys.stderr)
         return 75

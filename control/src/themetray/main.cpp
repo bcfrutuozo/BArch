@@ -4,11 +4,16 @@
 // At logon it also looks for a newer BArch on GitHub and offers it (update.h; barch-events does on Linux).
 // It also keeps the other apps' tray icons on the taskbar, and in their place after an update (traykeep.h).
 //
+// It also paints Windows with the palette of the mode (the accent, Windows Terminal's schemes, the wallpaper: winlook.h)
+// and points the cursor at Bibata Classic or Ice.
+//
 //   barch-theme [light|dark|auto]      with one already running, tells it the choice
+//   barch-theme apply                  with one already running, has it read the palette and wallpaper choice again
 #include "palette.h"
 #include "schedule.h"
 #include "traykeep.h"
 #include "update.h"
+#include "winlook.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -18,6 +23,7 @@
 #include <objidl.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <wtsapi32.h>
 
 #include <algorithm>
@@ -37,7 +43,7 @@ namespace {
 
 enum Choice : UINT { None = 0, Light = 1, Dark = 2, Auto = 3 };
 constexpr UINT kStartup = 10, kQuit = 11, kUpdate = 12;
-constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2, kChecked = WM_APP + 3;
+constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2, kChecked = WM_APP + 3, kApply = WM_APP + 4, kRendered = WM_APP + 5;
 constexpr UINT_PTR kTimer = 1;
 constexpr const wchar_t *kClass = L"BArchTheme";
 constexpr const wchar_t *kPersonalize = LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)";
@@ -160,6 +166,158 @@ void writeCursors() {
     for (const auto &r : kRoles) set(r.role, (dir / r.file).wstring());
     set(nullptr, light ? L"Bibata Modern Classic" : L"Bibata Modern Ice");
     SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, SPIF_SENDCHANGE);
+}
+
+// ---------------------------------------------------------------- the palette on Windows (winlook.h)
+
+std::filesystem::path knownFolder(REFKNOWNFOLDERID id) {
+    PWSTR p = nullptr;
+    std::filesystem::path out;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p))) out = p;
+    CoTaskMemFree(p);
+    return out;
+}
+
+// the accent of the mode's palette, as Settings' "Accent color" writes it (automatic accent off), every app's accent
+// following the broadcast; in Dark mode the taskbar and Start take the palette's background (winlook::windowsShades).
+// Nothing is written when it is that color already.
+void writeAccent(const std::string &palettes, const std::string &flavors, bool dark) {
+    const auto p = palette::member(palettes, palette::flavor(palettes, flavors, dark));
+    const auto it = p.find("accent");
+    if (it == p.end()) return;
+    const winlook::Rgb accent = winlook::parse(it->second);
+    const auto crust = p.find("crust");
+    const auto shades = winlook::windowsShades(accent, winlook::parse(crust == p.end() ? "#000000" : crust->second), dark);
+    DWORD bytes[8];
+    for (int i = 0; i < 8; ++i) bytes[i] = winlook::abgr(shades[i]);
+    // the taskbar and Start in those shades: Windows allows it only with the system in Dark mode
+    const DWORD prevalence = dark ? 1 : 0;
+    DWORD was = 2, wn = sizeof was;
+    RegGetValueW(HKEY_CURRENT_USER, kPersonalize, L"ColorPrevalence", RRF_RT_REG_DWORD, nullptr, &was, &wn);
+    const bool prevalenceChanged = was != prevalence;
+    if (prevalenceChanged) RegSetKeyValueW(HKEY_CURRENT_USER, kPersonalize, L"ColorPrevalence", REG_DWORD, &prevalence, sizeof prevalence);
+    const wchar_t *kAccent = LR"(Software\Microsoft\Windows\CurrentVersion\Explorer\Accent)";
+    DWORD now[8]{}, n = sizeof now;
+    if (RegGetValueW(HKEY_CURRENT_USER, kAccent, L"AccentPalette", RRF_RT_REG_BINARY, nullptr, now, &n) == ERROR_SUCCESS &&
+        n == sizeof now && std::equal(now, now + 8, bytes)) {
+        if (prevalenceChanged)
+            SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"ImmersiveColorSet"),
+                                SMTO_ABORTIFHUNG, 200, nullptr);
+        return;
+    }
+    auto dword = [](const wchar_t *key, const wchar_t *name, DWORD v) {
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD, &v, sizeof v);
+    };
+    RegSetKeyValueW(HKEY_CURRENT_USER, kAccent, L"AccentPalette", REG_BINARY, bytes, sizeof bytes);
+    dword(kAccent, L"AccentColorMenu", winlook::abgr(shades[4]));
+    dword(kAccent, L"StartColorMenu", winlook::abgr(shades[5]));
+    const wchar_t *kDwm = LR"(Software\Microsoft\Windows\DWM)";
+    dword(kDwm, L"AccentColor", winlook::abgr(accent));
+    dword(kDwm, L"ColorizationColor", winlook::argb(accent));
+    dword(kDwm, L"ColorizationAfterglow", winlook::argb(accent));
+    dword(LR"(Control Panel\Desktop)", L"AutoColorization", 0);
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"ImmersiveColorSet"),
+                        SMTO_ABORTIFHUNG, 200, nullptr);
+}
+
+// Windows Terminal's "BArch Dark" and "BArch Light" schemes, in a fragment of its own (read when it starts)
+void writeTerminal(const std::string &palettes, const std::string &flavors) {
+    const auto local = knownFolder(FOLDERID_LocalAppData);
+    if (local.empty()) return;
+    const auto dir = local / "Microsoft" / "Windows Terminal" / "Fragments" / "BArch";
+    const std::string json = winlook::fragment(palettes, flavors);
+    if (json == readAll(dir / "barch.json")) return;
+    std::error_code e;
+    std::filesystem::create_directories(dir, e);
+    std::ofstream(dir / "barch.json", std::ios::binary | std::ios::trunc) << json;
+}
+
+// the wallpaper: the scene chosen (wallpaper.json's "desktop", the file the bar keeps on Linux) in the colors of the
+// mode's palette, from ~/Pictures/Wallpapers as tools/make_wallpapers.py draws it; primary.png on a landscape monitor,
+// secondary.png on a portrait one. A palette not drawn yet is drawn in the background first (a minute or so).
+HANDLE renderer = nullptr, rendererWait = nullptr;
+std::set<std::string> renderFailed;     // drawn once and still missing: not tried again until the next start
+
+void render(const std::string &name) {
+    if (renderer || renderFailed.count(name)) return;
+    const auto repo = update::script().parent_path().parent_path();
+    wchar_t python[MAX_PATH]{};
+    if (repo.empty() || !SearchPathW(nullptr, L"python.exe", nullptr, MAX_PATH, python, nullptr)) return;
+    const auto out = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers";
+    std::wstring cmd = L"\"" + std::wstring(python) + L"\" \"" + (repo / "tools" / "make_wallpapers.py").wstring() + L"\" \"" +
+                       out.wstring() + L"\" -p " + std::filesystem::path(name).wstring();
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+                        nullptr, nullptr, &si, &pi))
+        return;
+    CloseHandle(pi.hThread);
+    renderer = pi.hProcess;
+    renderFailed.insert(name);          // cleared below if the files are there afterwards
+    RegisterWaitForSingleObject(&rendererWait, renderer,
+                                [](PVOID, BOOLEAN) { PostMessageW(window, kRendered, 0, 0); }, nullptr, INFINITE,
+                                WT_EXECUTEONLYONCE);
+}
+
+void writeWallpaper(const std::string &palettes, const std::string &flavors, bool dark) {
+    const std::string name = palette::flavor(palettes, flavors, dark);
+    std::string scene = palette::value(readAll(statePath().parent_path() / "wallpaper.json"), "desktop");
+    if (scene.empty() || scene.find_first_of("/\\.") != std::string::npos) scene = "mountains";
+    const auto dir = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers" / name / scene;
+    std::error_code e;
+    if (!std::filesystem::exists(dir / "primary.png", e)) return render(name);
+    renderFailed.erase(name);
+    IDesktopWallpaper *w = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&w)))) return;
+    UINT count = 0;
+    w->GetMonitorDevicePathCount(&count);
+    for (UINT i = 0; i < count; ++i) {
+        PWSTR id = nullptr;
+        if (FAILED(w->GetMonitorDevicePathAt(i, &id))) continue;
+        RECT r{};
+        if (SUCCEEDED(w->GetMonitorRECT(id, &r))) {          // fails for a monitor that is not on
+            const bool portrait = r.bottom - r.top > r.right - r.left;
+            auto file = dir / (portrait ? "secondary.png" : "primary.png");
+            if (!std::filesystem::exists(file, e)) file = dir / "primary.png";
+            PWSTR now = nullptr;
+            const bool same = SUCCEEDED(w->GetWallpaper(id, &now)) && now && file.wstring() == now;
+            CoTaskMemFree(now);
+            if (!same) w->SetWallpaper(id, file.c_str());
+        }
+        CoTaskMemFree(id);
+    }
+    DESKTOP_WALLPAPER_POSITION pos{};
+    if (SUCCEEDED(w->GetPosition(&pos)) && pos != DWPOS_FILL) w->SetPosition(DWPOS_FILL);
+    w->Release();
+}
+
+// everything the palette paints on Windows, for the mode the apps are in now; each part writes only what changed
+void applyLook() {
+    static bool busy = false;           // writeAccent's broadcast comes back here
+    if (busy) return;
+    busy = true;
+    const auto repo = update::script().parent_path().parent_path();
+    const std::string palettes = repo.empty() ? std::string() :
+        readAll(repo / "quickshell" / ".config" / "quickshell" / "theme" / "palettes.json");
+    if (!palettes.empty()) {
+        const std::string flavors = readAll(statePath().parent_path() / "flavors.json");
+        const bool dark = !lightValue(L"AppsUseLightTheme");
+        writeAccent(palettes, flavors, dark);
+        writeTerminal(palettes, flavors);
+        writeWallpaper(palettes, flavors, dark);
+        // the other side's palette drawn ahead, so the turn of the mode finds its wallpapers ready
+        const std::string other = palette::flavor(palettes, flavors, !dark);
+        std::error_code e;
+        if (!std::filesystem::exists(knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers" / other / "scenes.json", e))
+            render(other);
+    }
+    busy = false;
+}
+
+void refreshAll() {
+    writeTheme();
+    writeCursors();
+    applyLook();
 }
 
 // sets the timer for the next turn too: nothing runs until then
@@ -605,11 +763,19 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_WTSSESSION_CHANGE:
         if (w == WTS_SESSION_UNLOCK) applyAuto(false);
         return 0;
+    case kApply:
+        refreshAll();
+        return 0;
+    case kRendered:
+        if (rendererWait) UnregisterWait(rendererWait);
+        if (renderer) CloseHandle(renderer);
+        renderer = rendererWait = nullptr;
+        applyLook();
+        return 0;
     case WM_SETTINGCHANGE:
         if (l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) {
             tray(NIM_MODIFY);
-            writeTheme();
-            writeCursors();
+            refreshAll();
         }
         return 0;
     case WM_DESTROY: {
@@ -629,14 +795,17 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
-    const Choice asked = __argc > 1 ? parse(std::filesystem::path(__wargv[1]).string()) : None;
+    const std::string arg = __argc > 1 ? std::filesystem::path(__wargv[1]).string() : std::string();
+    const Choice asked = parse(arg);
     const HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\BArchTheme");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
         const HWND other = FindWindowW(kClass, nullptr);
         if (other && asked) PostMessageW(other, kChoose, asked, 0);
+        if (other && arg == "apply") PostMessageW(other, kApply, 0, 0);
         return other ? 0 : 1;
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);     // IDesktopWallpaper
     ULONG_PTR gdi = 0;
     const Gdiplus::GdiplusStartupInput input;
     Gdiplus::GdiplusStartup(&gdi, &input, nullptr);
@@ -659,8 +828,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     choose(choice);
     if (!update::script().empty()) look(Ask::Startup);
     std::thread(keep::watch).detach();
-    writeTheme();
-    writeCursors();
+    refreshAll();
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {

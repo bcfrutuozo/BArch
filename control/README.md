@@ -56,7 +56,11 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   Dracula and Latte), at start and whenever the mode turns, so every `Ui.qml` here (BArch Control) follows light and
   dark live. The pointer follows the same mode: `cursors/classic` (Bibata, black with a white edge) while the apps are
   light, `cursors/ice` (white, black edge) while dark, written to `HKCU\Control Panel\Cursors`, as `apps-theme` does on
-  Linux.
+  Linux. And the palette of that mode on Windows (`winlook.h`): the accent and its shades, Windows Terminal's "BArch Dark" and
+  "BArch Light" (a fragment under `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\BArch`) and the wallpaper on each
+  monitor, drawing a palette's scenes first when it has none; `barch-theme apply` has the running one read the choice
+  again (`docs/theme.md`). The choice is made in the **Look** section (`qml/ThemePage.qml`, `qml/WallpaperPage.qml`,
+  `src/machine/lookmodel.*`).
 - `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the
   bar's robot of `quickshell/claude` (`docs/bar.md`). The robot is in the taskbar's ink, Fluent's caution yellow from
   70 % and critical red from 90 % of any limit; its tooltip has the session and the week; a click opens
@@ -66,7 +70,8 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   background flyouts fall back to, with the round corners, border and shadow DWM draws (DWM's acrylic is not applied
   to a tool popup: it showed gray). It asks Anthropic's OAuth usage endpoint with
   this machine's Claude Code login (`~/.claude/.credentials.json`; the token never leaves `model.cpp` and is never
-  refreshed here) every five minutes; `usage.h` turns the answer into what the panel reads, as `usage.py` does.
+  refreshed here: when it has expired, it has Claude Code renew it with a one-word Haiku request, no tools, nothing
+  saved, at most once in 30 minutes) every five minutes; `usage.h` turns the answer into what the panel reads, as `usage.py` does.
   The first run registers it at logon (**Start with Windows** in its menu); `barch-claude` again opens the panel.
 - `dictation/` (Windows, .NET, elevated): Win+D dictation, the Windows half of `docs/voice.md`'s Super+D. Not part of the
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
@@ -87,7 +92,7 @@ cmake --preset linux && cmake --build --preset linux    # build/linux/barch-cont
 ```
 
 Windows: Visual Studio with C++ and Qt 6.10.3 (msvc2022_64) in `C:\Qt`, then `build-windows.bat`:
-`build\windows\dist\barch-control.exe`, with Qt next to it. The icon and mono fonts are downloaded
+`build\windows\dist\barch-control.exe`, with Qt next to it. It also keeps **BArch Control** in the Start menu, pointing there. The icon and mono fonts are downloaded
 (Nerd Fonts 3.5.1) and embedded; Segoe UI stands in for SF Pro.
 
 ## Configuration

@@ -26,6 +26,10 @@ Window {
             { id: "psu", label: "Power supply", icon: "󰚥" },
             { id: "lighting", label: "Lighting", icon: "󰌵" },
             { id: "keys", label: "Keys and buttons", icon: "\u{F030C}" }
+        ] },
+        { id: "look", label: "Look", pages: [
+            { id: "theme", label: "Theme", icon: "\u{F03D8}" },
+            { id: "wallpaper", label: "Wallpaper", icon: "\u{F0E09}" }
         ] }
     ]
     readonly property string pageLabel: (current.pages.filter(p => p.id === page)[0] || { label: "" }).label
@@ -93,13 +97,15 @@ Window {
         Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: win.section === "house" ? houseC : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "keys" ? keysC : psuC
+            sourceComponent: win.section === "house" ? houseC : win.section === "look" ? (win.page === "wallpaper" ? wallpaperC : themeC) : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "keys" ? keysC : psuC
         }
     }
     Component { id: houseC; HouseSection { page: win.page; title: win.pageLabel } }
     Component { id: psuC; PsuPage { title: win.pageLabel } }
     Component { id: lightingC; LightingPage { title: win.pageLabel } }
     Component { id: keysC; KeysPage { title: win.pageLabel } }
+    Component { id: themeC; ThemePage { title: win.pageLabel } }
+    Component { id: wallpaperC; WallpaperPage { title: win.pageLabel } }
     // the lights follow the theme, whatever page is open
     Binding {
         target: Lights

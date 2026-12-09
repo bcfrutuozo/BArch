@@ -53,6 +53,16 @@ and Bibata Modern Ice, white with a black edge, when dark, from `bibata-cursor-t
 from `barch-theme`, `control/cursors`); the wallpapers are drawn in the colors
 of the palette in use (see [Wallpapers](#wallpapers)). Generated files inside the repo are git-ignored.
 
+**On Windows** the same choice paints what Windows lets be painted: `barch-theme` (`control/`) takes the pinned palette
+of the mode in use to the accent color (taskbar, Start, title bars, every app's accent; automatic accent off), to
+Windows Terminal (the schemes "BArch Dark" and "BArch Light" in a fragment of their own, the profiles' `colorScheme`
+following the Windows mode), to the wallpaper (the same scenes, `make_wallpapers.py` run there with numpy and Pillow
+from pip, `primary.png` on landscape monitors and `secondary.png` on portrait ones) and to the BArch apps. BArch
+Control's **Look** section picks them: **Theme** pins a palette on its side, **Wallpaper** the desktop's scene (the
+same `flavors.json` and `wallpaper.json`; on Linux it goes through `barch theme` and `barch wallpaper`). A palette's
+wallpapers are drawn in the background the first time it is pinned, the other side's ahead of the turn. Explorer,
+menus and classic windows keep Windows' own light or dark: recoloring them would take patched system themes.
+
 ## Wallpapers
 
 **Wallpapers** on every monitor (a background layer, no hyprpaper), drawn by
