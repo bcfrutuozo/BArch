@@ -27,6 +27,14 @@ export BARCH_VK_FORMAT_FIX=1
 # MangoHud sempre carregado; aparece ou some pelo botão Game HUD (sem reabrir o jogo)
 command -v mangohud >/dev/null && export MANGOHUD=1
 
+# ícone do lançador (battlenet.desktop): tirado do próprio executável, fora do repositório (é da Blizzard)
+ICON="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/battlenet.png"
+EXE="$WINEPREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
+if [ ! -s "$ICON" ] && [ -f "$EXE" ] && command -v 7z >/dev/null; then
+    mkdir -p "${ICON%/*}"
+    if ! 7z e -so "$EXE" .rsrc/ICON/4 > "$ICON" 2>/dev/null; then rm -f "$ICON"; fi
+fi
+
 # sem argumentos abre o Battle.net; com argumento roda o .exe indicado
 if [ $# -eq 0 ]; then
     set -- "$WINEPREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"

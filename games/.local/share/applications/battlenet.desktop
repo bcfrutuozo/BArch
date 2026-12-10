@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Battle.net
+GenericName=Blizzard games launcher (Proton)
+Comment=Battle.net on Proton-GE via umu, games on G: (~/Games/battle.net/run.sh)
+Exec=sh -c "\\$HOME/Games/battle.net/run.sh"
+Icon=battlenet
+Terminal=false
+Categories=Game;
+Keywords=Blizzard;World of Warcraft;WoW;Diablo;
+StartupWMClass=battle.net.exe

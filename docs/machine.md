@@ -61,7 +61,10 @@ True for this machine only; review before using the repo elsewhere.
   lock surface the pointer moves over, so with the session locked `hdr-kick.sh` ends by moving the
   cursor to the AW's center: the password field takes typing at once, no click first.
 - **Games:** Battle.net in its own prefix at `~/Games/battle.net` (Proton in
-  `proton/<version>`, `proton/current` links to the one in use; games on drive `G:` = `/games/Battle.net`, NTFS).
+  `proton/<version>`, `proton/current` links to the one in use; games on drive `G:` = `/games/Battle.net`, NTFS,
+  the same install Windows uses, so WoW's addons and `WTF` settings are shared). "Battle.net" in the launcher is
+  `games/`'s `battlenet.desktop`; its icon is taken from `Battle.net Launcher.exe` by `run.sh` into
+  `~/.local/share/icons/hicolor` (the logo is Blizzard's, so it stays out of the repo).
   WoW has no native HDR; gamescope's inverse tone mapping didn't work nested in Hyprland
   (gamescope 3.17, Hyprland 0.56) — use the SDR brightness slider instead.
 - **GPU tuning (RTX 5090, found on Windows on 2026-12-07):** the card sits at its 600 W limit (the BIOS's maximum
