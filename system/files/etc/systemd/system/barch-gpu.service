@@ -1,0 +1,20 @@
+# The RTX 5090's clock offsets and clock limit (docs/machine.md "GPU tuning"), the Linux side of Windows' "BArch GPU"
+# boot task: /usr/local/bin/barch-gpu (control/src/gpu, NVML), installed by control/install-gpu.sh. The driver
+# forgets them when it unloads, so nvidia-persistenced keeps it loaded between this and the compositor, and the
+# unit runs again after every resume (nvidia-resume brings the card back first). Values are this card's: on any
+# other card, change them or leave the unit disabled.
+[Unit]
+Description=BArch: GPU clock offsets and clock limit
+Wants=nvidia-persistenced.service
+After=nvidia-persistenced.service systemd-modules-load.service nvidia-resume.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+ConditionPathExists=/usr/local/bin/barch-gpu
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/barch-gpu apply --core 350 --mem 2500 --max 3000
+# NVML may not answer the first second after the module loads
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

@@ -25,7 +25,7 @@ python3 -m unittest discover -s "$here/tests" -q 2>&1 | tail -1
 mkdir -p "$dst/app"
 stamp=$(date +%Y%m%d%H%M%S)
 rm -rf "$dst/app/barch_torrents.new"
-cp -r "$here/barch_torrents" "$dst/app/barch_torrents.new"
+cp -R "$here/barch_torrents" "$dst/app/barch_torrents.new"
 find "$dst/app/barch_torrents.new" -name __pycache__ -prune -exec rm -rf {} +
 [ -d "$dst/app/barch_torrents" ] && mv "$dst/app/barch_torrents" "$dst/app/.old-$stamp"
 mv "$dst/app/barch_torrents.new" "$dst/app/barch_torrents"
@@ -83,7 +83,7 @@ seen="$HOME/.cache/barch/torrents-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)
 if [ "$(cat "$seen" 2>/dev/null)" != "$sum" ]; then
   mkdir -p "$stage_smb"
-  cp -r "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
+  cp -R "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
   echo
   echo "the s6 scripts changed: on Unraid, as root, then docker restart barch-torrents:"
   for f in custom-cont-init.d/50-torrents-packages custom-services.d/torrents; do

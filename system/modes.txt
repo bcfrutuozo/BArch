@@ -46,6 +46,7 @@
 644 /etc/systemd/system/barch-disk-health.timer
 644 /etc/systemd/system/barch-failure@.service
 644 /etc/systemd/system/barch-failure@.service.d/zz-no-onfailure.conf
+644 /etc/systemd/system/barch-gpu.service
 644 /etc/systemd/system/barch-killswitch@.service
 644 /etc/systemd/system/barch-net@.service
 644 /etc/systemd/system/btrfs-scrub@.service.d/report.conf

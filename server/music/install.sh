@@ -26,7 +26,7 @@ mkdir -p "$dst/app"
 # (bytecode of older versions) belong to its user and cannot be removed from here
 stamp=$(date +%Y%m%d%H%M%S)
 rm -rf "$dst/app/barch_music.new"
-cp -r "$here/barch_music" "$dst/app/barch_music.new"
+cp -R "$here/barch_music" "$dst/app/barch_music.new"
 find "$dst/app/barch_music.new" -name __pycache__ -prune -exec rm -rf {} +
 [ -d "$dst/app/barch_music" ] && mv "$dst/app/barch_music" "$dst/app/.old-$stamp"
 mv "$dst/app/barch_music.new" "$dst/app/barch_music"
@@ -84,7 +84,7 @@ seen="$HOME/.cache/barch/music-s6.sha"
 sum=$(cd "$here/deploy" && { echo barch-music; sha256sum custom-cont-init.d/* custom-services.d/*; } | sha256sum | cut -c1-16)
 if [ "$(cat "$seen" 2>/dev/null)" != "$sum" ]; then
   mkdir -p "$stage_smb"
-  cp -r "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
+  cp -R "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
   echo
   echo "the s6 scripts changed: on Unraid, as root, then docker restart barch-music:"
   for f in custom-cont-init.d/50-music-pipeline-packages custom-services.d/music-pipeline; do

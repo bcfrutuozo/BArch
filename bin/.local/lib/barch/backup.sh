@@ -60,7 +60,7 @@ backup_docker() {
     [[ -n $c ]] || continue
     tmp=$dir/postgres/$c.sql.gz.tmp
     if (umask 077; set -o pipefail; docker exec "$c" sh -c 'pg_dumpall -U "${POSTGRES_USER:-postgres}"' 2>>"$BACKUP_STATE/last.err" | gzip > "$tmp") \
-       && zcat "$tmp" 2>/dev/null | grep -q -m1 'PostgreSQL database cluster dump'; then
+       && grep -q -m1 'PostgreSQL database cluster dump' < <(zcat "$tmp" 2>/dev/null); then
       mv "$tmp" "$dir/postgres/$c.sql.gz"
     else
       rm -f "$tmp"; logger -t barch-backup -- "docker: pg_dumpall of $c failed, the last dump is kept"

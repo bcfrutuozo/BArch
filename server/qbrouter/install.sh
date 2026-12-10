@@ -30,7 +30,7 @@ fresh=0
 if [ ! -e "$dst" ]; then
   fresh=1
   mkdir -p "$dst/app"
-  cp -r "$here/barch_qbrouter" "$dst/app/barch_qbrouter"
+  cp -R "$here/barch_qbrouter" "$dst/app/barch_qbrouter"
   find "$dst/app/barch_qbrouter" -name __pycache__ -prune -exec rm -rf {} +
   cp "$here/deploy/config.example.json" "$dst/config.json"
   pk=$(grep -oP '(?<=<ApiKey>)[^<]+' "$APPDATA/prowlarr/config.xml" 2>/dev/null || true)
@@ -62,9 +62,9 @@ rm -rf "$stage_smb"
 mkdir -p "$stage_smb"
 cp "$here"/templates/*.xml "$stage_smb/"
 mkdir -p "$stage_smb/app"
-cp -r "$here/barch_qbrouter" "$stage_smb/app/"
+cp -R "$here/barch_qbrouter" "$stage_smb/app/"
 find "$stage_smb/app" -name __pycache__ -prune -exec rm -rf {} +
-cp -r "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
+cp -R "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
 if [ -n "$domain" ]; then
   sed "s|downloader-private\.example\.com|downloader-private.$domain|" "$here/deploy/qbittorrent-private.subdomain.conf" \
     > "$stage_smb/qbittorrent-private.subdomain.conf"
@@ -102,7 +102,7 @@ if [ "$fresh" = 0 ]; then
 
 === Update, in the Unraid terminal as root (paste all of it) ===
 rm -rf /mnt/user/appdata/barch-qbrouter/app/barch_qbrouter
-cp -r $stage_srv/app/barch_qbrouter /mnt/user/appdata/barch-qbrouter/app/
+cp -R $stage_srv/app/barch_qbrouter /mnt/user/appdata/barch-qbrouter/app/
 for f in custom-cont-init.d/50-qbrouter-packages custom-services.d/qbrouter; do
   install -D -m 755 -o root -g root $stage_srv/\$f /mnt/user/appdata/barch-qbrouter-init/\$f
 done

@@ -31,7 +31,7 @@ secrets_yml() {
 }
 if [ -n "${RECYCLARR:-}" ]; then
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  cp -r "$here/recyclarr/." "$tmp/"
+  cp -R "$here/recyclarr/." "$tmp/"
   sed -i "s#/config/#$tmp/#" "$tmp/settings.yml"
   (umask 077; secrets_yml > "$tmp/secrets.yml")
   out=$(RECYCLARR_CONFIG_DIR=$tmp RECYCLARR_DATA_DIR=$tmp/data "$RECYCLARR" sync --preview 2>&1)
@@ -41,7 +41,7 @@ fi
 mkdir -p "$rc"
 cp "$here/recyclarr/recyclarr.yml" "$here/recyclarr/settings.yml" "$rc/"
 rm -rf "$rc/custom-formats"
-cp -r "$here/recyclarr/custom-formats" "$rc/"
+cp -R "$here/recyclarr/custom-formats" "$rc/"
 [ -f "$rc/secrets.yml" ] || { (umask 077; secrets_yml > "$rc/secrets.yml"); echo "recyclarr: secrets.yml created"; }
 echo "recyclarr: config copied to $rc"
 
@@ -51,7 +51,7 @@ python3 -m unittest discover -s "$here/tests" -q 2>&1 | tail -1
 mkdir -p "$dst/app"
 stamp=$(date +%Y%m%d%H%M%S)
 rm -rf "$dst/app/barch_video.new"
-cp -r "$here/barch_video" "$dst/app/barch_video.new"
+cp -R "$here/barch_video" "$dst/app/barch_video.new"
 find "$dst/app/barch_video.new" -name __pycache__ -prune -exec rm -rf {} +
 [ -d "$dst/app/barch_video" ] && mv "$dst/app/barch_video" "$dst/app/.old-$stamp"
 mv "$dst/app/barch_video.new" "$dst/app/barch_video"
@@ -129,7 +129,7 @@ seen="$HOME/.cache/barch/video-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)
 if [ "$(cat "$seen" 2>/dev/null)" != "$sum" ]; then
   mkdir -p "$stage_smb"
-  cp -r "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
+  cp -R "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
   echo
   echo "the s6 scripts changed: on Unraid, as root, then docker restart barch-video:"
   for f in custom-cont-init.d/50-video-pipeline-packages custom-services.d/video-pipeline; do

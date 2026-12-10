@@ -77,7 +77,9 @@ True for this machine only; review before using the repo elsewhere.
   as high or higher (15049-15255 against 15009 without it): judge this card by scores, not by the clock it reports.
   NVML's memory offset is in twice Afterburner's unit (+5000 = +2500), its core offset in the same unit. On Linux the
   same `barch-gpu apply` goes through NVML (not yet tried there: check the memory reaches 16301 MHz and run a
-  benchmark before making it a boot service). The overlay on Windows is RivaTuner alone (OverlayEditor layout
+  benchmark before enabling the boot unit). `control/install-gpu.sh` builds it into `/usr/local/bin` with
+  `barch-gpu.service` (disabled): it runs at boot and after every resume, with `nvidia-persistenced` keeping the
+  driver loaded so the settings survive until the compositor opens the card. The overlay on Windows is RivaTuner alone (OverlayEditor layout
   `barch.ovl`, Ctrl+Alt+P); Direct3D 12 games draw it only with the Global profile's `QueueDetection = 1`.
 - **Red and blue swapped in HDR games:** on NVIDIA, Hyprland shows a swapchain in `A2R10G10B10`
   (DRM ARGB2101010) as ABGR ([hyprwm/Hyprland#9557](https://github.com/hyprwm/Hyprland/issues/9557),

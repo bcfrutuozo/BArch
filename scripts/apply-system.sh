@@ -13,7 +13,7 @@ mode_of() { awk -v f="$1" '$2 == f { print $1; exit }' "$modes" 2>/dev/null || t
 # Numa VM (teste do repositório), arquivos ligados ao disco, ao boot e ao hardware desta
 # máquina ficam de fora: aplicá-los deixaria a VM sem boot.
 VIRT=$(systemd-detect-virt 2>/dev/null || true)
-VM_SKIP='^/(etc/fstab|etc/crypttab|etc/kernel/cmdline|etc/default/limine|boot/|etc/mkinitcpio|etc/initcpio/|etc/modprobe\.d/nvidia|etc/docker/daemon\.json|etc/hostname|etc/vconsole\.conf|etc/systemd/system/getty@|etc/systemd/network/30-virbr0\.)'
+VM_SKIP='^/(etc/fstab|etc/crypttab|etc/kernel/cmdline|etc/default/limine|boot/|etc/mkinitcpio|etc/initcpio/|etc/modprobe\.d/nvidia|etc/docker/daemon\.json|etc/hostname|etc/vconsole\.conf|etc/systemd/system/getty@|etc/systemd/network/30-virbr0\.|etc/systemd/system/barch-gpu\.service)'
 # 30-virbr0.* too: a test VM usually gets its own address from the host's 192.168.122.0/24, and a
 # bridge with 192.168.122.1/24 inside it would take that route and cut the guest off
 [[ -n "$VIRT" && "$VIRT" != none ]] && warn "running in a VM ($VIRT): disk, boot, NVIDIA and VM-bridge files are skipped"
@@ -47,7 +47,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # The GPU drivers chosen in install.sh: without NVIDIA its module options, Docker's NVIDIA runtime
 # and the nvidia modules in the initramfs are left out (mkinitcpio would fail on the missing modules).
 gpu_choose
-NVIDIA_FILES='^/etc/(modprobe\.d/nvidia\.conf|docker/daemon\.json)$'
+NVIDIA_FILES='^/etc/(modprobe\.d/nvidia\.conf|docker/daemon\.json|systemd/system/barch-gpu\.service)$'
 gpu_has nvidia || warn "no NVIDIA driver chosen: its module options, Docker runtime and initramfs modules are left out"
 
 mkinitcpio_conf() {   # the repo's mkinitcpio.conf with the hooks and modules this machine has no use for
@@ -94,7 +94,7 @@ step "Snapper"
 # snap-pac, the snapshot entries in Limine and the agent's safety snapshots all use config "root"
 if sudo test -f /etc/snapper/configs/root; then
   ok "config root already exists"
-elif findmnt -no FSTYPE / | grep -qx btrfs; then
+elif grep -qx btrfs < <(findmnt -no FSTYPE /); then
   # create-config makes /.snapshots a subvolume of its own and fails when it already exists.
   # With @snapshots mounted there (INSTALL.md): let snapper create its subvolume, delete it and
   # mount @snapshots back, so the snapshots stay outside @ and survive a rollback.
@@ -140,12 +140,12 @@ if command -v virsh >/dev/null && [[ -z "$VIRT" || "$VIRT" == none ]]; then
   step "libvirt network"
   # the bar's VM widget and virt-manager use qemu:///system; outside the group polkit asks for
   # the password at every poll (every 30 s)
-  if id -nG "$USER" | grep -qw libvirt; then ok "$USER already in group libvirt"
+  if grep -qw libvirt <<<"$(id -nG "$USER")"; then ok "$USER already in group libvirt"
   elif ask "Add $USER to group libvirt (VMs without a password prompt)?"; then
     sudo usermod -aG libvirt "$USER" && ok "$USER in group libvirt (applies at the next login)"
   fi
   v="virsh -c qemu:///system"
-  if sudo $v net-dumpxml default 2>/dev/null | grep -q "<forward mode='bridge'"; then
+  if grep -q "<forward mode='bridge'" < <(sudo $v net-dumpxml default 2>/dev/null); then
     ok "network default already points at virbr0"
   elif ask "Make libvirt's network \"default\" use the networkd bridge virbr0 (no dnsmasq)?"; then
     sudo $v net-destroy default >/dev/null 2>&1 || true

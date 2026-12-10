@@ -18,7 +18,9 @@ WALL = "/boot" + WALL_REL
 
 import os
 # resolução do menu: pode trocar com  RESOLUTION=1920x1080 sudo -E python3 limine-theme.py
-RESOLUTION = os.environ.get("RESOLUTION", "1920x1080")   # a GOP da RTX não oferece 4K neste monitor
+# the old 4080 over HDMI only offered 1080p in its GOP; the 5090 over DisplayPort is expected to offer 4K
+# (Limine picks a mode by itself when the one asked for is missing)
+RESOLUTION = os.environ.get("RESOLUTION", "3840x2160")
 # menu escondido: QUIET=yes inicia direto (aperte qualquer tecla nos 3 s para ver o menu)
 QUIET = os.environ.get("QUIET", "no").lower() in ("yes", "1", "true")
 

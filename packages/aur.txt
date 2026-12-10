@@ -1,3 +1,4 @@
+bibata-cursor-theme-bin
 brave-origin-bin
 claude-code
 limine-mkinitcpio-hook

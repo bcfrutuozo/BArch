@@ -88,7 +88,7 @@ hypr_noise() {   # hypr_noise "<file>:<line>: <message> [id]"
   n=${rest%%:*}
   case $1 in
     *"HyprlandFocusGrab was not found"*) return 0 ;;
-    *"Unqualified access [unqualified]") sed -n "${n}p" "$f" 2>/dev/null | grep -qE '(^|[^A-Za-z_.])Hyprland([^A-Za-z_]|$)' ;;
+    *"Unqualified access [unqualified]") grep -qE '(^|[^A-Za-z_.])Hyprland([^A-Za-z_]|$)' < <(sed -n "${n}p" "$f" 2>/dev/null) ;;
     *) return 1 ;;
   esac
 }

@@ -32,10 +32,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$here/tests" -q 2>&1 
 mkdir -p "$dst/app"
 stamp=$(date +%Y%m%d%H%M%S)
 rm -rf "$dst/app/barch_collector.new" "$dst/app/agent.new"
-cp -r "$here/barch_collector" "$dst/app/barch_collector.new"
+cp -R "$here/barch_collector" "$dst/app/barch_collector.new"
 mkdir -p "$dst/app/agent.new"
 cp "$repo/agent/nas.py" "$repo/agent/pfsense.py" "$dst/app/agent.new/"
-cp -r "$repo/agent/certs" "$dst/app/agent.new/"
+cp -R "$repo/agent/certs" "$dst/app/agent.new/"
 find "$dst/app/barch_collector.new" -name __pycache__ -prune -exec rm -rf {} +
 for d in barch_collector agent; do
   [ -d "$dst/app/$d" ] && mv "$dst/app/$d" "$dst/app/.old-$d-$stamp"
@@ -93,7 +93,7 @@ seen="$HOME/.cache/barch/collector-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)
 if [ "$(cat "$seen" 2>/dev/null)" != "$sum" ]; then
   mkdir -p "$stage_smb"
-  cp -r "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
+  cp -R "$here/deploy/custom-cont-init.d" "$here/deploy/custom-services.d" "$stage_smb/"
   echo
   echo "the s6 scripts changed: on Unraid, as root, then docker restart barch-collector:"
   for f in custom-cont-init.d/50-collector-packages custom-services.d/collector; do

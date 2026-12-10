@@ -34,7 +34,8 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   boot task applies them (`--log <file>` keeps what it did), on Windows:
   `schtasks /create /tn "BArch GPU" /tr "\"<dist>\barch-gpu.exe\" apply --core 350 --mem 2500 --max 3000" /sc onstart /delay 0000:30 /ru SYSTEM /rl HIGHEST /f`.
   Afterburner must not apply its own offsets as well: NVML does not see them, and the two may add up. The values are
-  this RTX 5090's, found in [docs/machine.md](../docs/machine.md). `tests/test_gpu.cpp` covers the command line.
+  this RTX 5090's, found in [docs/machine.md](../docs/machine.md). On Linux `install-gpu.sh` puts it in `/usr/local/bin`
+  with `barch-gpu.service` (boot and resume, `nvidia-persistenced`), the same values, enabled by hand. `tests/test_gpu.cpp` covers the command line.
 - `src/themetray/` (`barch-theme`, Windows, no Qt): Light / Dark / Auto in the tray for the Windows theme, the
   Control Center's choice. Auto is light from 8 to 18 (`schedule.h`, the hours of `theme-auto`); a change made in
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run
