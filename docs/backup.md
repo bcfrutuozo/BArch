@@ -9,7 +9,8 @@ personal files, encrypted with [restic](https://restic.net) on the NAS
 GPG keys, PIA, the API keys of `~/.config/barch` (Fragmenta, NAS, pfSense...; not the restic password), the vdirsyncer password, the keyring, Firefly data and the finance ledger, browser
 profiles, Parsec, Steam user data, Claude's project memory, the VM definitions dumped by
 `virsh`, the secrets of projects whose code is on GitHub (`~/Source/Fragmenta/.env`), Documents,
-Pictures, Videos); `exclude.txt` drops caches and sockets.
+Pictures, Videos); `exclude.txt` drops caches and sockets, and the big videos: OBS recordings and
+the raw iPhone folders with their edit renders (`Videos/iPhone-*`).
 
 Docker holds the rest of a project: before restic runs, `barch backup run` writes every running
 Postgres container as a `pg_dumpall` (`<container>.sql.gz`: consistent while it runs, unlike its data

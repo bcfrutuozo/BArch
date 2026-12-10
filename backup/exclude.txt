@@ -27,3 +27,6 @@
 **/thumbnails
 # OBS recordings: gigabytes per session; keep the ones worth it elsewhere
 **/Videos/OBS
+# raw videos copied off the iPhone and their edit renders (180 GB from 2026-11-29 alone): they stay
+# out, like OBS, so a daily run never re-reads them over the share
+**/Videos/iPhone-*

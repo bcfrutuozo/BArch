@@ -116,6 +116,7 @@ nvme-cli
 nvtop
 nwg-look
 obs-studio
+occt
 openrgb
 openssh
 pacman-contrib

@@ -6,6 +6,10 @@ Reads everything in the inbox (~/.config/firefly/learning by default):
   - closed credit card invoices (PDF, password in config.json)
   - screenshots of the open invoice (JPG/PNG, transcribed by Claude; consecutive screenshots
     may overlap, the overlap is merged and the result must add up to the subtotal on screen)
+  - answers.json, optional: answers prepared beforehand for the lines the dictionary does not
+    settle, a list of {"account": "card"|"checking", "date": "DD/MM/YYYY", "amount": 12.34,
+    "description", "destination", "category"} (amount as on the statement, refunds negative);
+    each one answers one line of that date and amount, and is not learned
 
 Every line is classified with the dictionary learned from Bruno's own history
 (dictionary.json); what it does not know is asked in the terminal and learned. Lines already
@@ -14,7 +18,9 @@ the same amount on the same account a few days around in Firefly itself. Nothing
 before the plan is shown and confirmed. Afterwards the inbox files move to processed/<stamp>/.
 
 Files outside the repo (never committed): token, config.json, dictionary.json, learning/,
-processed/ under ~/.config/firefly; ledger and logs under ~/.local/state/barch/finance.
+processed/ under ~/.config/firefly; ledger and logs under ~/.local/state/barch/finance. With
+"shared_dir" in config.json, dictionary, ledger and logs live there instead (a NAS folder that
+Linux and Windows both reach).
 """
 
 import argparse
@@ -41,10 +47,16 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local
 CHECKING, CARD = "C6 Bank", "Cartão de Crédito"
 CREDITS, DIVIDENDS, OTHERS, TAXES = "Créditos / Estornos / Restituições", "Dividendos", "Outros", "Impostos"
 MONTHS = dict(jan=1, fev=2, mar=3, abr=4, mai=5, jun=6, jul=7, ago=8, set=9, out=10, nov=11, dez=12)
+# the card's invoice closes on day 8 and is due on day 15: a payment in that window pays the closed
+# invoice ("Pagamento de Cartão"), any other is paid ahead of it ("Adiantamento de Fatura"), both transfers
+CARD_CLOSING_DAY, CARD_DUE_DAY = 8, 15
 # checking lines that never go to Firefly: investments move inside the C6 Bank account and show up
 # in the "Rendimentos (C6 Bank)" entry Bruno writes by hand
 SKIP_CHECKING = ("COMPRA DE ATIVO B3", "RESGATE DE CDB", "APLICAÇÃO DE CDB", "APLICACAO DE CDB", "EMISSAO DE CDB",
                  "CDB C6", "Tesouro Direto", "CREDITO OPERACAO B3", "ESTORNO COMPRA ATIVO")
+
+# the invoice's own bookkeeping: payments come from the checking account's side, as transfers
+INVOICE_BOOKKEEPING = ("Inclusao de Pagamento", "PAGTO DEBITO EM CONTA", "Estorno Tarifa", "Anuidade")
 
 BOLD, DIM, YEL, GRN, RED, OFF = ("\033[1m", "\033[2m", "\033[33m", "\033[32m", "\033[31m", "\033[0m") \
     if sys.stdout.isatty() else ("",) * 6
@@ -148,9 +160,12 @@ def parse_pdf(path, password):
             continue
         day, mon, name, extra, val = t.groups()
         y = closing.year if MONTHS[mon] <= closing.month else closing.year - 1
+        extra = (extra or "").strip()
+        if extra.startswith("*"):       # "MLP     *KABUM-KABUM": the merchant is after the star, keep it in the name
+            name, extra = f"{name.strip()} {extra}", ""
         items.append(dict(account="card", source=os.path.basename(path), kind="card", card=card,
                           date=dt.date(y, MONTHS[mon], int(day)), name=name.strip(),
-                          extra=re.sub(r"\s{2,}", " ", (extra or "").strip()), amount=money(val)))
+                          extra=re.sub(r"\s{2,}", " ", extra), amount=money(val)))
     for it in items:
         it.update(invoice=closing, closed=True)
     return dict(items=items, subtotals=subtotals, closing=closing)
@@ -187,7 +202,8 @@ def parse_screenshots(paths):
         + "\n\nRead every image with the Read tool. For each one, transcribe every transaction exactly as "
         "shown, top to bottom: the date (DD/MM), the merchant name with every word on the line (keep "
         "the spacing as single spaces), the BRL amount, the USD amount when a second line shows US$, "
-        "and the card's last 4 digits. Lines cut at the top or bottom edge without the amount visible "
+        "and the card's last 4 digits. When a line shows an installment under the amount ('Parcela 2 de 6'), "
+        "append it to the name as ' - Parcela 2/6'. Lines cut at the top or bottom edge without the amount visible "
         "are left out. Also give the per-card subtotals and the invoice total ('Valor' / 'Valor a "
         "pagar') when visible on that screenshot, and the 'Outros lançamentos' subtotal as a card "
         "named 'outros'. Do not merge or deduplicate across screenshots: consecutive screenshots "
@@ -220,7 +236,8 @@ def merge_screenshots(order, shots):
         s = by_file.get(os.path.basename(p))
         if s is None:
             die(f"Claude skipped {os.path.basename(p)}")
-        rows = [(x["date"], norm(x["name"]), round(x["amount"], 2), x["usd"], x["card"][-4:]) for x in s["items"]]
+        rows = [(x["date"], re.sub(r"\s*-?\s*PARCELA (\d+)(?:/| DE )(\d+)$", r" - Parcela \1/\2", norm(x["name"])),
+                 round(x["amount"], 2), x["usd"], x["card"][-4:]) for x in s["items"]]
         k = next((k for k in range(min(len(merged), len(rows)), 0, -1) if merged[-k:] == rows[:k]), 0)
         if merged and k == 0:
             print(f"{YEL}warning: {os.path.basename(p)} does not overlap the previous screenshot; "
@@ -363,6 +380,16 @@ class Planner:
         self.revenue = sorted(n for n, t in accounts.items() if t == "revenue")
         self.asset = sorted(n for n, t in accounts.items() if t == "asset")
         self.categories = []
+        self.answers = []
+
+    def answered(self, it):
+        """the prepared answer for this line, used once: (description, destination, category)"""
+        for a in self.answers:
+            if (not a.get("used") and a["account"] == it["account"] and a["date"] == f"{it['date']:%d/%m/%Y}"
+                    and abs(a["amount"] - it["amount"]) < 0.005):
+                a["used"] = True
+                return a["description"], a["destination"], a.get("category")
+        return None
 
     # ---- asking
     def complete_input(self, prompt, options, default=""):
@@ -424,11 +451,18 @@ class Planner:
                 self.add([it], "deposit", it["date"], [split(f"Rendimentos - {it['extra']}", amt, DIVIDENDS, CHECKING)])
                 continue
             if t.startswith("PGTO FAT CARTAO"):
-                self.add([it], "transfer", it["date"], [split("Pagamento de Cartão", amt, CHECKING, CARD)])
+                on_time = CARD_CLOSING_DAY <= it["date"].day <= CARD_DUE_DAY
+                self.add([it], "transfer", it["date"], [split("Pagamento de Cartão" if on_time else "Adiantamento de Fatura",
+                                                              amt, CHECKING, CARD)])
                 continue
             if t.startswith("UNIMED"):
                 last_unimed = self.next_month(last_unimed)
                 self.add([it], "withdrawal", it["date"], [split(f"Pagamento da Unimed - Bruno Corrêa Frutuozo ({last_unimed})", amt, CHECKING, "Seguros / Planos de Saúde")])
+                continue
+            ans = self.answered(it)
+            if ans:
+                s, dd = src_dst(ans[1])
+                self.add([it], self.kind(s, dd), it["date"], [split(ans[0], amt, s, dd, ans[2])], how="answers")
                 continue
             hit = checking_lookup(self.d, key)
             if hit and not hit.get("ask"):
@@ -511,7 +545,7 @@ class Planner:
         tarifa_refunds = Counter(i["date"] for i in rest if i["name"].startswith("Estorno Tarifa"))
         for it in rest:
             n = it["name"]
-            if n.startswith("Inclusao de Pagamento") or n.startswith("Estorno Tarifa"):
+            if n.startswith(("Inclusao de Pagamento", "PAGTO DEBITO EM CONTA")) or n.startswith("Estorno Tarifa"):
                 continue
             if n.startswith("Anuidade Diferenciada"):
                 if tarifa_refunds[it["date"]]:
@@ -528,6 +562,9 @@ class Planner:
         return f"Cartão {it['date']:%d/%m/%Y}  {brl(it['amount'])}  {it['name']}  {DIM}{it['extra']}{OFF}"
 
     def resolve_card(self, it, header=None):
+        ans = self.answered(it)
+        if ans:
+            return ans, "answers"
         raw, hit = self.d.card_lookup(it["name"])
         if hit and not hit.get("ask"):
             return (hit["description"], hit["destination"], hit.get("category")), "auto"
@@ -650,7 +687,7 @@ def drop_existing(items, existing, dic):
             if it["name"].startswith(SKIP_CHECKING):
                 continue
             x = find_existing(existing, CHECKING, it["date"], it["amount"], 4)
-        elif it["card"] in dic.aggregate or it["name"].startswith(("Inclusao de Pagamento", "Estorno Tarifa", "Anuidade")):
+        elif it["card"] in dic.aggregate or it["name"].startswith(INVOICE_BOOKKEEPING):
             x = None
         else:
             refund = it["name"].endswith(" - Estorno")
@@ -752,7 +789,14 @@ def main():
     url = cfg.get("url") or die(f"{cfg_path}: missing \"url\"")
     token = open(os.path.join(CONF, "token")).read().strip()
     os.makedirs(STATE, exist_ok=True)
-    ledger_path = os.path.join(STATE, "ledger.json")
+    # dictionary, ledger and import logs can live in a folder both systems reach (the NAS), so Linux
+    # and Windows learn from and skip the same lines; without "shared_dir" they stay on this machine
+    shared = cfg.get("shared_dir")
+    if shared and not os.path.isdir(shared):
+        die(f"shared_dir {shared} is not reachable (NAS not mounted?); nothing was read or written")
+    dic_path = os.path.join(shared or CONF, "dictionary.json")
+    logs = shared or STATE
+    ledger_path = os.path.join(shared or STATE, "ledger.json")
     ledger = set(json.load(open(ledger_path))) if os.path.exists(ledger_path) else set()
 
     files = sorted(os.path.join(args.dir, f) for f in os.listdir(args.dir)) if os.path.isdir(args.dir) else []
@@ -761,7 +805,7 @@ def main():
         print(f"Nada em {args.dir}.")
         return 0
 
-    checking, card, shots, unknown, checks = [], [], [], [], []
+    checking, card, shots, unknown, checks, answers = [], [], [], [], [], []
     for f in files:
         low = f.lower()
         if low.endswith(".csv"):
@@ -778,6 +822,8 @@ def main():
                 got = round(sum(-i["amount"] if credit(i) else i["amount"] for i in r["items"]
                                 if i["card"] == c and not i["name"].startswith("Inclusao de Pagamento")), 2)
                 checks.append(f"{os.path.basename(f)}: cartão {c} {brl(got)} / fatura {brl(sub)} {'ok' if abs(got - sub) < 0.01 else 'DIFERENTE'}")
+        elif os.path.basename(low) == "answers.json":
+            answers = json.load(open(f))
         elif low.endswith((".jpg", ".jpeg", ".png", ".webp")):
             shots.append(f)
         else:
@@ -811,8 +857,9 @@ def main():
     ids = {a["attributes"]["name"]: a["id"] for a in accs if a["attributes"]["name"] in (CHECKING, CARD)}
     for k in [k for k, v in accounts.items() if v in ("asset", "liabilities")]:
         accounts[k] = "asset"
-    dic = Dictionary(os.path.join(CONF, "dictionary.json"))
+    dic = Dictionary(dic_path)
     pl = Planner(ff, dic, accounts, args)
+    pl.answers = answers
     pl.categories = sorted(c["attributes"]["name"] for c in ff.all("categories"))
 
     fresh_items = [it for it, _ in fresh]
@@ -834,7 +881,7 @@ def main():
         s = e.splits[0]
         other = s["destination"] if s["source"] in (CHECKING, CARD) else s["source"]
         amt = sum(x["amount"] for x in e.splits)
-        mark = f"{YEL}*{OFF}" if e.how == "asked" else " "
+        mark = f"{YEL}*{OFF}" if e.how in ("asked", "answers") else " "
         title = e.title or s["description"]
         extra = f"  {DIM}(Serviço {brl(e.splits[0]['amount'])} + IOF {brl(e.splits[1]['amount'])}){OFF}" if len(e.splits) > 1 else ""
         print(f" {mark}{e.date:%d/%m} {e.time // 60:02d}:{e.time % 60:02d}  {'CC' if e.asset() == CHECKING else 'CT'} "
@@ -842,6 +889,9 @@ def main():
               f"{DIM}[{other}{' · ' + s['category'] if s['category'] else ''}]{OFF}{extra}")
     for n in pl.notes:
         print(f"  {YEL}{n}{OFF}")
+    for a in answers:
+        if not a.get("used"):
+            print(f"  {YEL}answers.json: nenhuma linha nova de {a['date']} {brl(a['amount'])} ({a['description']}){OFF}")
     if args.dry_run:
         print(f"\n{DIM}--dry-run: nada foi gravado.{OFF}")
         return 0
@@ -850,7 +900,7 @@ def main():
             print("Nada foi gravado. As respostas novas ficaram no dicionário.")
             return 1
 
-    log_path = os.path.join(STATE, f"import-{dt.datetime.now():%Y%m%d-%H%M%S}.log")
+    log_path = os.path.join(logs, f"import-{dt.datetime.now():%Y%m%d-%H%M%S}.log")
     with open(log_path, "w") as log:
         for e in new:
             date = f"{e.date.isoformat()}T{e.time // 60:02d}:{e.time % 60:02d}:00-03:00"
