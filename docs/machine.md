@@ -79,8 +79,9 @@ True for this machine only; review before using the repo elsewhere.
   `nvmlDeviceSetClockOffsets` or public NVAPI's `SetPstates20`, which are the same setting), yet Steel Nomad scores
   as high or higher (15049-15255 against 15009 without it): judge this card by scores, not by the clock it reports.
   NVML's memory offset is in twice Afterburner's unit (+5000 = +2500), its core offset in the same unit. On Linux the
-  same `barch-gpu apply` goes through NVML (not yet tried there: check the memory reaches 16301 MHz and run a
-  benchmark before enabling the boot unit). `control/install-gpu.sh` builds it into `/usr/local/bin` with
+  same `barch-gpu apply` goes through NVML: since 2026-12-10 the boot unit is enabled and applies all three (`barch-gpu
+  status`: +350/+2500 in every P-state; memory at 16301 MHz and the core under 3000 MHz in WoW); a Linux Steel Nomad
+  score against Windows' ~15180 is still to be run. `control/install-gpu.sh` builds it into `/usr/local/bin` with
   `barch-gpu.service` (disabled): it runs at boot and after every resume, with `nvidia-persistenced` keeping the
   driver loaded so the settings survive until the compositor opens the card. The overlay on Windows is RivaTuner alone (OverlayEditor layout
   `barch.ovl`, Ctrl+Alt+P); Direct3D 12 games draw it only with the Global profile's `QueueDetection = 1`.
