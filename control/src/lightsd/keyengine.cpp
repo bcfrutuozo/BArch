@@ -184,7 +184,7 @@ void KeyEngine::run() {
 void DeviceKeys::begin() {
     if (isRunning()) return;
     try {
-        m_listener = corsair::listenKeys(m_product);
+        m_listener = corsair::listen();
     } catch (const std::exception &e) {
         qWarning() << "keys:" << e.what();
         m_listener.reset();
@@ -200,28 +200,23 @@ void DeviceKeys::end() {
 }
 
 void DeviceKeys::run() {
-    std::set<int> down;
-    bool lightDown = false;
+    uint32_t held = 0;
     try {
         while (const auto r = m_listener->next()) {
-            if (r->empty() || (*r)[0] != 0x03) continue;
-            if (m_product == corsair::kKeyboard) {
-                const bool now = corsair::keyDown(*r, corsair::kLightKey);
-                if (now && !lightDown) emit light();
-                lightDown = now;
-            }
+            if (corsair::connection(*r)) emit connection();
+            auto now = corsair::buttons(*r);
+            if (!now) continue;
+            *now &= ours;
             for (int b = 0; b < static_cast<int>(corsair::kButtons.size()); b++) {
-                if (corsair::kButtons[b].product != m_product) continue;
-                const bool now = corsair::keyDown(*r, corsair::kButtons[b].bit);
-                if (now == down.contains(b)) continue;
-                if (now) down.insert(b);
-                else down.erase(b);
-                m_engine.key(b, now);
+                const uint32_t bit = 1u << corsair::kButtons[static_cast<size_t>(b)].bit;
+                if ((*now & bit) != (held & bit)) m_engine.key(b, *now & bit);
             }
+            held = *now;
         }
     } catch (const std::exception &e) {          // unplugged, as a rule: an apply() starts it again
         qWarning() << "keys:" << e.what();
         emit failed();
     }
-    for (const int b : down) m_engine.key(b, false);
+    for (int b = 0; b < static_cast<int>(corsair::kButtons.size()); b++)
+        if (held >> corsair::kButtons[static_cast<size_t>(b)].bit & 1) m_engine.key(b, false);
 }

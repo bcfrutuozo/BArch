@@ -39,7 +39,7 @@ exact partitions, step 16 Windows and step 17 the games disk; the reasoning is i
 ## 1. Live ISO
 
 ```bash
-loadkeys br-abnt2                 # your keymap
+loadkeys us-acentos                # your keymap (US-International)
 iwctl                             # Wi-Fi only: station wlan0 connect <SSID> (the installed system uses iwctl too)
 ping -c2 archlinux.org
 timedatectl set-ntp true
@@ -204,7 +204,7 @@ hwclock --systohc
 sed -i 's/^#\(en_US.UTF-8\)/\1/; s/^#\(pt_BR.UTF-8\)/\1/' /etc/locale.gen
 locale-gen
 echo 'LANG=en_US.UTF-8'  > /etc/locale.conf
-echo 'KEYMAP=br-abnt2'   > /etc/vconsole.conf
+echo 'KEYMAP=us-acentos' > /etc/vconsole.conf
 echo 'yourhostname'      > /etc/hostname
 
 passwd                                       # root

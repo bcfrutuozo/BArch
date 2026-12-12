@@ -137,11 +137,11 @@ void Looks::pin(const QString &id) {
 void Looks::setScene(const QString &id) {
 #ifdef Q_OS_WIN
     QJsonObject w = readJson(stateDir() + "/wallpaper.json");
-    if (!w.contains("lock")) w["lock"] = w.value("desktop").toString(id);
     w["desktop"] = id;
+    w["lock"] = id;
     if (writeJson(stateDir() + "/wallpaper.json", w)) paint();
 #else
-    QProcess::startDetached("barch", {"wallpaper", id, "--desktop"});
+    QProcess::startDetached("barch", {"wallpaper", id});
 #endif
     load();
 }

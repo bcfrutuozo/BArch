@@ -2,20 +2,21 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
-#include <thread>
+#include <string>
+#include <vector>
 
 namespace corsair {
 namespace {
 
-constexpr uint8_t kSet = 0x07, kGet = 0x0E, kStream = 0x7F;
-constexpr uint8_t kIdent = 0x01, kSpecial = 0x04, kLighting = 0x05, kMouseColor = 0x22, kKeyColor = 0x28, kKeyInput = 0x40;
-constexpr uint8_t kHardware = 0x01, kSoftware = 0x02;
-constexpr uint8_t kInHid = 0x80, kInCorsair = 0x40;
-constexpr int kKeys = 152, kLeds = 168, kMouseZones = 6, kMouseButtons = 20;
-constexpr int kWheelId = 3, kFirstExtraId = 6;          // the mouse's buttons count from 1, its report from 0
-
-void settle() { std::this_thread::sleep_for(std::chrono::milliseconds(30)); }
+constexpr uint8_t kReceiverAddress = 0x08;
+constexpr uint8_t kSetProperty = 0x01, kGetProperty = 0x02, kClose = 0x05, kWrite = 0x06, kOpen = 0x0D, kPing = 0x12;
+constexpr uint8_t kMode = 0x03, kBattery = 0x0F, kPaired = 0x36;
+constexpr uint8_t kHardwareMode = 0x01, kSoftwareMode = 0x02;
+constexpr uint8_t kLightsHandle = 0, kButtonsHandle = 1;
+constexpr uint8_t kLightsEndpoint = 0x01, kButtonsEndpoint = 0x02;
+constexpr int kZones = 4;               // logo, side keypad, DPI light, and one more both projects leave alone
+constexpr int kButtonSlots = 17;        // a byte each: 1 does what it does by itself, 0 only reports
+constexpr uint8_t kEventButtons = 0x02, kEventNotice = 0x01;
 
 Report report(std::initializer_list<uint8_t> head) {
     Report r{};
@@ -23,33 +24,52 @@ Report report(std::initializer_list<uint8_t> head) {
     return r;
 }
 
-// which events every key or button gives, 30 to a report
-template <typename Mode>
-void keyInput(hid::Device &dev, int first, int count, Mode mode) {
-    for (int k = 0; k < count;) {
-        Report r = report({kSet, kKeyInput});
-        int pair = 0;
-        for (; pair < 30 && k < count; pair++, k++) {
-            r[4 + pair * 2] = static_cast<uint8_t>(first + k);
-            r[5 + pair * 2] = mode(first + k);
-        }
-        r[2] = static_cast<uint8_t>(pair);
-        send(dev, r);
+uint32_t le32(std::span<const uint8_t> b, size_t at) {
+    return static_cast<uint32_t>(b[at]) | static_cast<uint32_t>(b[at + 1]) << 8 | static_cast<uint32_t>(b[at + 2]) << 16 |
+        static_cast<uint32_t>(b[at + 3]) << 24;
+}
+
+// a command and its answer: [0] who answers (the address's low bits), [1] the command, [2] 0 or an error, [3...] the value
+std::vector<uint8_t> ask(hid::Device &dev, const Report &r) {
+    dev.drain();
+    send(dev, r);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (std::chrono::steady_clock::now() < until) {
+        const auto a = dev.read(100);
+        if (!a || a->size() < 3 || (*a)[0] != (r[0] & 0x07) || (*a)[1] != r[1]) continue;
+        if ((*a)[2] != 0) throw hid::Error("the mouse refused command " + std::to_string(r[1]) + " (error " + std::to_string((*a)[2]) + ")");
+        return *a;
     }
+    throw hid::Error("the mouse did not answer");
+}
+
+// a handle left open by an earlier run (or another program) would refuse to open again
+void reopen(Link &l, uint8_t handle, uint8_t endpoint) {
+    try {
+        ask(*l.dev, report({l.mouse, kClose, 0x01, handle}));
+    } catch (const hid::Error &) {          // it was not open
+    }
+    ask(*l.dev, report({l.mouse, kOpen, handle, endpoint}));
+}
+
+void need(const Link &l) {
+    if (!l.mouse) throw hid::Error("the mouse is off or asleep");
 }
 
 }  // namespace
 
 bool allowed(const Report &r) {
-    if (r[0] == kStream) return r[1] >= 1 && r[1] <= 3 && r[2] <= 60;
-    if (r[0] == kGet) return r[1] == kIdent;
-    if (r[0] != kSet) return false;
+    if (r[0] < 0x08 || r[0] > 0x0F) return false;
     switch (r[1]) {
-    case kSpecial: return r[2] == kHardware || r[2] == kSoftware;
-    case kLighting: return r[2] == kHardware || r[2] == kSoftware;
-    case kMouseColor: return r[2] <= kMouseZones && r[3] == 1;
-    case kKeyColor: return r[2] >= 1 && r[2] <= 3;
-    case kKeyInput: return r[2] <= 30;
+    case kPing:
+    case kGetProperty: return true;
+    case kSetProperty: return r[2] == kMode && r[3] == 0 && (r[4] == kHardwareMode || r[4] == kSoftwareMode);
+    case kOpen: return (r[2] == kLightsHandle && r[3] == kLightsEndpoint) || (r[2] == kButtonsHandle && r[3] == kButtonsEndpoint);
+    case kClose: return r[2] == 0x01 && (r[3] == kLightsHandle || r[3] == kButtonsHandle);
+    case kWrite: {
+        const uint32_t size = le32(r, 3);
+        return (r[2] == kLightsHandle && size == kZones * 3) || (r[2] == kButtonsHandle && size == kButtonSlots);
+    }
     default: return false;
     }
 }
@@ -59,94 +79,97 @@ void send(hid::Device &dev, const Report &r) {
     dev.write(r);
 }
 
-std::unique_ptr<hid::Device> open(uint16_t product) {
-    const std::array<uint16_t, 1> products{product};
-    const auto found = hid::find(kVendor, products, kUsage);
-    return found ? hid::open(found->path) : nullptr;
-}
-
 int button(std::string_view name) {
     for (size_t i = 0; i < kButtons.size(); i++)
         if (name == kButtons[i].name) return static_cast<int>(i);
     return -1;
 }
 
-std::unique_ptr<hid::Listener> listenKeys(uint16_t product) {
-    const std::array<uint16_t, 1> products{product};
-    const auto found = hid::find(kVendor, products, product == kMouse ? kButtonsUsage : kKeysUsage);
-    return found ? hid::listen(found->path) : nullptr;
-}
-
-// report 3: a bit per key
-bool keyDown(std::span<const uint8_t> r, int bit) {
-    const size_t at = 1 + static_cast<size_t>(bit) / 8;
-    return r.size() > at && r[0] == 0x03 && (r[at] >> (bit % 8) & 1);
-}
-
-Info info(hid::Device &dev) {
-    const Report ask = report({kGet, kIdent});
-    if (!allowed(ask)) throw hid::Error("not an allowed command");
-    const auto r = dev.feature(ask);
-    if (r.size() < 24 || r[0] != kGet || r[1] != kIdent) throw hid::Error("unexpected answer");
-    const auto word = [&](size_t i) { return static_cast<uint16_t>(r[i] | r[i + 1] << 8); };
-    char fw[16];
-    std::snprintf(fw, sizeof fw, "%x.%02x", r[9], r[8]);
-    return {word(12), word(14), fw, r[20], r[23]};
-}
-
-void keyboardSoftware(hid::Device &dev) {
-    send(dev, report({kSet, kSpecial, kSoftware}));
-    settle();
-    keyInput(dev, 0, kKeys, [](int k) {
-        const bool bindable = std::any_of(kButtons.begin(), kButtons.end(), [k](const Button &b) { return b.product == kKeyboard && b.bit == k; });
-        return k == kLightKey || bindable ? kInCorsair : kInHid;
-    });
-    send(dev, report({kSet, kLighting, kSoftware, 0, 3}));          // commits the input; 3: full brightness
-    settle();
-}
-
-void keyboardPaint(hid::Device &dev, Rgb c) {
-    const std::array<uint8_t, 3> channels{c.r, c.g, c.b};
-    for (uint8_t ch = 0; ch < 3; ch++) {
-        for (uint8_t n = 0; n < 3; n++) {
-            const uint8_t size = n < 2 ? 60 : kLeds - 120;
-            Report r = report({kStream, static_cast<uint8_t>(n + 1), size});
-            std::fill_n(r.begin() + 4, size, channels[ch]);
-            send(dev, r);
+std::optional<Link> open() {
+    // the cable first: plugged in to charge, the mouse talks through it
+    for (const uint16_t product : {kWired, kReceiver}) {
+        const std::array<uint16_t, 1> products{product};
+        const auto found = hid::find(kVendor, products, kUsage);
+        if (!found) continue;
+        Link l{hid::open(found->path), product, 0};
+        if (product == kWired) {
+            l.mouse = kReceiverAddress;
+            return l;
         }
-        send(dev, report({kSet, kKeyColor, static_cast<uint8_t>(ch + 1), 3, static_cast<uint8_t>(ch == 2 ? 2 : 1)}));
+        // which of the receiver's places the mouse holds: a bit each, while it is awake
+        const auto a = ask(*l.dev, report({kReceiverAddress, kGetProperty, kPaired, 0}));
+        const uint8_t paired = a.size() > 3 ? a[3] : 0;
+        for (uint8_t n = 1; n < 8; n++)
+            if (paired >> n & 1) {
+                l.mouse = static_cast<uint8_t>(kReceiverAddress | n);
+                break;
+            }
+        return l;
     }
+    return std::nullopt;
 }
 
-// the whole mouse: with only its lights taken, its own effect draws over the color at once
-void mouseSoftware(hid::Device &dev, bool wheelBound) {
-    send(dev, report({kSet, kSpecial, kSoftware}));
-    settle();
-    keyInput(dev, 1, kMouseButtons, [wheelBound](int id) { return id >= kFirstExtraId || (id == kWheelId && wheelBound) ? kInCorsair : kInHid; });
-    send(dev, report({kSet, kLighting, kSoftware, 0, 1}));
-    // as agent/rgb.py: the colors that come too soon after it are lost
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+void software(Link &l, uint32_t bound) {
+    need(l);
+    if (l.receiver()) ask(*l.dev, report({kReceiverAddress, kSetProperty, kMode, 0, kSoftwareMode}));          // or it keeps the events
+    ask(*l.dev, report({l.mouse, kSetProperty, kMode, 0, kSoftwareMode}));
+    Report keys = report({l.mouse, kWrite, kButtonsHandle, kButtonSlots, 0, 0, 0});
+    for (int bit = 0; bit < kButtonSlots; bit++) {
+        const bool reports = ((kSideBits | (bound & kBindableClicks)) >> bit & 1) != 0;
+        keys[7 + bit] = reports ? 0 : 1;
+    }
+    reopen(l, kButtonsHandle, kButtonsEndpoint);
+    ask(*l.dev, keys);
+    ask(*l.dev, report({l.mouse, kClose, 0x01, kButtonsHandle}));
+    reopen(l, kLightsHandle, kLightsEndpoint);
 }
 
-void mousePaint(hid::Device &dev, Rgb c) {
-    Report r = report({kSet, kMouseColor, kMouseZones, 1});
-    for (int z = 0; z < kMouseZones; z++) {
-        r[4 + z * 4] = static_cast<uint8_t>(z + 1);
-        r[5 + z * 4] = c.r;
-        r[6 + z * 4] = c.g;
-        r[7 + z * 4] = c.b;
-    }
-    send(dev, r);
+// every red, every green, every blue
+void paint(Link &l, Rgb c) {
+    need(l);
+    Report r = report({l.mouse, kWrite, kLightsHandle, kZones * 3, 0, 0, 0});
+    const std::array<uint8_t, 3> channels{c.r, c.g, c.b};
+    for (int ch = 0; ch < 3; ch++) std::fill_n(r.begin() + 7 + ch * kZones, kZones, channels[static_cast<size_t>(ch)]);
+    ask(*l.dev, r);
 }
 
-// twice: once is not always enough (ckb-next)
-void hardware(hid::Device &dev) {
-    for (int i = 0; i < 2; i++) {
-        send(dev, report({kSet, kSpecial, kHardware}));
-        settle();
-    }
-    send(dev, report({kSet, kLighting, kHardware}));
-    settle();
+bool inSoftware(Link &l) {
+    need(l);
+    const auto a = ask(*l.dev, report({l.mouse, kGetProperty, kMode, 0}));
+    return a.size() > 3 && a[3] == kSoftwareMode;
 }
+
+int battery(Link &l) {
+    need(l);
+    const auto a = ask(*l.dev, report({l.mouse, kGetProperty, kBattery, 0}));
+    return a.size() > 4 ? (a[3] | a[4] << 8) / 10 : -1;
+}
+
+void hardware(Link &l) {
+    if (l.mouse) {
+        try {
+            ask(*l.dev, report({l.mouse, kClose, 0x01, kLightsHandle}));
+        } catch (const hid::Error &) {
+        }
+        ask(*l.dev, report({l.mouse, kSetProperty, kMode, 0, kHardwareMode}));
+    }
+    if (l.receiver()) ask(*l.dev, report({kReceiverAddress, kSetProperty, kMode, 0, kHardwareMode}));
+}
+
+std::unique_ptr<hid::Listener> listen() {
+    for (const uint16_t product : {kWired, kReceiver}) {
+        const std::array<uint16_t, 1> products{product};
+        if (const auto found = hid::find(kVendor, products, kEventsUsage)) return hid::listen(found->path);
+    }
+    return nullptr;
+}
+
+// [0] the report number, [1] whose, [2] what
+std::optional<uint32_t> buttons(std::span<const uint8_t> e) {
+    if (e.size() < 7 || e[2] != kEventButtons) return std::nullopt;
+    return le32(e, 3);
+}
+
+bool connection(std::span<const uint8_t> e) { return e.size() > 3 && e[2] == kEventNotice && e[3] == kPaired; }
 
 }  // namespace corsair

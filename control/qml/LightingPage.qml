@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import BArch.Machine
 import BArch.Ui
 
-// the lights of the Corsair keyboard and mouse: in a tone of the theme (and following it) or a color
+// the lights of the NZXT keyboard and the Corsair mouse: in a tone of the theme (and following it) or a color
 ColumnLayout {
     id: page
     property string title: ""
@@ -52,7 +52,7 @@ ColumnLayout {
                 Line {
                     visible: Lights.direct
                     label: "Control the lights"
-                    hint: "Off, the keyboard and the mouse show their own profile. On, the keyboard's light key steps the brightness of both (100, 66, 33, off), and its G keys and the mouse's side and top buttons do what Keys and buttons says: nothing, until bound."
+                    hint: "Off, the mouse shows its own profile again and the keyboard keeps the last color until unplugged or its own lighting keys (Fn) are used. On, the mouse's side buttons do what Keys and buttons says: nothing, until bound; its wheel click and DPI button do so once bound."
                     UiSwitch { checked: Lights.control; onToggled: v => Lights.setControl(v) }
                 }
                 RowLayout {

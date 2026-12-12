@@ -217,31 +217,30 @@ void KeyBinds::setListening(bool v) {
 }
 
 void KeyBinds::listen() {
-    for (const uint16_t product : {corsair::kMouse, corsair::kKeyboard}) {
-        std::unique_ptr<hid::Listener> l;
-        try {
-            l = corsair::listenKeys(product);
-        } catch (const std::exception &e) {
-            qWarning() << "keys:" << e.what();
-        }
-        if (!l) continue;
-        m_threads.emplace_back([this, product, from = l.get()] {
-            std::vector<uint8_t> was;
-            try {
-                while (const auto r = from->next()) {
-                    if (r->empty() || (*r)[0] != 0x03) continue;
-                    for (const auto &b : corsair::kButtons) {
-                        const bool down = corsair::keyDown(*r, b.bit);
-                        if (b.product == product && down != corsair::keyDown(was, b.bit))
-                            QMetaObject::invokeMethod(this, [this, name = QString::fromUtf8(b.name), down] { emit pressed(name, down); }, Qt::QueuedConnection);
-                    }
-                    was = *r;
-                }
-            } catch (const std::exception &) {          // unplugged: the page listens again when it is opened
-            }
-        });
-        m_listeners.push_back(std::move(l));
+    std::unique_ptr<hid::Listener> l;
+    try {
+        l = corsair::listen();
+    } catch (const std::exception &e) {
+        qWarning() << "keys:" << e.what();
     }
+    if (!l) return;
+    m_threads.emplace_back([this, from = l.get()] {
+        uint32_t was = 0;
+        try {
+            while (const auto r = from->next()) {
+                const auto now = corsair::buttons(*r);
+                if (!now) continue;
+                for (const auto &b : corsair::kButtons) {
+                    const bool down = *now >> b.bit & 1;
+                    if (down != static_cast<bool>(was >> b.bit & 1))
+                        QMetaObject::invokeMethod(this, [this, name = QString::fromUtf8(b.name), down] { emit pressed(name, down); }, Qt::QueuedConnection);
+                }
+                was = *now;
+            }
+        } catch (const std::exception &) {          // unplugged: the page listens again when it is opened
+        }
+    });
+    m_listeners.push_back(std::move(l));
 }
 
 void KeyBinds::stopListening() {

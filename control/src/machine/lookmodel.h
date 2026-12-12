@@ -1,7 +1,8 @@
 // The Look pages for QML: the palettes of the theme (the repo's palettes.json) with the one pinned on each side, and the
-// wallpaper scenes in the colors of the mode in use. A pin or a scene is the same choice as on Linux:
+// wallpaper scenes in the colors of the mode in use (a scene goes to the desktop and the lock screen, like
+// `barch wallpaper <scene>`). A pin or a scene is the same choice as on Linux:
 // ~/.local/state/quickshell/flavors.json and wallpaper.json. On Windows this writes them and asks barch-theme to
-// paint (`barch-theme apply`: the accent, Windows Terminal, the wallpaper, drawing a palette's set first when it has
+// paint (`barch-theme apply`: the accent, Windows Terminal, the wallpaper and the lock screen, drawing a palette's set first when it has
 // none); on Linux the bar is their only writer, so it goes through `barch theme` and `barch wallpaper`.
 #pragma once
 #include <QFileSystemWatcher>

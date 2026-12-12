@@ -4,7 +4,8 @@
 // At logon it also looks for a newer BArch on GitHub and offers it (update.h; barch-events does on Linux).
 // It also keeps the other apps' tray icons on the taskbar, and in their place after an update (traykeep.h).
 //
-// It also paints Windows with the palette of the mode (the accent, Windows Terminal's schemes, the wallpaper: winlook.h)
+// It also paints Windows with the palette of the mode (the accent, Windows Terminal's schemes, the wallpaper
+// and the lock screen: winlook.h)
 // and points the cursor at Bibata Classic or Ice.
 //
 //   barch-theme [light|dark|auto]      with one already running, tells it the choice
@@ -35,6 +36,10 @@
 #include <set>
 #include <string>
 #include <thread>
+
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.System.UserProfile.h>
 
 namespace Gdiplus { using std::max; using std::min; }
 #include <gdiplus.h>
@@ -259,14 +264,41 @@ void render(const std::string &name) {
                                 WT_EXECUTEONLYONCE);
 }
 
+// the lock screen: wallpaper.json's "lock" scene (the desktop's when it has none, as on Linux) in the same palette,
+// the full primary.png (Windows blurs it itself behind the sign-in; the small *-lock.png are the Linux lock's).
+// WinRT's LockScreen, on a thread of its own (its calls block), and only when the file changed.
+std::wstring lockSet;               // the file last given to the lock screen
+
+void writeLock(const std::filesystem::path &file) {
+    if (file.wstring() == lockSet) return;
+    lockSet = file.wstring();
+    std::thread([path = lockSet, uri = L"file:///" + file.generic_wstring()] {
+        try {
+            winrt::init_apartment();
+            using namespace winrt::Windows;
+            const auto now = System::UserProfile::LockScreen::OriginalImageFile();
+            if (now && now.AbsoluteUri() == Foundation::Uri(uri).AbsoluteUri()) return;
+            const auto f = Storage::StorageFile::GetFileFromPathAsync(path).get();
+            System::UserProfile::LockScreen::SetImageFileAsync(f).get();
+        } catch (...) {}            // a policy that owns the lock screen, a file gone: the desktop is still painted
+    }).detach();
+}
+
+std::string sceneOf(const std::string &json, const char *key, const std::string &fallback) {
+    const std::string s = palette::value(json, key);
+    return s.empty() || s.find_first_of("/\\.") != std::string::npos ? fallback : s;
+}
+
 void writeWallpaper(const std::string &palettes, const std::string &flavors, bool dark) {
     const std::string name = palette::flavor(palettes, flavors, dark);
-    std::string scene = palette::value(readAll(statePath().parent_path() / "wallpaper.json"), "desktop");
-    if (scene.empty() || scene.find_first_of("/\\.") != std::string::npos) scene = "mountains";
+    const std::string picked = readAll(statePath().parent_path() / "wallpaper.json");
+    const std::string scene = sceneOf(picked, "desktop", "mountains");
     const auto dir = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers" / name / scene;
     std::error_code e;
     if (!std::filesystem::exists(dir / "primary.png", e)) return render(name);
     renderFailed.erase(name);
+    const auto lock = dir.parent_path() / sceneOf(picked, "lock", scene) / "primary.png";
+    if (std::filesystem::exists(lock, e)) writeLock(lock);
     IDesktopWallpaper *w = nullptr;
     if (FAILED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&w)))) return;
     UINT count = 0;

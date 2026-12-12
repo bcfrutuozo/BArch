@@ -40,7 +40,8 @@ uint32_t usageOf(HANDLE h) {
 
 class WinHid final : public Device {
 public:
-    explicit WinHid(const std::string &path) : m_dev(openPath(path, GENERIC_READ | GENERIC_WRITE)), m_event(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {
+    WinHid(const std::string &path, bool numbered)
+        : m_dev(openPath(path, GENERIC_READ | GENERIC_WRITE)), m_event(CreateEventW(nullptr, TRUE, FALSE, nullptr)), m_skip(numbered ? 0 : 1) {
         if (!m_dev.ok()) throw winError("cannot open the device");
         if (!m_event.ok()) throw winError("cannot create an event");
         PHIDP_PREPARSED_DATA data = nullptr;
@@ -48,17 +49,18 @@ public:
         HIDP_CAPS caps{};
         const NTSTATUS st = HidP_GetCaps(data, &caps);
         HidD_FreePreparsedData(data);
-        if (st != HIDP_STATUS_SUCCESS || caps.InputReportByteLength != kReport + 1 || caps.OutputReportByteLength != kReport + 1)
+        const USHORT size = static_cast<USHORT>(kReport + m_skip);
+        if (st != HIDP_STATUS_SUCCESS || caps.InputReportByteLength != size || caps.OutputReportByteLength != size)
             throw Error("unexpected report size");
     }
 
     void write(std::span<const uint8_t, kReport> report) override {
-        std::array<uint8_t, kReport + 1> buf{};          // report id 0 (none), then the report
-        std::copy(report.begin(), report.end(), buf.begin() + 1);
+        std::array<uint8_t, kReport + 1> buf{};          // report id 0 (none), then the report; or the report as it is
+        std::copy(report.begin(), report.end(), buf.begin() + m_skip);
         OVERLAPPED ov{};
         ov.hEvent = m_event.h;
         ResetEvent(m_event.h);
-        if (!WriteFile(m_dev.h, buf.data(), static_cast<DWORD>(buf.size()), nullptr, &ov) && GetLastError() != ERROR_IO_PENDING)
+        if (!WriteFile(m_dev.h, buf.data(), static_cast<DWORD>(kReport + m_skip), nullptr, &ov) && GetLastError() != ERROR_IO_PENDING)
             throw winError("write failed");
         if (!finish(ov, 1000)) throw Error("write timed out");
     }
@@ -68,11 +70,11 @@ public:
         OVERLAPPED ov{};
         ov.hEvent = m_event.h;
         ResetEvent(m_event.h);
-        if (!ReadFile(m_dev.h, buf.data(), static_cast<DWORD>(buf.size()), nullptr, &ov) && GetLastError() != ERROR_IO_PENDING)
+        if (!ReadFile(m_dev.h, buf.data(), static_cast<DWORD>(kReport + m_skip), nullptr, &ov) && GetLastError() != ERROR_IO_PENDING)
             throw winError("read failed");
         const auto n = finish(ov, static_cast<DWORD>(std::max(0, timeoutMs)));
-        if (!n || *n < 1) return std::nullopt;
-        return std::vector<uint8_t>(buf.begin() + 1, buf.begin() + *n);      // without the report id
+        if (!n || *n < m_skip) return std::nullopt;
+        return std::vector<uint8_t>(buf.begin() + m_skip, buf.begin() + *n);      // without a report id 0
     }
 
     void drain() override { HidD_FlushQueue(m_dev.h); }
@@ -99,6 +101,7 @@ private:
 
     Handle m_dev;
     Handle m_event;
+    const DWORD m_skip;          // 1: the report id 0 the device does not have
 };
 
 class WinListener final : public Listener {
@@ -163,7 +166,7 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
     return found;
 }
 
-std::unique_ptr<Device> open(const std::string &path) { return std::make_unique<WinHid>(path); }
+std::unique_ptr<Device> open(const std::string &path, bool numbered) { return std::make_unique<WinHid>(path, numbered); }
 std::unique_ptr<Listener> listen(const std::string &path) { return std::make_unique<WinListener>(path); }
 
 }  // namespace hid

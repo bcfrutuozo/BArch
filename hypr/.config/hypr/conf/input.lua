@@ -2,8 +2,8 @@
 
 hl.config({
     input = {
-        kb_layout  = "br",
-        kb_variant = "abnt2",
+        kb_layout  = "us",
+        kb_variant = "intl", -- NZXT Function 2 (ANSI): dead keys for the accents, as US-International on Windows
         kb_model   = "",
         kb_options = "",
         kb_rules   = "",

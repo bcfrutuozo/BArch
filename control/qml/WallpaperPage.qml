@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import BArch.Machine
 import BArch.Ui
 
-// the wallpaper scenes in the colors of the palette in use: a click puts one on the desktop (Looks, lookmodel.h)
+// the wallpaper scenes in the colors of the palette in use: a click puts one on the desktop and the lock screen (Looks, lookmodel.h)
 ColumnLayout {
     id: page
     property string title: ""

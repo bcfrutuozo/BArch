@@ -31,7 +31,7 @@ barch gamepad [status]|rumble [address]|disconnect [address]   # Bluetooth gamep
 barch health [--refresh]           # .pacnew, failed services, TPM, backup, cleanup
 barch inbox [--refresh]            # what waits for a decision: music/video review, library, books, failures, health, agents
 barch claude [--refresh]           # the Claude plan's usage: 5-hour session, week, Fable share, resets, plan, agents' spend
-barch rgb [status]|apply|on|off|color <tone|#hex>|brightness <0-100>|flash [tone] [n]   # Corsair lighting (see theme.md)
+barch rgb [status]|apply|on|off|color <tone|#hex>|brightness <0-100>|flash [tone] [n]   # keyboard and mouse lighting (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
 barch voice on|off|toggle|status   # always-on voice control (see voice.md); pause|resume keep the service
 barch voice match "abre o terminal"  # which command a sentence hits, running nothing · test "..." runs it

@@ -1,4 +1,5 @@
-// A vendor HID device by its ids: 64-byte reports without a report number. hid_linux.cpp / hid_win.cpp.
+// A vendor HID device by its ids: 64-byte reports, without a report number or (numbered) with it as their first byte.
+// hid_linux.cpp / hid_win.cpp.
 #pragma once
 #include <cstdint>
 #include <memory>
@@ -43,7 +44,8 @@ struct Found {
 
 // usage picks one of a device's several collections: usage page << 16 | usage (0: whichever comes first)
 std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, uint32_t usage = 0);
-std::unique_ptr<Device> open(const std::string &path);
+// numbered: the device numbers its reports, and the report number is the first of the 64 bytes written and read
+std::unique_ptr<Device> open(const std::string &path, bool numbered = false);
 std::unique_ptr<Listener> listen(const std::string &path);      // Windows only
 
 }  // namespace hid

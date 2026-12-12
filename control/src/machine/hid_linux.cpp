@@ -27,15 +27,15 @@ uint32_t usageOf(const std::filesystem::path &sysfs) {
 
 class HidRaw final : public Device {
 public:
-    explicit HidRaw(int fd) : m_fd(fd) {}
+    HidRaw(int fd, bool numbered) : m_fd(fd), m_skip(numbered ? 0 : 1) {}
     ~HidRaw() override { ::close(m_fd); }
     HidRaw(const HidRaw &) = delete;
     HidRaw &operator=(const HidRaw &) = delete;
 
     void write(std::span<const uint8_t, kReport> report) override {
-        std::array<uint8_t, kReport + 1> buf{};          // report id 0 (none), then the report
-        std::copy(report.begin(), report.end(), buf.begin() + 1);
-        if (::write(m_fd, buf.data(), buf.size()) < 0) throw Error(std::strerror(errno));
+        std::array<uint8_t, kReport + 1> buf{};          // report id 0 (none), then the report; or the report as it is
+        std::copy(report.begin(), report.end(), buf.begin() + m_skip);
+        if (::write(m_fd, buf.data(), kReport + m_skip) < 0) throw Error(std::strerror(errno));
     }
 
     std::optional<std::vector<uint8_t>> read(int timeoutMs) override {
@@ -67,6 +67,7 @@ public:
 
 private:
     int m_fd;
+    const size_t m_skip;
 };
 
 }  // namespace
@@ -86,13 +87,13 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
     return std::nullopt;
 }
 
-std::unique_ptr<Device> open(const std::string &path) {
+std::unique_ptr<Device> open(const std::string &path, bool numbered) {
     const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         if (errno == EACCES) throw Error("no permission to open " + path + " (its udev rule is missing)");
         throw Error(path + ": " + std::strerror(errno));
     }
-    return std::make_unique<HidRaw>(fd);
+    return std::make_unique<HidRaw>(fd, numbered);
 }
 
 // the lights are barch-rgb.service's there, its key included

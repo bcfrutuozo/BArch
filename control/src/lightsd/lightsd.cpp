@@ -1,6 +1,7 @@
 #include "lightsd.h"
 
 #include "lightsettings.h"
+#include "nzxt.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -11,12 +12,6 @@
 #include <vector>
 
 namespace {
-
-struct Kind {
-    uint16_t product;
-    bool keyboard;
-};
-constexpr Kind kKinds[] = {{corsair::kKeyboard, true}, {corsair::kMouse, false}};
 
 QString themePath() { return QDir::homePath() + "/.local/state/quickshell/theme.json"; }
 
@@ -34,45 +29,41 @@ bool parse(const QString &s, uint &rgb) {
 
 void Painter::paint(quint64 job, uint rgb, bool full) {
     if (job != wanted) return;
-    const corsair::Rgb c{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
-    std::vector<std::pair<bool, std::unique_ptr<hid::Device>>> open;
-    for (const Kind &k : kKinds) {
-        try {
-            auto dev = corsair::open(k.product);
-            if (!dev) continue;
-            if (full) {
-                if (k.keyboard) corsair::keyboardSoftware(*dev);
-                else corsair::mouseSoftware(*dev, wheelBound);
-            }
-            open.emplace_back(k.keyboard, std::move(dev));
-        } catch (const std::exception &e) {
-            qWarning() << "lights:" << e.what();
-            emit failed();
-        }
+    const uint8_t r = static_cast<uint8_t>(rgb >> 16), g = static_cast<uint8_t>(rgb >> 8), b = static_cast<uint8_t>(rgb);
+    try {
+        if (const auto keyboard = nzxt::open()) nzxt::paint(*keyboard, {r, g, b});
+    } catch (const std::exception &e) {
+        qWarning() << "lights: keyboard:" << e.what();
+        emit failed();
     }
-    // the mouse's side keypad only takes a color that keeps arriving: a second of frames
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-    while (job == wanted && !open.empty() && std::chrono::steady_clock::now() < until) {
-        try {
-            for (auto &[keyboard, dev] : open) {
-                if (keyboard) corsair::keyboardPaint(*dev, c);
-                else corsair::mousePaint(*dev, c);
-            }
-        } catch (const std::exception &e) {
-            qWarning() << "lights:" << e.what();          // unplugged half way
-            return;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(33));
+    if (job != wanted) return;
+    try {
+        auto mouse = corsair::open();
+        if (!mouse || !mouse->mouse) return;          // asleep: it says so when it wakes up
+        if (full) corsair::software(*mouse, bound);
+        corsair::paint(*mouse, {r, g, b});
+    } catch (const std::exception &e) {
+        qWarning() << "lights: mouse:" << e.what();
+        emit failed();
     }
 }
 
+// what keeps it in software mode, as the vendors' programs ping it
+void Painter::check() {
+    try {
+        auto mouse = corsair::open();
+        if (mouse && mouse->mouse && !corsair::inSoftware(*mouse)) emit lost();
+    } catch (const std::exception &e) {
+        qWarning() << "lights: mouse:" << e.what();
+    }
+}
+
+// the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used
 void Painter::release() {
-    for (const Kind &k : kKinds) {
-        try {
-            if (const auto dev = corsair::open(k.product)) corsair::hardware(*dev);
-        } catch (const std::exception &e) {
-            qWarning() << "lights:" << e.what();
-        }
+    try {
+        if (auto mouse = corsair::open()) corsair::hardware(*mouse);
+    } catch (const std::exception &e) {
+        qWarning() << "lights: mouse:" << e.what();
     }
 }
 
@@ -87,26 +78,31 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     m_follow.setInterval(30);
     connect(&m_follow, &QTimer::timeout, this, &LightsService::follow);
     m_again.setSingleShot(true);
-    m_again.setInterval(2000);          // a device answers a moment after it shows up
+    m_again.setInterval(3000);          // a device answers a moment after it shows up, the mouse a while after it wakes
     connect(&m_again, &QTimer::timeout, this, [this] { apply(true); });
+    m_alive.setInterval(10000);
+    connect(&m_alive, &QTimer::timeout, m_painter, &Painter::check);
     const auto look = [this] {
         watch();
         if (!m_follow.isActive()) m_follow.start();
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, look);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, look);
-    connect(&m_keyboard, &DeviceKeys::light, this, &LightsService::step);
     connect(m_painter, &Painter::failed, this, &LightsService::retry);
-    for (const DeviceKeys *d : {&m_keyboard, &m_mouse}) connect(d, &DeviceKeys::failed, this, &LightsService::retry);
+    connect(m_painter, &Painter::lost, this, &LightsService::devicesChanged);
+    connect(&m_mouse, &DeviceKeys::failed, this, &LightsService::retry);
+    connect(&m_mouse, &DeviceKeys::connection, this, &LightsService::devicesChanged);
 
     watch();
     loadKeys();
-    if (lightsettings::read()["control"].toBool()) apply(true);
+    if (lightsettings::read()["control"].toBool()) {
+        apply(true);
+        m_alive.start();
+    }
     else QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
 }
 
 LightsService::~LightsService() {
-    m_keyboard.end();
     m_mouse.end();
     ++m_painter->wanted;
     m_thread.quit();
@@ -126,7 +122,7 @@ void LightsService::follow() {
     const QJsonObject o = lightsettings::read();
     if (o.isEmpty()) return;          // half written, or gone: nothing to follow
     if (!o["control"].toBool()) {
-        m_keyboard.end();
+        m_alive.stop();
         m_mouse.end();
         ++m_painter->wanted;
         QMetaObject::invokeMethod(m_painter, &Painter::release, Qt::BlockingQueuedConnection);
@@ -151,29 +147,18 @@ bool LightsService::loadKeys() {
     if (o == m_binds) return false;
     m_binds = o;
     auto config = bindsettings::parse(o);
-    const bool wheel = bindsettings::bound(config, corsair::button("mouse3"));
+    uint32_t bound = 0;
+    for (const char *name : {"mouse3", "dpiup"}) {
+        const int b = corsair::button(name);
+        if (bindsettings::bound(config, b)) bound |= 1u << corsair::kButtons[static_cast<size_t>(b)].bit;
+    }
     m_engine.setConfig(std::move(config));
-    return m_painter->wheelBound.exchange(wheel) != wheel;
-}
-
-// the steps the keyboard takes by itself
-void LightsService::step() {
-    const QJsonObject o = lightsettings::read();
-    const bool on = o["enabled"].toBool(true);
-    const int now = o["brightness"].toInt(100);
-    int level = 100;
-    for (const int l : {66, 33, 0})
-        if (on && l < now) {
-            level = l;
-            break;
-        }
-    if (!lightsettings::merge({{"enabled", true}, {"brightness", level}})) qWarning() << "lights: could not write" << lightsettings::path();
-    apply(false);
+    m_mouse.ours = corsair::kSideBits | bound;
+    return m_painter->bound.exchange(bound) != bound;
 }
 
 void LightsService::apply(bool full) {
     m_shown = target();
-    m_keyboard.begin();
     m_mouse.begin();
     const quint64 job = ++m_painter->wanted;
     QMetaObject::invokeMethod(m_painter, [p = m_painter, job, rgb = m_shown, full] { p->paint(job, rgb, full); });

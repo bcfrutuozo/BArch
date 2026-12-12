@@ -9,18 +9,19 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   `FileView`, `Process`, `StdioCollector`), only as much of each as they need.
 - `src/machine/`: the power supply over USB (`psu.*`, `agent/psu.py` in C++: read only, its requests are a closed
   list), the HID transport of each system, and `barch-psu`, one reading in the terminal. `tests/`: `ctest`.
-  Also the Corsair K95 and Scimitar lights (`corsair.*`, `barch-rgb`): the page (`lightsmodel.*`) only writes
-  `rgb.json` (`lightsettings.h`). On Windows `src/lightsd/` (`barch-lightsd`, no window, at logon while the lights are
-  controlled) follows it over USB, with
-  only commands the devices forget when unplugged (`allowed()`), and only the light key and the bindable ones report to it; on Linux
-  `barch-rgb.service` follows through ckb-next.
-  And what their bindable keys do (Keys and buttons; Windows only, on Linux ckb-next's window does it): the twelve side
-  buttons, the top two and the wheel's click, G1-G6, the profile and the lock key (`corsair::kButtons`), each a shortcut, a
-  macro, a text or something to open, everywhere or while one program is in front. The page (`bindsmodel.*`) only writes
-  `~/.config/barch/keys.json` (`bindsettings.h`; key names are ckb-next's, positions and not letters: `keynames.cpp`);
-  `barch-lightsd` plays it (`lightsd/keyengine.*`, `binds.*`). In software mode these keys give nothing by themselves,
-  which is why the lights and the binds are one switch. They go in with SendInput, not elevated: a program running as
-  administrator does not get them.
+  Also the lights of the NZXT Function 2 keyboard (`nzxt.*`: one lighting frame, every key in one color) and of the
+  Corsair Scimitar Elite Wireless SE (`corsair.*`: Corsair's Bragi protocol, through the Slipstream receiver or the
+  cable), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`). On Windows
+  `src/lightsd/` (`barch-lightsd`, no window, at logon while the lights are controlled) follows it over USB, with only
+  commands the devices forget when unplugged (`allowed()`; the keyboard keeps the last frame, having no known way back
+  to its own lighting); on Linux `barch-rgb.service` still speaks to the previous Corsair pair through ckb-next.
+  And what the mouse's bindable buttons do (Keys and buttons; Windows only): the twelve side buttons, the wheel's click
+  and the DPI button (`corsair::kButtons`), each a shortcut, a macro, a text or something to open, everywhere or while
+  one program is in front. The page (`bindsmodel.*`) only writes `~/.config/barch/keys.json` (`bindsettings.h`; key
+  names are ckb-next's, positions and not letters: `keynames.cpp`); `barch-lightsd` plays it (`lightsd/keyengine.*`,
+  `binds.*`). In software mode the side buttons give nothing by themselves, and the wheel's click and the DPI button
+  neither once bound (the wheel still clicks where it is bound only for another program), which is why the lights and
+  the binds are one switch. They go in with SendInput, not elevated: a program running as administrator does not get them.
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
@@ -59,7 +60,8 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   light, `cursors/ice` (white, black edge) while dark, written to `HKCU\Control Panel\Cursors`, as `apps-theme` does on
   Linux. And the palette of that mode on Windows (`winlook.h`): the accent and its shades, Windows Terminal's "BArch Dark" and
   "BArch Light" (a fragment under `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\BArch`) and the wallpaper on each
-  monitor, drawing a palette's scenes first when it has none; `barch-theme apply` has the running one read the choice
+  monitor and on the lock screen (wallpaper.json's `lock` scene, WinRT's `LockScreen`), so both turn with the mode,
+  drawing a palette's scenes first when it has none; `barch-theme apply` has the running one read the choice
   again (`docs/theme.md`). The choice is made in the **Look** section (`qml/ThemePage.qml`, `qml/WallpaperPage.qml`,
   `src/machine/lookmodel.*`).
 - `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the

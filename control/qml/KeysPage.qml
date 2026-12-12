@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import BArch.Machine
 import BArch.Ui
 
-// what the mouse's side buttons and the keyboard's G keys do, everywhere or in one program. Pressing one selects it
+// what the mouse's side buttons, its wheel click and its DPI button do, everywhere or in one program. Pressing one selects it
 ColumnLayout {
     id: page
     property string title: ""
@@ -172,16 +172,16 @@ ColumnLayout {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 visible: !Lights.direct
                 title: "On Windows only, for now"
-                subtitle: "On Linux ckb-next's own window binds these keys."
+                subtitle: "On Linux the mouse keeps its own profile for now: the side buttons type their factory keys."
             }
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 visible: Lights.direct && !(Lights.control && Lights.running)
                 title: "The keys are not ours"
-                subtitle: "The lights service plays the binds too: it takes the keyboard and the mouse out of their own profile, lights included."
+                subtitle: "The lights service plays the binds too: it takes the mouse out of its own profile, lights included."
                 RowLayout {
                     UiButton {
-                        label: Lights.control ? "Start" : "Control the keyboard and the mouse"; primary: true
+                        label: Lights.control ? "Start" : "Control the lights and the mouse"; primary: true
                         onClicked: Lights.control ? Lights.startService() : Lights.setControl(true)
                     }
                 }
@@ -248,7 +248,6 @@ ColumnLayout {
                             spacing: 6
                             Tile { key: "mouse3" }
                             Tile { key: "dpiup" }
-                            Tile { key: "dpidn" }
                         }
                         GridLayout {
                             Layout.fillWidth: true
@@ -269,19 +268,6 @@ ColumnLayout {
                             UiButton { small: true; label: "F13 … F24"; tooltip: "keys no keyboard has: free to be bound in any program or game"; onClicked: page.preset(["f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24"]) }
                             UiButton { small: true; label: "Numpad"; tooltip: "Num 1 … Num 9, Num 0, Num -, Num +"; onClicked: page.preset(["num1", "num2", "num3", "num4", "num5", "num6", "num7", "num8", "num9", "num0", "numminus", "numplus"]) }
                             UiButton { small: true; label: "Clear"; onClicked: page.preset([]) }
-                        }
-                    }
-                    Card {
-                        title: "Keyboard"
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: 4
-                            columnSpacing: 6
-                            rowSpacing: 6
-                            Repeater {
-                                model: ["g1", "g2", "g3", "profswitch", "g4", "g5", "g6", "lock"]
-                                Tile { required property string modelData; key: modelData }
-                            }
                         }
                     }
                 }

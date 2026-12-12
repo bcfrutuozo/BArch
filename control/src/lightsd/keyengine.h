@@ -1,11 +1,12 @@
-// The bound keys of the mouse and the keyboard, from their reports to what they do. A thread per device sleeps until it
-// reports, one plays (binds::Player); neither has a timer while nothing is pressed.
+// The mouse's bound buttons, from its events to what they do. A thread sleeps until it reports, another plays
+// (binds::Player); neither has a timer while nothing is pressed.
 #pragma once
 #include "bindsettings.h"
 
 #include <QObject>
 #include <QThread>
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -35,24 +36,24 @@ private:
     std::thread m_thread;
 };
 
-// a device's reports
+// the mouse's events, through the receiver or the cable
 class DeviceKeys : public QThread {
     Q_OBJECT
 public:
-    DeviceKeys(uint16_t product, KeyEngine &engine, QObject *parent = nullptr) : QThread(parent), m_product(product), m_engine(engine) {}
+    explicit DeviceKeys(KeyEngine &engine, QObject *parent = nullptr) : QThread(parent), m_engine(engine) {}
     ~DeviceKeys() override { end(); }
     void begin();          // nothing when it listens already, or is not plugged in
+    std::atomic<uint32_t> ours = corsair::kSideBits;          // the buttons that only report: the others act by themselves
     void end();
 
 signals:
-    void light();          // the keyboard's light key
     void failed();         // it listens no more, or could not
+    void connection();     // the mouse woke up or went to sleep
 
 protected:
     void run() override;
 
 private:
-    const uint16_t m_product;
     KeyEngine &m_engine;
     std::unique_ptr<hid::Listener> m_listener;
 };

@@ -37,13 +37,15 @@ same `palettes.json`, so they are saved with the repo.
 
 From the pinned pair it generates the colors for
 foot, Neovim, the lock screen, the Hyprland borders, GTK 3 (`BArch-dark/light` themes over adw-gtk3),
-GTK 4/libadwaita, qt6ct, fontconfig and MangoHud. The Corsair keyboard (K95 RGB Platinum) and mouse (Scimitar RGB Elite)
-follow it too: `barch-rgb.service` (`agent/rgb.py`) paints them in the accent through the pipes of
-`ckb-next-daemon` (system service of `ckb-next`; its GUI is left closed, or its profile would paint
-over this), again when the theme changes, a preview included, when the daemon or a device comes
-back and after a resume (the color is repeated for a second, as the ckb-next GUI's frames would be:
-the Scimitar Elite's side keypad ignores a single write). In that software mode the keyboard's light key only reports itself, so
-the service steps the brightness (100, 66, 33, off) when it is pressed. `barch rgb color green`
+GTK 4/libadwaita, qt6ct, fontconfig and MangoHud. The keyboard (NZXT Function 2, ANSI) and the mouse (Corsair
+Scimitar Elite Wireless SE, through its Slipstream receiver or its cable) follow it too. On Windows `barch-lightsd`
+(`control/`) paints them over USB, without NZXT CAM or iCUE: again when the theme or the settings change, when a device
+is plugged in, after a resume and when the mouse wakes up (it goes back to its own profile while asleep, and is asked
+every ten seconds whether it still is in software mode). The keyboard has no known way back to its own lighting:
+turning the control off leaves it in the last color until it is unplugged or its own lighting keys (Fn) are used.
+On Linux `barch-rgb.service` (`agent/rgb.py`) still speaks to the previous Corsair pair through `ckb-next-daemon`,
+which knows neither of these: until it is ported to the same protocols (`control/src/machine/nzxt.*`, `corsair.*`)
+the new pair shows its own lighting there, and the mouse's side buttons type their factory keys. `barch rgb color green`
 (a tone of the palette or a hex), `brightness`, `on|off`; `barch rgb flash red 4` blinks and goes
 back, which the `vpn-dropped` rule does. Changing the pinned palette of the mode in use
 repaints the bar, the borders, the lock and the open GTK apps at once; terminals, Neovim and Qt
@@ -80,6 +82,7 @@ mode (also the Wallpaper tile in the Control Center) lists the scenes with thumb
 the ones in use; Enter asks where to apply it (desktop and lock screen, desktop only, lock
 screen only), Shift+Enter applies it to both. The choice lives in
 `~/.local/state/quickshell/wallpaper.json` (`barch wallpaper`), which the lock screen watches,
-so the two can differ. `make_wallpapers.py ~/Pictures/Wallpapers [-p palette]... [scene...]`
+so the two can differ; a click in BArch Control's Wallpaper page sets both. On Windows `barch-theme` puts the
+`lock` scene on Windows' lock screen too, in the palette of the mode, so it turns with it like the desktop. `make_wallpapers.py ~/Pictures/Wallpapers [-p palette]... [scene...]`
 regenerates them (a new scene is a function in `SCENES`; a new palette in `palettes.json` is
 enough, and a palette saved in the editor renders its set by itself).
