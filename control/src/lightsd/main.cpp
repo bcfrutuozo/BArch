@@ -1,4 +1,4 @@
-// barch-lightsd (Windows): the lights and the bound keys of the Corsair keyboard and mouse, with no window. BArch
+// barch-lightsd (Windows): the lights of the whole machine and the mouse's bound keys, with no window. BArch
 // Control starts it and registers it at logon while "Control the lights" is on; off, it gives the devices back and leaves.
 #include "lightsd.h"
 
@@ -19,6 +19,11 @@ static LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     const bool device = m == WM_DEVICECHANGE && w == DBT_DEVNODES_CHANGED;
     const bool resume = m == WM_POWERBROADCAST && w == PBT_APMRESUMEAUTOMATIC;
     if (service && (device || resume)) service->devicesChanged();
+    // shutdown, restart or logoff (WM_ENDSESSION, the process ends after it returns) and sleep: the screen's clock
+    const bool ending = m == WM_ENDSESSION && w == TRUE;
+    const bool sleeping = m == WM_POWERBROADCAST && w == PBT_APMSUSPEND;
+    if (service && (ending || sleeping)) service->farewell();
+    if (m == WM_QUERYENDSESSION) return TRUE;
     return DefWindowProcW(h, m, w, l);
 }
 

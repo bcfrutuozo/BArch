@@ -70,6 +70,56 @@ private:
     const size_t m_skip;
 };
 
+// hidraw sends a feature report at the length given, which the device takes
+class HidRawFeatures final : public Features {
+public:
+    explicit HidRawFeatures(int fd) : m_fd(fd) {}
+    ~HidRawFeatures() override { ::close(m_fd); }
+    HidRawFeatures(const HidRawFeatures &) = delete;
+    HidRawFeatures &operator=(const HidRawFeatures &) = delete;
+
+    void set(std::span<const uint8_t> report) override {
+        std::vector<uint8_t> buf(report.begin(), report.end());
+        if (::ioctl(m_fd, HIDIOCSFEATURE(buf.size()), buf.data()) < 0) throw Error(std::strerror(errno));
+    }
+
+    std::vector<uint8_t> get(uint8_t id, size_t size) override {
+        std::vector<uint8_t> buf(size);
+        buf[0] = id;
+        const int n = ::ioctl(m_fd, HIDIOCGFEATURE(buf.size()), buf.data());
+        if (n < 0) throw Error(std::strerror(errno));
+        return buf;
+    }
+
+    void output(std::span<const uint8_t> report) override {
+        std::vector<uint8_t> buf(report.begin(), report.end());
+        if (::ioctl(m_fd, HIDIOCSOUTPUT(buf.size()), buf.data()) < 0) throw Error(std::strerror(errno));
+    }
+
+    std::vector<uint8_t> input(uint8_t id, size_t size) override {
+        std::vector<uint8_t> buf(size);
+        buf[0] = id;
+        if (::ioctl(m_fd, HIDIOCGINPUT(buf.size()), buf.data()) < 0) throw Error(std::strerror(errno));
+        return buf;
+    }
+
+    void write(std::span<const uint8_t> report) override {
+        if (::write(m_fd, report.data(), report.size()) < 0) throw Error(std::strerror(errno));
+    }
+
+private:
+    int m_fd;
+};
+
+int openRaw(const std::string &path) {
+    const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        if (errno == EACCES) throw Error("no permission to open " + path + " (its udev rule is missing)");
+        throw Error(path + ": " + std::strerror(errno));
+    }
+    return fd;
+}
+
 }  // namespace
 
 std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, uint32_t usage) {
@@ -87,14 +137,8 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
     return std::nullopt;
 }
 
-std::unique_ptr<Device> open(const std::string &path, bool numbered) {
-    const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0) {
-        if (errno == EACCES) throw Error("no permission to open " + path + " (its udev rule is missing)");
-        throw Error(path + ": " + std::strerror(errno));
-    }
-    return std::make_unique<HidRaw>(fd, numbered);
-}
+std::unique_ptr<Device> open(const std::string &path, bool numbered) { return std::make_unique<HidRaw>(openRaw(path), numbered); }
+std::unique_ptr<Features> features(const std::string &path) { return std::make_unique<HidRawFeatures>(openRaw(path)); }
 
 // the lights are barch-rgb.service's there, its key included
 std::unique_ptr<Listener> listen(const std::string &) { return nullptr; }

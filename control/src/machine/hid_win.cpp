@@ -104,6 +104,69 @@ private:
     const DWORD m_skip;          // 1: the report id 0 the device does not have
 };
 
+class WinFeatures final : public Features {
+public:
+    explicit WinFeatures(const std::string &path) : m_dev(openPath(path, GENERIC_READ | GENERIC_WRITE)) {
+        if (!m_dev.ok()) throw winError("cannot open the device");
+        PHIDP_PREPARSED_DATA data = nullptr;
+        if (!HidD_GetPreparsedData(m_dev.h, &data)) throw winError("cannot read the device's description");
+        HIDP_CAPS caps{};
+        const NTSTATUS st = HidP_GetCaps(data, &caps);
+        HidD_FreePreparsedData(data);
+        if (st != HIDP_STATUS_SUCCESS) throw Error("cannot read the device's description");
+        m_size = caps.FeatureReportByteLength;
+        m_out = caps.OutputReportByteLength;
+    }
+
+    // Windows takes a feature report only at the length the device declares
+    void set(std::span<const uint8_t> report) override {
+        if (report.empty() || report.size() > m_size) throw Error("feature report of the wrong length");
+        std::vector<uint8_t> buf(m_size);
+        std::copy(report.begin(), report.end(), buf.begin());
+        if (!HidD_SetFeature(m_dev.h, buf.data(), static_cast<ULONG>(buf.size()))) throw winError("feature write failed");
+    }
+
+    std::vector<uint8_t> get(uint8_t id, size_t size) override {
+        std::vector<uint8_t> buf(m_size);
+        buf[0] = id;
+        if (!HidD_GetFeature(m_dev.h, buf.data(), static_cast<ULONG>(buf.size()))) throw winError("feature read failed");
+        buf.resize(std::min(size, buf.size()));
+        return buf;
+    }
+
+    // one output report at its own length, through the control pipe
+    void output(std::span<const uint8_t> report) override {
+        std::vector<uint8_t> buf(report.begin(), report.end());
+        if (buf.empty() || !HidD_SetOutputReport(m_dev.h, buf.data(), static_cast<ULONG>(buf.size()))) throw winError("output report failed");
+    }
+
+    std::vector<uint8_t> input(uint8_t id, size_t size) override {
+        std::vector<uint8_t> buf(size);
+        buf[0] = id;
+        if (!HidD_GetInputReport(m_dev.h, buf.data(), static_cast<ULONG>(buf.size()))) throw winError("input report failed");
+        return buf;
+    }
+
+    // through the interrupt pipe, padded to the longest output report: Windows takes no other length
+    void write(std::span<const uint8_t> report) override {
+        if (report.empty() || report.size() > m_out) throw Error("output report of the wrong length");
+        std::vector<uint8_t> buf(m_out);
+        std::copy(report.begin(), report.end(), buf.begin());
+        OVERLAPPED ov{};
+        Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+        ov.hEvent = event.h;
+        if (!WriteFile(m_dev.h, buf.data(), static_cast<DWORD>(buf.size()), nullptr, &ov) && GetLastError() != ERROR_IO_PENDING)
+            throw winError("write failed");
+        DWORD n = 0;
+        if (WaitForSingleObject(event.h, 2000) != WAIT_OBJECT_0) CancelIoEx(m_dev.h, &ov);
+        if (!GetOverlappedResult(m_dev.h, &ov, &n, TRUE)) throw winError("write did not complete");
+    }
+
+private:
+    Handle m_dev;
+    size_t m_size = 0, m_out = 0;
+};
+
 class WinListener final : public Listener {
 public:
     explicit WinListener(const std::string &path)
@@ -167,6 +230,7 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
 }
 
 std::unique_ptr<Device> open(const std::string &path, bool numbered) { return std::make_unique<WinHid>(path, numbered); }
+std::unique_ptr<Features> features(const std::string &path) { return std::make_unique<WinFeatures>(path); }
 std::unique_ptr<Listener> listen(const std::string &path) { return std::make_unique<WinListener>(path); }
 
 }  // namespace hid

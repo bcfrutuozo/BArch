@@ -240,4 +240,61 @@ std::string text(const Snapshot &s) {
     return t;
 }
 
+// ---------------------------------------------------------------- alerts
+
+std::vector<Alert> Watch::sample(const Snapshot &s) {
+    std::vector<Alert> out;
+    if (fails >= kDownMisses) out.push_back({"Power supply answers again", s.model + " is read over USB again."});
+    fails = 0;
+    constexpr const char *kReseat = " Stop the load, power off and reseat the GPU's connector.";
+    for (size_t i = 0; i < connectors.size(); i++) {
+        const Connector &c = s.connectors[i];
+        Wires &w = connectors[i];
+        const std::map<std::string, std::pair<bool, bool>> conds{          // on, cleared
+            {"alarm", {c.max >= kPinAlarmA, c.max < kPinRatingA}},
+            {"over", {c.max >= kPinRatingA, c.max < kPinRatingA - 0.5}},
+            {"uneven", {c.avg >= kUnevenMinAvgA && c.spread >= kUnevenA, c.avg >= kUnevenMinAvgA && c.spread < kUnevenClearA}}};
+        for (const auto &[reason, state] : conds) {
+            int &n = w.count[reason];
+            n = state.first ? n + 1 : 0;
+            if (state.second) w.said.erase(reason);
+            if (n < kConfirm || w.said.count(reason)) continue;
+            w.said.insert(reason);
+            if (reason == "alarm") w.said.insert("over");          // the louder one says it
+            const std::string body = reason == "uneven"
+                ? fmt("Uneven current: %.1f A between wire %d (%.1f A) and the coolest.", c.spread, c.hot, c.max)
+                : fmt("Wire %d carries %.1f A (the contact is rated %.1f A).", c.hot, c.max, kPinRatingA);
+            out.push_back({fmt("GPU power connector %d", c.n), body + kReseat, true});
+        }
+        if (c.safeguard) {
+            if (*c.safeguard && *c.safeguard != w.safeguard) {          // its buzzer sounds; it cuts the power after the warning time
+                const int cutoff = s.config ? s.config->cutoffS : 180;
+                out.push_back({"Power supply protection",
+                               fmt("The PSU reports a problem on 12V-2x6 connector %d: ", c.n) + safeguardText(*c.safeguard) +
+                                   fmt(". It beeps and powers the PC off in about %d s: reduce the GPU load now, then power off and reseat the cable.", cutoff),
+                               true});
+            }
+            w.safeguard = *c.safeguard;
+        }
+    }
+    std::vector<std::string> fresh;
+    for (const auto &f : s.flags)
+        if (std::find(flags.begin(), flags.end(), f) == flags.end()) fresh.push_back(f);
+    if (!fresh.empty()) {
+        std::string names;
+        for (const auto &f : fresh) names += (names.empty() ? "" : ", ") + f;
+        out.push_back({"Power supply protection triggered", names + ".", true});
+    }
+    flags = s.flags;
+    if (s.temp >= kHotC && !hot) out.push_back({fmt("Power supply at %.0f °C", s.temp), "Above 70 °C: check its fan and the air around it."});
+    if (s.temp >= kHotC) hot = true;
+    else if (s.temp < kHotClearC) hot = false;
+    return out;
+}
+
+std::optional<Alert> Watch::missed(const std::string &error) {
+    if (fails < 0 || ++fails != kDownMisses) return std::nullopt;
+    return Alert{"Power supply stopped answering", "The GPU's wires are not being watched: " + error};
+}
+
 }  // namespace psu

@@ -43,6 +43,16 @@ Scimitar Elite Wireless SE, through its Slipstream receiver or its cable) follow
 is plugged in, after a resume and when the mouse wakes up (it goes back to its own profile while asleep, and is asked
 every ten seconds whether it still is in software mode). The keyboard has no known way back to its own lighting:
 turning the control off leaves it in the last color until it is unplugged or its own lighting keys (Fn) are used.
+The rest of the machine follows the same color from the same service, without MSI Center or Armoury Crate: the
+board (MEG X870E GODLIKE) with what hangs on its headers (the Arctic Liquid Freeze III and the bottom fans), the MSI
+EZ120 fan hub (which also hands the fans' speed to the board: the BIOS's curve), the ASUS TUF RTX 5090 and the two
+Trident Z5 RGB sticks. Nothing is saved to any of them: powered off, they show their own profile until the service
+paints them again. The memory is reached through PawnIO, which needs Administrator, so the service runs as the
+elevated task "BArch Lights" (`control/README.md`). `barch-rgb info` (Windows) lists what answers.
+The board's own screen (the Dynamic Dashboard III) is BArch Control's Board screen page: monitoring (here CPU and DDR
+voltage, CPU fan, CPU, GPU and RAM use under the firmware's own CPU core and chipset header), one of its clocks or
+animations, or a video of yours, previewed in the page and sent only when asked. It shows its clock from shutdown until
+Windows feeds it again, and after a full power loss its factory layout until then (`control/README.md`).
 On Linux `barch-rgb.service` (`agent/rgb.py`) still speaks to the previous Corsair pair through `ckb-next-daemon`,
 which knows neither of these: until it is ported to the same protocols (`control/src/machine/nzxt.*`, `corsair.*`)
 the new pair shows its own lighting there, and the mouse's side buttons type their factory keys. `barch rgb color green`

@@ -25,6 +25,7 @@ Window {
         { id: "machine", label: "Machine", pages: [
             { id: "psu", label: "Power supply", icon: "󰚥" },
             { id: "lighting", label: "Lighting", icon: "󰌵" },
+            { id: "screen", label: "Board screen", icon: "\u{F0379}" },
             { id: "keys", label: "Keys and buttons", icon: "\u{F030C}" }
         ] },
         { id: "look", label: "Look", pages: [
@@ -97,12 +98,13 @@ Window {
         Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: win.section === "house" ? houseC : win.section === "look" ? (win.page === "wallpaper" ? wallpaperC : themeC) : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "keys" ? keysC : psuC
+            sourceComponent: win.section === "house" ? houseC : win.section === "look" ? (win.page === "wallpaper" ? wallpaperC : themeC) : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "screen" ? screenC : win.page === "keys" ? keysC : psuC
         }
     }
     Component { id: houseC; HouseSection { page: win.page; title: win.pageLabel } }
     Component { id: psuC; PsuPage { title: win.pageLabel } }
     Component { id: lightingC; LightingPage { title: win.pageLabel } }
+    Component { id: screenC; ScreenPage { title: win.pageLabel } }
     Component { id: keysC; KeysPage { title: win.pageLabel } }
     Component { id: themeC; ThemePage { title: win.pageLabel } }
     Component { id: wallpaperC; WallpaperPage { title: win.pageLabel } }

@@ -63,6 +63,81 @@ struct Fake : hid::Device {
     Bytes feature(std::span<const uint8_t, hid::kReport>) override { return {}; }
 };
 
+// one connector carrying these wires; the other idle
+static psu::Snapshot snap(double max, double spread, double avg, double temp = 40) {
+    psu::Snapshot s;
+    s.model = "MPG Ai1300TS";
+    s.temp = temp;
+    s.connectors[0] = {1, {}, avg, max, spread, 0, 3, true, std::nullopt};
+    s.connectors[1].n = 2;
+    return s;
+}
+
+static void watch() {
+    {   // one sample over the rating is a load step; two in a row are said, once, until it clears
+        psu::Watch w;
+        CHECK(w.sample(snap(9.8, 1, 8)).empty());
+        const auto a = w.sample(snap(9.8, 1, 8));
+        CHECK(a.size() == 1 && a[0].title == "GPU power connector 1" && a[0].body.find("Wire 3 carries 9.8 A") == 0);
+        CHECK(w.sample(snap(9.8, 1, 8)).empty());
+        CHECK(w.sample(snap(9.2, 1, 8)).empty());          // under the rating, not yet cleared (half an amp under)
+        CHECK(w.sample(snap(9.8, 1, 8)).empty());
+        CHECK(w.sample(snap(8.5, 1, 8)).empty());          // cleared
+        CHECK(w.sample(snap(9.8, 1, 8)).empty());
+        CHECK(w.sample(snap(9.8, 1, 8)).size() == 1);
+    }
+    {   // the alarm says it louder, once: over is not said besides
+        psu::Watch w;
+        w.sample(snap(11, 1, 8));
+        const auto a = w.sample(snap(11, 1, 8));
+        CHECK(a.size() == 1 && a[0].body.find("11.0 A") != std::string::npos);
+    }
+    {   // uneven wires, only under load
+        psu::Watch w;
+        w.sample(snap(6, 3.5, 2));
+        CHECK(w.sample(snap(6, 3.5, 2)).empty());
+        w.sample(snap(7, 3.5, 4));
+        const auto a = w.sample(snap(7, 3.5, 4));
+        CHECK(a.size() == 1 && a[0].body.find("Uneven current: 3.5 A") == 0);
+    }
+    {   // Safeguard+ and the protection flags: when they appear
+        psu::Watch w;
+        auto s = snap(5, 0.5, 5);
+        s.connectors[0].safeguard = 0;
+        CHECK(w.sample(s).empty());
+        s.connectors[0].safeguard = 2;
+        auto a = w.sample(s);
+        CHECK(a.size() == 1 && a[0].title == "Power supply protection" && a[0].body.find("connector 1: uneven wires") != std::string::npos);
+        CHECK(a[0].urgent && a[0].body.find("in about 180 s") != std::string::npos);
+        CHECK(w.sample(s).empty());
+        s.flags = {"over power"};
+        a = w.sample(s);
+        CHECK(a.size() == 1 && a[0].title == "Power supply protection triggered" && a[0].body == "over power.");
+        CHECK(w.sample(s).empty());
+    }
+    {   // heat: above 70, again only after it went under 60
+        psu::Watch w;
+        const auto hot = w.sample(snap(5, 0.5, 5, 72));
+        CHECK(hot.size() == 1 && !hot[0].urgent);
+        CHECK(w.sample(snap(5, 0.5, 5, 65)).empty());
+        CHECK(w.sample(snap(5, 0.5, 5, 72)).empty());
+        w.sample(snap(5, 0.5, 5, 55));
+        CHECK(w.sample(snap(5, 0.5, 5, 71)).size() == 1);
+    }
+    {   // silence: never for a PC without one; after three misses once; and when it is back
+        psu::Watch none;
+        for (int i = 0; i < 5; i++) CHECK(!none.missed("gone"));
+        psu::Watch w;
+        w.sample(snap(5, 0.5, 5));
+        CHECK(!w.missed("gone") && !w.missed("gone"));
+        const auto a = w.missed("gone");
+        CHECK(a && a->title == "Power supply stopped answering");
+        CHECK(!w.missed("gone"));
+        const auto back = w.sample(snap(5, 0.5, 5));
+        CHECK(back.size() == 1 && back[0].title == "Power supply answers again");
+    }
+}
+
 int main() {
     {   // the reference frame
         psu::Raw r;
@@ -127,6 +202,7 @@ int main() {
         Fake silent;
         CHECK(throws([&] { psu::request(silent, psu::kTelemetry, 20); }));
     }
+    watch();
     std::printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

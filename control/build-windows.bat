@@ -12,10 +12,13 @@ cmake --build --preset windows || exit /b 1
 if not exist build\windows\dist mkdir build\windows\dist
 set LIGHTS=
 tasklist /fi "imagename eq barch-lightsd.exe" | find /i "barch-lightsd.exe" >nul && set LIGHTS=1
-if defined LIGHTS (taskkill /f /im barch-lightsd.exe >nul & ping -n 2 127.0.0.1 >nul)
+rem through its task when it has one: elevated, so taskkill alone would need this to be elevated too
+if defined LIGHTS (schtasks /end /tn "BArch Lights" >nul 2>&1 & taskkill /f /im barch-lightsd.exe >nul 2>&1 & ping -n 2 127.0.0.1 >nul)
 copy /y build\windows\barch-control.exe build\windows\dist\ >nul || (echo error: close BArch Control first & exit /b 1)
 copy /y build\windows\barch-gpu.exe build\windows\dist\ >nul || exit /b 1
 copy /y build\windows\barch-lightsd.exe build\windows\dist\ >nul || (echo error: barch-lightsd.exe is in use & exit /b 1)
+rem PawnIO's signed SMBus module, which barch-lightsd loads for the memory's lights (LGPL, not kept in the repo)
+if not exist build\windows\dist\SmbusPIIX4.bin powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $z=Join-Path $env:TEMP 'pawnio-modules.zip'; Invoke-WebRequest -UseBasicParsing 'https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip' -OutFile $z; if ((Get-FileHash $z -Algorithm SHA256).Hash -ne '09698897CE19B92F1043A2E322CFCF0B1FE823E0B576971B178A65244FB0AF9D') { throw 'unexpected PawnIO modules archive' }; $d=Join-Path $env:TEMP 'pawnio-modules'; Expand-Archive $z $d -Force; Copy-Item (Join-Path $d 'SmbusPIIX4.bin') 'build\windows\dist\SmbusPIIX4.bin'; Remove-Item $z, $d -Recurse -Force" || (echo error: could not fetch PawnIO's SMBus module & exit /b 1)
 set REPORT=
 tasklist /fi "imagename eq barch-reportd.exe" | find /i "barch-reportd.exe" >nul && set REPORT=1
 if defined REPORT (taskkill /f /im barch-reportd.exe >nul & ping -n 2 127.0.0.1 >nul)
@@ -33,7 +36,7 @@ rem barch-claude: the same Qt next to it, plus Widgets (its tray icon)
 C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml\claude build\windows\dist\barch-claude.exe || exit /b 1
 rem the Start menu entry for BArch Control (rewritten each build: follows the repo wherever it is)
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs')+'\BArch Control.lnk'); $s.TargetPath='%~dp0build\windows\dist\barch-control.exe'; $s.WorkingDirectory='%~dp0build\windows\dist'; $s.Description='BArch Control'; $s.Save()" || exit /b 1
-if defined LIGHTS start "" build\windows\dist\barch-lightsd.exe
+if defined LIGHTS (schtasks /run /tn "BArch Lights" >nul 2>&1 || start "" build\windows\dist\barch-lightsd.exe)
 rem through Explorer: not elevated even when this is
 if defined REPORT explorer.exe "%~dp0build\windows\dist\barch-reportd.exe"
 if defined THEME explorer.exe "%~dp0build\windows\dist\barch-theme.exe"

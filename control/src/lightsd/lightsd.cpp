@@ -1,9 +1,16 @@
 #include "lightsd.h"
 
+#include "dashboard.h"
+#include "dashboardsettings.h"
+#include "ene.h"
 #include "lightsettings.h"
+#include "msi.h"
 #include "nzxt.h"
+#include "smbus.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDebug>
 
 #include <chrono>
@@ -46,6 +53,114 @@ void Painter::paint(quint64 job, uint rgb, bool full) {
         qWarning() << "lights: mouse:" << e.what();
         emit failed();
     }
+    if (job != wanted) return;
+    paintMachine(r, g, b, full);
+}
+
+// the board (and the cooler and fans on its headers), the fan hub, the graphics card, the memory
+void Painter::paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full) {
+    try {
+        if (const auto board = msi::openBoard()) msi::paintBoard(*board, {r, g, b});
+    } catch (const std::exception &e) {
+        qWarning() << "lights: board:" << e.what();
+        emit failed();
+    }
+    try {
+        if (const auto hub = msi::openHub()) msi::paintHub(*hub, {r, g, b}, full);
+    } catch (const std::exception &e) {
+        qWarning() << "lights: fan hub:" << e.what();
+        emit failed();
+    }
+    // the buses: a failure there is no device plugged in late, and says so once
+    try {
+        if (const auto gpu = smbus::asusGpu())
+            if (const auto c = ene::probe(*gpu, ene::kGpuAddress)) ene::paint(*gpu, *c, {r, g, b});
+    } catch (const std::exception &e) {
+        if (!m_gpuWarned) qWarning() << "lights: graphics card:" << e.what();
+        m_gpuWarned = true;
+    }
+    try {
+        if (const auto bus = smbus::dimms())
+            for (uint8_t a = ene::kFirstDimm; a <= ene::kLastDimm; a++)
+                if (const auto c = ene::probe(*bus, a)) ene::paint(*bus, *c, {r, g, b});
+    } catch (const std::exception &e) {
+        if (!m_dimmsWarned) qWarning() << "lights: memory:" << e.what();
+        m_dimmsWarned = true;
+    }
+}
+
+// ---------------------------------------------------------------- the board's screen
+
+namespace {
+
+int64_t localSeconds() {
+    const QDateTime now = QDateTime::currentDateTime();
+    return now.toSecsSinceEpoch() + now.offsetFromUtc();
+}
+
+std::vector<uint8_t> items(const QJsonObject &cfg) {
+    std::vector<uint8_t> out;
+    for (const QJsonValue &v : cfg["items"].toArray()) out.push_back(static_cast<uint8_t>(v.toInt()));
+    if (out.empty()) out = {dashboard::CpuTemp, dashboard::SystemTemp, dashboard::CpuFan, dashboard::CpuUsage, dashboard::GpuUsage, dashboard::RamUsage};
+    return out;
+}
+
+}  // namespace
+
+void Painter::screen(const QJsonObject &cfg) {
+    try {
+        const auto dev = dashboard::open();
+        if (!dev) return;
+        const QString mode = cfg["mode"].toString("monitor");
+        dashboard::send(*dev, dashboard::brightness(mode == "off" ? 0 : cfg["brightness"].toInt(100)));
+        const QString upload = cfg["upload"].toString();
+        const QString hash = cfg["uploadHash"].toString();
+        if (!upload.isEmpty() && !hash.isEmpty() && hash != cfg["sent"].toString()) {
+            QFile f(upload);
+            const QByteArray data = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+            if (QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex() == hash.toLatin1()) {
+                dashboard::upload(*dev, std::span(reinterpret_cast<const uint8_t *>(data.constData()), static_cast<size_t>(data.size())));
+                dashboardsettings::merge({{"sent", hash}});
+                qInfo() << "screen: video sent," << data.size() << "bytes";
+            } else qWarning() << "screen: the video to send is not the one prepared";
+        }
+        if (mode == "clock") dashboard::send(*dev, dashboard::clock(cfg["clock"].toInt(0), cfg["hours24"].toBool(true), localSeconds()));
+        else if (mode == "animation") dashboard::send(*dev, dashboard::animation(cfg["animation"].toInt(0)));
+        else if (mode == "media") dashboard::send(*dev, dashboard::media());
+        else if (mode == "monitor") {
+            const auto list = items(cfg);
+            dashboard::send(*dev, dashboard::monitor(cfg["style"].toInt(1), list));
+        }
+    } catch (const std::exception &e) {
+        qWarning() << "screen:" << e.what();
+        emit failed();
+    }
+}
+
+void Painter::feedScreen() {
+    if (!m_load) m_load = std::make_unique<SysLoad>();
+    const auto usage = m_load->sample();
+    try {
+        if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::feed(usage));
+    } catch (const std::exception &e) {
+        qWarning() << "screen:" << e.what();
+    }
+}
+
+void Painter::screenTime(bool hours24) {
+    try {
+        if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::clockTime(hours24, localSeconds()));
+    } catch (const std::exception &e) {
+        qWarning() << "screen:" << e.what();
+    }
+}
+
+void Painter::screenClock(int style, bool hours24) {
+    try {
+        if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::clock(style, hours24, localSeconds()));
+    } catch (const std::exception &e) {
+        qWarning() << "screen:" << e.what();
+    }
 }
 
 // what keeps it in software mode, as the vendors' programs ping it
@@ -58,7 +173,8 @@ void Painter::check() {
     }
 }
 
-// the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used
+// the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used,
+// and the board, the fan hub, the card and the memory keep it until the machine is powered off (nothing was saved)
 void Painter::release() {
     try {
         if (auto mouse = corsair::open()) corsair::hardware(*mouse);
@@ -79,9 +195,20 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     connect(&m_follow, &QTimer::timeout, this, &LightsService::follow);
     m_again.setSingleShot(true);
     m_again.setInterval(3000);          // a device answers a moment after it shows up, the mouse a while after it wakes
-    connect(&m_again, &QTimer::timeout, this, [this] { apply(true); });
+    connect(&m_again, &QTimer::timeout, this, [this] {
+        m_screen.reset();          // a device came or the machine woke: the screen is told again too
+        apply(true);
+        applyScreen();
+    });
     m_alive.setInterval(10000);
     connect(&m_alive, &QTimer::timeout, m_painter, &Painter::check);
+    m_screenFeed.setInterval(1000);
+    m_screenFeed.setTimerType(Qt::CoarseTimer);
+    connect(&m_screenFeed, &QTimer::timeout, m_painter, &Painter::feedScreen);
+    m_screenClock.setInterval(60000);
+    connect(&m_screenClock, &QTimer::timeout, this, [this] {
+        QMetaObject::invokeMethod(m_painter, [p = m_painter, h = m_screen.value_or(QJsonObject())["hours24"].toBool(true)] { p->screenTime(h); });
+    });
     const auto look = [this] {
         watch();
         if (!m_follow.isActive()) m_follow.start();
@@ -97,6 +224,7 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     loadKeys();
     if (lightsettings::read()["control"].toBool()) {
         apply(true);
+        applyScreen();
         m_alive.start();
     }
     else QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
@@ -111,7 +239,7 @@ LightsService::~LightsService() {
 
 // the files are replaced when written, which ends their watch: the folders' say so
 void LightsService::watch() {
-    for (const QString &p : {lightsettings::path(), themePath(), bindsettings::path()}) {
+    for (const QString &p : {lightsettings::path(), themePath(), bindsettings::path(), dashboardsettings::path()}) {
         const QFileInfo f(p);
         if (QFileInfo::exists(f.absolutePath()) && !m_watcher.directories().contains(f.absolutePath())) m_watcher.addPath(f.absolutePath());
         if (f.exists() && !m_watcher.files().contains(f.absoluteFilePath())) m_watcher.addPath(f.absoluteFilePath());
@@ -123,6 +251,8 @@ void LightsService::follow() {
     if (o.isEmpty()) return;          // half written, or gone: nothing to follow
     if (!o["control"].toBool()) {
         m_alive.stop();
+        m_screenFeed.stop();
+        m_screenClock.stop();
         m_mouse.end();
         ++m_painter->wanted;
         QMetaObject::invokeMethod(m_painter, &Painter::release, Qt::BlockingQueuedConnection);
@@ -131,6 +261,34 @@ void LightsService::follow() {
     }
     const bool tell = loadKeys();
     if (tell || target() != m_shown) apply(tell);
+    applyScreen();
+}
+
+// only when what it shows changed (or the screen was away): every command is a few USB reports, never a file but
+// the video Bruno sent
+void LightsService::applyScreen() {
+    const QJsonObject cfg = dashboardsettings::read();
+    QJsonObject shown = cfg;
+    shown.remove("sent");          // the service's own note
+    if (m_screen && shown == *m_screen) return;
+    m_screen = shown;
+    const QString mode = cfg["mode"].toString("monitor");
+    if (mode == "monitor") m_screenFeed.start();
+    else m_screenFeed.stop();
+    if (mode == "clock") m_screenClock.start();
+    else m_screenClock.stop();
+    QMetaObject::invokeMethod(m_painter, [p = m_painter, cfg] { p->screen(cfg); });
+}
+
+void LightsService::farewell() {
+    m_screenFeed.stop();
+    m_screenClock.stop();
+    m_screen.reset();          // told again on waking
+    const QJsonObject cfg = dashboardsettings::read();
+    if (cfg["mode"].toString("monitor") != "monitor") return;          // a clock, an animation or a video tell nothing stale
+    const int style = cfg["clock"].toInt(0);
+    const bool hours24 = cfg["hours24"].toBool(true);
+    QMetaObject::invokeMethod(m_painter, [p = m_painter, style, hours24] { p->screenClock(style, hours24); }, Qt::BlockingQueuedConnection);
 }
 
 void LightsService::retry() {

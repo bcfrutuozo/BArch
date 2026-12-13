@@ -5,6 +5,8 @@
 #include "hid.h"
 
 #include <array>
+#include <map>
+#include <set>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -37,6 +39,10 @@ inline constexpr double kPinAlarmA = 10.5;
 inline constexpr double kUnevenA = 3.0;             // hottest minus coolest wire of a connector...
 inline constexpr double kUnevenMinAvgA = 3.0;       // ...while the average wire carries at least this
 inline constexpr double kHotC = 70;
+inline constexpr double kHotClearC = 60;
+inline constexpr double kUnevenClearA = 2.5;
+inline constexpr int kConfirm = 2;                  // samples in a row before a wire is reported (one is a load step)
+inline constexpr int kDownMisses = 3;
 
 struct Raw {
     std::string model;
@@ -71,6 +77,30 @@ struct Snapshot {
     std::array<Connector, 2> connectors;
     std::vector<std::string> flags, problems;
     std::optional<Config> config;
+};
+
+struct Alert {
+    std::string title, body;
+    bool urgent = false;          // the GPU's cable or the PSU's own protection: through Do Not Disturb
+    bool operator==(const Alert &) const = default;
+};
+
+// What was already said, kept between samples: agent/psu.py's changes() plus events.py's psu.down/psu.up and the
+// psu-hot rule, as notifications (barch-reportd). A wire is said after kConfirm samples in a row and again only once it
+// cleared; a Safeguard+ status or a protection flag when it appears; the PSU's silence after kDownMisses misses, once.
+struct Watch {
+    struct Wires {
+        std::map<std::string, int> count;
+        std::set<std::string> said;
+        int safeguard = 0;
+    };
+    std::array<Wires, 2> connectors;
+    std::vector<std::string> flags;
+    bool hot = false;
+    int fails = -1;          // -1: it never answered (a PC without one is silent)
+
+    std::vector<Alert> sample(const Snapshot &s);
+    std::optional<Alert> missed(const std::string &error);
 };
 
 // pure

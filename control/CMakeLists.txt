@@ -32,13 +32,13 @@ target_link_libraries(compat_io PUBLIC Qt6::Core Qt6::Qml)
 target_include_directories(compat_io PUBLIC src/compat)
 
 # ---- the machine itself: the power supply (no Qt in the protocol, so the tests and the tool need none)
-add_library(machine_core STATIC src/machine/binds.cpp src/machine/binds.h src/machine/corsair.cpp src/machine/corsair.h src/machine/nzxt.cpp src/machine/nzxt.h src/machine/keynames.cpp src/machine/keynames.h src/machine/psu.cpp src/machine/psu.h src/machine/hid.h)
+add_library(machine_core STATIC src/machine/binds.cpp src/machine/binds.h src/machine/corsair.cpp src/machine/corsair.h src/machine/nzxt.cpp src/machine/nzxt.h src/machine/msi.cpp src/machine/msi.h src/machine/dashboard.cpp src/machine/dashboard.h src/machine/ene.cpp src/machine/ene.h src/machine/smbus.h src/machine/keynames.cpp src/machine/keynames.h src/machine/psu.cpp src/machine/psu.h src/machine/hid.h)
 target_include_directories(machine_core PUBLIC src/machine)
 if(WIN32)
-    target_sources(machine_core PRIVATE src/machine/hid_win.cpp)
+    target_sources(machine_core PRIVATE src/machine/hid_win.cpp src/machine/smbus_win.cpp)
     target_link_libraries(machine_core PUBLIC hid setupapi)
 else()
-    target_sources(machine_core PRIVATE src/machine/hid_linux.cpp)
+    target_sources(machine_core PRIVATE src/machine/hid_linux.cpp src/machine/smbus_linux.cpp)
 endif()
 if(MSVC)
     target_compile_options(machine_core PUBLIC /utf-8)
@@ -48,8 +48,11 @@ qt_add_qml_module(machine
     URI BArch.Machine
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Machine"
-    SOURCES src/machine/bindsettings.h src/machine/bindsmodel.h src/machine/bindsmodel.cpp src/machine/lightsettings.h src/machine/lightsmodel.h src/machine/lightsmodel.cpp src/machine/lookmodel.h src/machine/lookmodel.cpp src/machine/psumodel.h src/machine/psumodel.cpp src/machine/reportmodel.h src/machine/reportmodel.cpp src/machine/reportsettings.h)
+    SOURCES src/machine/bindsettings.h src/machine/bindsmodel.h src/machine/bindsmodel.cpp src/machine/lightsettings.h src/machine/lightsmodel.h src/machine/lightsmodel.cpp src/machine/lookmodel.h src/machine/lookmodel.cpp src/machine/psumodel.h src/machine/psumodel.cpp src/machine/reportmodel.h src/machine/reportmodel.cpp src/machine/reportsettings.h src/machine/screenmodel.h src/machine/screenmodel.cpp)
 target_link_libraries(machine PRIVATE machine_core Qt6::Core Qt6::Gui Qt6::Qml)
+if(WIN32)
+    target_link_libraries(machine PRIVATE shell32)          # the lights' task is registered elevated (lightsmodel.cpp)
+endif()
 target_include_directories(machine PUBLIC src/machine)
 
 add_executable(barch-psu src/machine/psu_tool.cpp)
@@ -66,7 +69,7 @@ endif()
 
 # the lights and the bound keys with no window (on Linux barch-rgb.service and ckb-next)
 if(WIN32)
-    qt_add_executable(barch-lightsd WIN32 src/lightsd/main.cpp src/lightsd/keyengine.h src/lightsd/keyengine.cpp src/lightsd/lightsd.h src/lightsd/lightsd.cpp)
+    qt_add_executable(barch-lightsd WIN32 src/lightsd/main.cpp src/lightsd/keyengine.h src/lightsd/keyengine.cpp src/lightsd/lightsd.h src/lightsd/lightsd.cpp src/lightsd/sysload.h src/lightsd/sysload.cpp)
     target_link_libraries(barch-lightsd PRIVATE machine_core Qt6::Core)
     # this PC's readings to the collector on the NAS (on Linux barch-events has them)
     qt_add_executable(barch-reportd WIN32 src/reportd/main.cpp src/reportd/minute.h src/reportd/notices.h src/reportd/toast.h src/reportd/toast.cpp)
@@ -89,6 +92,15 @@ add_test(NAME corsair COMMAND test_corsair)
 add_executable(test_nzxt tests/test_nzxt.cpp)
 target_link_libraries(test_nzxt PRIVATE machine_core)
 add_test(NAME nzxt COMMAND test_nzxt)
+add_executable(test_msi tests/test_msi.cpp)
+target_link_libraries(test_msi PRIVATE machine_core)
+add_test(NAME msi COMMAND test_msi)
+add_executable(test_ene tests/test_ene.cpp)
+target_link_libraries(test_ene PRIVATE machine_core)
+add_test(NAME ene COMMAND test_ene)
+add_executable(test_dashboard tests/test_dashboard.cpp)
+target_link_libraries(test_dashboard PRIVATE machine_core)
+add_test(NAME dashboard COMMAND test_dashboard)
 add_executable(test_binds tests/test_binds.cpp)
 target_link_libraries(test_binds PRIVATE machine_core)
 add_test(NAME binds COMMAND test_binds)
@@ -190,7 +202,7 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/HouseSection.qml qml/Main.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/HouseSection.qml qml/Main.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
     compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin machine machineplugin)

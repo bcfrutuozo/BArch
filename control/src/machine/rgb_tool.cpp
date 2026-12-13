@@ -1,12 +1,17 @@
-// barch-rgb: the NZXT keyboard and the Corsair mouse from the terminal.
+// barch-rgb: the lights from the terminal: the NZXT keyboard, the Corsair mouse, the MSI board and fan hub, the ASUS
+// graphics card and the G.Skill memory.
 //
-//   barch-rgb info                  what answers (asks only)
-//   barch-rgb test keyboard|mouse [rrggbb] [seconds]
-//                                   paint it for some seconds; the mouse goes back to its own profile, also on Ctrl+C
-//                                   (the keyboard keeps the color: it has no way back but unplugging it)
+//   barch-rgb info                  what answers (asks only; the memory needs Administrator)
+//   barch-rgb test keyboard|mouse|board|hub|gpu|memory [rrggbb] [seconds]
+//                                   paint it; the mouse goes back to its own profile after some seconds, also on
+//                                   Ctrl+C. The rest keeps the color: the keyboard until unplugged, the others until
+//                                   the machine is powered off (nothing is saved to them)
 //   barch-rgb restore               the mouse back to its own profile
 #include "corsair.h"
+#include "ene.h"
+#include "msi.h"
 #include "nzxt.h"
+#include "smbus.h"
 
 #include <atomic>
 #include <chrono>
@@ -19,7 +24,7 @@
 static std::atomic<bool> stop = false;
 
 static int usage() {
-    std::fputs("barch-rgb info | test keyboard|mouse [rrggbb] [seconds] | restore\n", stderr);
+    std::fputs("barch-rgb info | test keyboard|mouse|board|hub|gpu|memory [rrggbb] [seconds] | restore\n", stderr);
     return 2;
 }
 
@@ -45,7 +50,49 @@ static int show() {
     } catch (const std::exception &e) {
         std::printf("Scimitar Elite Wireless SE: %s\n", e.what());
     }
-    return seen == 2 ? 0 : 1;
+    try {
+        if (const auto board = msi::openBoard()) {
+            const auto setup = board->get(msi::kSetupId, msi::kSetup);
+            int rows = 0;
+            for (size_t i = 0; i < msi::kRows; i++) rows += setup[1 + i * msi::kRow] || setup[16 + i * msi::kRow];
+            std::printf("MSI Mystic Light (board): found, %d rows in use\n", rows);
+            seen++;
+        } else std::puts("MSI Mystic Light (board): not found");
+    } catch (const std::exception &e) {
+        std::printf("MSI Mystic Light (board): %s\n", e.what());
+    }
+    try {
+        if (msi::openHub()) {
+            std::puts("MSI MPG EZ120 ARGB (fan hub): found");
+            seen++;
+        } else std::puts("MSI MPG EZ120 ARGB (fan hub): not found");
+    } catch (const std::exception &e) {
+        std::printf("MSI MPG EZ120 ARGB (fan hub): %s\n", e.what());
+    }
+    try {
+        const auto gpu = smbus::asusGpu();
+        const auto c = gpu ? ene::probe(*gpu, ene::kGpuAddress) : std::nullopt;
+        if (c) {
+            std::printf("ASUS graphics card: %s, %d LEDs\n", c->version.c_str(), c->leds);
+            seen++;
+        } else std::puts(gpu ? "ASUS graphics card: no RGB controller at 0x67" : "ASUS graphics card: not found");
+    } catch (const std::exception &e) {
+        std::printf("ASUS graphics card: %s\n", e.what());
+    }
+    try {
+        int sticks = 0;
+        if (const auto bus = smbus::dimms())
+            for (uint8_t a = ene::kFirstDimm; a <= ene::kLastDimm; a++)
+                if (const auto c = ene::probe(*bus, a)) {
+                    std::printf("memory at 0x%02x: %s, %d LEDs\n", a, c->version.c_str(), c->leds);
+                    sticks++;
+                }
+        if (!sticks) std::puts("memory: no RGB controller found");
+        else seen++;
+    } catch (const std::exception &e) {
+        std::printf("memory: %s\n", e.what());
+    }
+    return seen == 6 ? 0 : 1;
 }
 
 static int restore() {
@@ -56,11 +103,37 @@ static int restore() {
 
 static int test(const std::string &what, const std::string &hex, int seconds) {
     const bool keyboard = what == "keyboard";
-    if (!keyboard && what != "mouse") return usage();
+    if (!keyboard && what != "mouse" && what != "board" && what != "hub" && what != "gpu" && what != "memory") return usage();
     char *end = nullptr;
     const unsigned long v = std::strtoul(hex.c_str(), &end, 16);
     if (hex.size() != 6 || *end || seconds < 1 || seconds > 60) return usage();
     const uint8_t r = static_cast<uint8_t>(v >> 16), g = static_cast<uint8_t>(v >> 8), b = static_cast<uint8_t>(v);
+    if (what == "board" || what == "hub") {
+        const auto dev = what == "board" ? msi::openBoard() : msi::openHub();
+        if (!dev) {
+            std::fputs("not found\n", stderr);
+            return 1;
+        }
+        if (what == "board") msi::paintBoard(*dev, {r, g, b});
+        else msi::paintHub(*dev, {r, g, b}, true);
+        std::printf("%s painted %s\n", what.c_str(), hex.c_str());
+        return 0;
+    }
+    if (what == "gpu" || what == "memory") {
+        const auto bus = what == "gpu" ? smbus::asusGpu() : smbus::dimms();
+        int painted = 0;
+        for (uint8_t a = what == "gpu" ? ene::kGpuAddress : ene::kFirstDimm; bus && a <= (what == "gpu" ? ene::kGpuAddress : ene::kLastDimm); a++)
+            if (const auto c = ene::probe(*bus, a)) {
+                ene::paint(*bus, *c, {r, g, b});
+                painted++;
+            }
+        if (!painted) {
+            std::fputs("not found\n", stderr);
+            return 1;
+        }
+        std::printf("%s painted %s (%d controller%s)\n", what.c_str(), hex.c_str(), painted, painted == 1 ? "" : "s");
+        return 0;
+    }
     if (keyboard) {
         const auto dev = nzxt::open();
         if (!dev) {

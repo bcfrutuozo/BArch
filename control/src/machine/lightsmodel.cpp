@@ -4,6 +4,8 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QProcess>
 #include <QSettings>
 
@@ -11,11 +13,78 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+
+#include <shellapi.h>
+
+#include <string>
 #endif
 
 namespace {
 constexpr auto kRunKey = R"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)";
+
+#ifdef Q_OS_WIN
+// barch-lightsd runs elevated, which the memory's SMBus (PawnIO) needs: a task at this user's logon, at the highest
+// level, that the user may start without being asked again. Registering it asks once (UAC).
+constexpr auto kTask = "BArch Lights";
+
+int schtasks(const QStringList &args, QString *out = nullptr) {
+    QProcess p;
+    p.start("schtasks.exe", args);
+    if (!p.waitForFinished(10000)) return -1;
+    if (out) *out = QString::fromLocal8Bit(p.readAllStandardOutput());
+    return p.exitCode();
 }
+
+// the task is there and starts this build's program
+bool taskReady(const QString &exe) {
+    QString xml;
+    return schtasks({"/query", "/tn", kTask, "/xml"}, &xml) == 0 && xml.contains(exe.toHtmlEscaped(), Qt::CaseInsensitive);
+}
+
+bool registerTask(const QString &exe) {
+    const QString user = qEnvironmentVariable("USERDOMAIN") + '\\' + qEnvironmentVariable("USERNAME");
+    const QString xml = QString(R"(<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>BArch Control: barch-lightsd, the lights of the whole machine (elevated for the memory's SMBus)</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><UserId>%1</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>%1</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>5</Priority>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>"%2"</Command></Exec></Actions>
+</Task>
+)").arg(user.toHtmlEscaped(), exe.toHtmlEscaped());
+    const QString file = QDir::temp().filePath("barch-lights-task.xml");
+    QFile f(file);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    f.write("\xFF\xFE", 2);          // UTF-16 with its mark, as the declaration says
+    f.write(reinterpret_cast<const char *>(xml.utf16()), xml.size() * 2);
+    f.close();
+    const std::wstring params = QString(R"(/create /tn "%1" /xml "%2" /f)").arg(kTask, QDir::toNativeSeparators(file)).toStdWString();
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof info;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = L"runas";
+    info.lpFile = L"schtasks.exe";
+    info.lpParameters = params.c_str();
+    info.nShow = SW_HIDE;
+    const bool started = ShellExecuteExW(&info) && info.hProcess;          // false: the prompt was declined
+    DWORD code = 1;
+    if (started) {
+        WaitForSingleObject(info.hProcess, 15000);
+        GetExitCodeProcess(info.hProcess, &code);
+        CloseHandle(info.hProcess);
+    }
+    QFile::remove(file);
+    return started && code == 0;
+}
+#endif
+}  // namespace
 
 Lights::Lights(QObject *parent) : QObject(parent) {
     load();
@@ -50,7 +119,7 @@ bool Lights::running() const {
 #ifdef Q_OS_WIN
     const HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, lightsettings::kMutex);
     if (h) CloseHandle(h);
-    return h != nullptr;
+    return h != nullptr || GetLastError() == ERROR_ACCESS_DENIED;          // an elevated service's: there, not ours to open
 #else
     return true;
 #endif
@@ -113,10 +182,19 @@ void Lights::setControl(bool v) {
     }
 }
 
-// now, and at every logon while the lights are controlled
+// now, and at every logon (the task starts it then; off, it leaves at once). Without the task, declined, it runs
+// from the Run key, not elevated: everything but the memory
 void Lights::startService() {
     if (!direct()) return;
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/barch-lightsd.exe");
+#ifdef Q_OS_WIN
+    if (taskReady(exe) || registerTask(exe)) {
+        QSettings(kRunKey, QSettings::NativeFormat).remove("BArchLights");
+        if (!running() && schtasks({"/run", "/tn", kTask}) != 0) qWarning() << "lights: could not start the task" << kTask;
+        m_check.start();
+        return;
+    }
+#endif
     QSettings(kRunKey, QSettings::NativeFormat).setValue("BArchLights", QString('"' + exe + '"'));
     if (!running() && !QProcess::startDetached(exe, {})) qWarning() << "lights: could not start" << exe;
     m_check.start();

@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import BArch.Machine
 import BArch.Ui
 
-// the lights of the NZXT keyboard and the Corsair mouse: in a tone of the theme (and following it) or a color
+// the lights of the keyboard, the mouse, the board (and what hangs on it), the fan hub, the graphics card and the
+// memory: in a tone of the theme (and following it) or a color
 ColumnLayout {
     id: page
     property string title: ""
@@ -47,12 +48,12 @@ ColumnLayout {
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: "Control"
-                subtitle: Lights.direct ? "nothing is written to the devices' memory: unplugged, they forget it"
+                subtitle: Lights.direct ? "nothing is written to the devices' memory: unplugged or powered off, they forget it"
                                         : "barch-rgb.service paints, through ckb-next, and follows what is set here"
                 Line {
                     visible: Lights.direct
                     label: "Control the lights"
-                    hint: "Off, the mouse shows its own profile again and the keyboard keeps the last color until unplugged or its own lighting keys (Fn) are used. On, the mouse's side buttons do what Keys and buttons says: nothing, until bound; its wheel click and DPI button do so once bound."
+                    hint: "Off, the mouse shows its own profile again; the keyboard keeps the last color until unplugged or its own lighting keys (Fn) are used, and the board, fans, graphics card and memory until the PC is powered off. On, the mouse's side buttons do what Keys and buttons says: nothing, until bound; its wheel click and DPI button do so once bound."
                     UiSwitch { checked: Lights.control; onToggled: v => Lights.setControl(v) }
                 }
                 RowLayout {

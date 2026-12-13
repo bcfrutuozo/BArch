@@ -25,7 +25,7 @@ void setup() {
     RegSetKeyValueW(HKEY_CURRENT_USER, LR"(Software\Classes\AppUserModelId\BArch.Control)", L"DisplayName", REG_SZ, name, sizeof name);
 }
 
-bool show(const std::string &title, const std::string &body) {
+bool show(const std::string &title, const std::string &body, bool urgent) {
     using namespace winrt::Windows::UI::Notifications;
     try {
         const auto xml = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02);
@@ -33,7 +33,10 @@ bool show(const std::string &title, const std::string &body) {
         // as text nodes, never as markup: device names come from the network
         texts.Item(0).AppendChild(xml.CreateTextNode(winrt::to_hstring(title)));
         texts.Item(1).AppendChild(xml.CreateTextNode(winrt::to_hstring(shorten(body))));
-        ToastNotificationManager::CreateToastNotifier(kApp).Show(ToastNotification(xml));
+        if (urgent) xml.DocumentElement().SetAttribute(L"scenario", L"urgent");
+        ToastNotification n(xml);
+        if (urgent) n.Priority(ToastNotificationPriority::High);
+        ToastNotificationManager::CreateToastNotifier(kApp).Show(n);
         return true;
     } catch (...) {          // notifications off, or text that is not UTF-8: never a reason to die
         return false;

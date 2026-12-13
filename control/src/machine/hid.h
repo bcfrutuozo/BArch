@@ -37,6 +37,22 @@ public:
     virtual void stop() = 0;                                     // from any thread
 };
 
+// a device spoken to report by report, each of its own length (the MSI controllers, the board's screen), the report
+// number first. Feature reports, or output and input reports asked for one at a time (the screen's commands, which
+// answer on the control pipe), or output reports written in a row (the screen's files, in 1024-byte pieces)
+class Features {
+public:
+    virtual ~Features() = default;
+    virtual void set(std::span<const uint8_t> report) = 0;             // padded with zeros to the device's length
+    virtual std::vector<uint8_t> get(uint8_t id, size_t size) = 0;     // the report number first
+    virtual void output(std::span<const uint8_t> report) { (void)report; throw Error("no output reports"); }
+    virtual std::vector<uint8_t> input(uint8_t id, size_t size) {
+        (void)id, (void)size;
+        throw Error("no input reports");
+    }
+    virtual void write(std::span<const uint8_t> report) { (void)report; throw Error("no output reports"); }
+};
+
 struct Found {
     std::string path;
     uint16_t product = 0;
@@ -46,6 +62,7 @@ struct Found {
 std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, uint32_t usage = 0);
 // numbered: the device numbers its reports, and the report number is the first of the 64 bytes written and read
 std::unique_ptr<Device> open(const std::string &path, bool numbered = false);
+std::unique_ptr<Features> features(const std::string &path);
 std::unique_ptr<Listener> listen(const std::string &path);      // Windows only
 
 }  // namespace hid

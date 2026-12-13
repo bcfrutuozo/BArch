@@ -1,11 +1,16 @@
-// What barch-lightsd does: the NZXT keyboard and the Corsair mouse in the color of rgb.json, and the mouse's bound
-// buttons (keyengine.h). It sleeps until a file or the theme changes, one of those buttons is pressed, a device is
-// plugged in, the mouse wakes up or the machine does; every ten seconds it asks the mouse whether it is still ours.
+// What barch-lightsd does: the NZXT keyboard, the Corsair mouse, the MSI board with what hangs on its headers, the MSI
+// fan hub, the ASUS graphics card and the G.Skill memory in the color of rgb.json, and the mouse's bound buttons
+// (keyengine.h). It sleeps until a file or the theme changes, one of those buttons is pressed, a device is plugged in,
+// the mouse wakes up or the machine does; every ten seconds it asks the mouse whether it is still ours. The memory
+// needs Administrator (PawnIO): BArch Control starts it through the "BArch Lights" task, which runs it elevated.
 #pragma once
 #include "corsair.h"
 #include "keyengine.h"
+#include "sysload.h"
 
+#include <optional>
 #include <QFileSystemWatcher>
+#include <QJsonObject>
 #include <QObject>
 #include <QThread>
 #include <QTimer>
@@ -22,10 +27,20 @@ public:
     void paint(quint64 job, uint rgb, bool full);
     void check();
     void release();
+    // the board's screen: what dashboard.json asks for (a video only when it differs from the one sent), and its data
+    void screen(const QJsonObject &cfg);
+    void feedScreen();
+    void screenTime(bool hours24);
+    void screenClock(int style, bool hours24);          // what the screen keeps while nothing feeds it
 
 signals:
     void failed();          // a device that is there did not take it
     void lost();            // the mouse is back on its own profile: woke up, or plugged again
+
+private:
+    void paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full);
+    bool m_gpuWarned = false, m_dimmsWarned = false;          // said once: the buses do not change
+    std::unique_ptr<SysLoad> m_load;                          // made in this thread, on the first feed
 };
 
 class LightsService : public QObject {
@@ -37,6 +52,10 @@ public:
         m_retries = 0;
         m_again.start();
     }
+    // Windows is shutting down, restarting, logging off or going to sleep: the screen goes to its own clock, so no
+    // stale use is left on it through the firmware, the boot loader or the other system; back to what dashboard.json
+    // asks for when the service starts again or the machine wakes (devicesChanged)
+    void farewell();
 
 private:
     void watch();
@@ -45,6 +64,7 @@ private:
     bool loadKeys();          // whether the mouse must be told
     void apply(bool full);
     uint target() const;
+    void applyScreen();
 
     QThread m_thread;
     Painter *m_painter;
@@ -54,6 +74,9 @@ private:
     QTimer m_follow;          // a write or two become one look
     QTimer m_again;
     QTimer m_alive;
+    QTimer m_screenFeed;          // the monitoring pages' data, once a second
+    QTimer m_screenClock;         // the clock's time, once a minute
+    std::optional<QJsonObject> m_screen;          // what the screen was last told, none: tell it
     int m_retries = 0;
     uint m_shown = 0;
     QJsonObject m_binds;

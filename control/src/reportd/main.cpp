@@ -1,6 +1,7 @@
 // barch-reportd (Windows): what this PC says of itself to the collector on the NAS (server/collector), with no window:
-// the power supply, read every five seconds and sent as one average a minute with its minimum and maximum. Nothing is
-// written to the disk; while the NAS does not answer the minutes wait in memory, a day of them at most.
+// the power supply, read every five seconds and sent as one average a minute with its minimum and maximum; what is wrong
+// with it (a 12V-2x6 wire overloaded or uneven, its own protection, heat, its silence) is said at once, as on Linux.
+// Nothing is written to the disk; while the NAS does not answer the minutes wait in memory, a day of them at most.
 // The collector's events (the NAS, the firewalls) come back as Windows notifications, and so does its silence: it runs on
 // the NAS, so nobody else can say the NAS is gone. Only what was already said is kept (notices.json, on a new event).
 // BArch Control starts it and registers it at logon (History, "This PC"). On Linux barch-events knows the machine.
@@ -63,9 +64,12 @@ private:
         m_minute.ts = minute;
         int wait = kEveryMs;
         try {
-            m_minute.add(psu::metrics(psu::summarize(psu::read(false))));
-        } catch (const std::exception &) {
+            const auto snap = psu::summarize(psu::read(false));
+            m_minute.add(psu::metrics(snap));
+            for (const auto &a : m_psu.sample(snap)) toast::show(a.title, a.body, a.urgent);          // a wire, a protection, heat
+        } catch (const std::exception &e) {
             wait = kAbsentMs;
+            if (const auto a = m_psu.missed(e.what())) toast::show(a->title, a->body);
         }
         if (m_timer.interval() != wait) m_timer.start(wait);
         send(now);
@@ -161,6 +165,7 @@ private:
     QNetworkAccessManager m_net;
     QTimer m_timer;
     report::Minute m_minute;
+    psu::Watch m_psu;
     std::deque<report::Minute> m_queue;
     int64_t m_next = 0;
     bool m_sending = false;

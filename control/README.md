@@ -11,10 +11,29 @@ with Vulkan (no fallback to another API). Each area is a section in the sidebar;
   list), the HID transport of each system, and `barch-psu`, one reading in the terminal. `tests/`: `ctest`.
   Also the lights of the NZXT Function 2 keyboard (`nzxt.*`: one lighting frame, every key in one color) and of the
   Corsair Scimitar Elite Wireless SE (`corsair.*`: Corsair's Bragi protocol, through the Slipstream receiver or the
-  cable), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`). On Windows
-  `src/lightsd/` (`barch-lightsd`, no window, at logon while the lights are controlled) follows it over USB, with only
-  commands the devices forget when unplugged (`allowed()`; the keyboard keeps the last frame, having no known way back
-  to its own lighting); on Linux `barch-rgb.service` still speaks to the previous Corsair pair through ckb-next.
+  cable), the MSI board with what hangs on its headers and the MSI EZ120 fan hub (`msi.*`: feature reports; the hub
+  also hands the fans' speed to the board, the BIOS's curve), the ASUS TUF RTX 5090 and the G.Skill Trident Z5 RGB
+  sticks (`ene.*`, ENE controllers over `smbus.*`: NvAPI's I2C for the card, PawnIO's SmbusPIIX4 module for the
+  memory), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`). On Windows
+  `src/lightsd/` (`barch-lightsd`, no window) follows it, with only commands the devices forget when unplugged or powered
+  off (`allowed()`, `writeAllowed()`: nothing is ever saved to them; the keyboard keeps the last frame, having no known
+  way back to its own lighting). It runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
+  Administrator), which BArch Control registers once, asking UAC; declined, it runs from the Run key without the memory.
+  `build-windows.bat` fetches `SmbusPIIX4.bin` (PawnIO.Modules 0.2.12, its hash checked) next to it. On Linux
+  `barch-rgb.service` still speaks to the previous Corsair pair through ckb-next (`smbus_linux.cpp` is still empty).
+  The board's own screen, the Dynamic Dashboard III (Board screen page, `screenmodel.*`; `dashboard.*` for the protocol,
+  read from MSI Center's API and checked on the board): what it shows is drafted and drawn in the page, composed from
+  MSI's own pictures kept outside the repo in `~/.local/share/barch/dashboard-previews`, and only Send writes
+  `~/.local/state/barch/dashboard.json` (`dashboardsettings.h`), which `barch-lightsd` follows. Monitoring is up to five
+  pages of six items under a header the firmware draws by itself (CPU core and chipset A, not choosable); temperatures,
+  fans and voltages the screen reads itself, CPU, GPU and RAM use are this PC's (`lightsd/sysload.*`: GetSystemTimes,
+  NVML, GlobalMemoryStatusEx) once a second: no sensor knows them, the firmware draws whatever number it is given (its
+  last four digits). Before Windows shuts down, restarts, logs off or sleeps the service turns it to its own clock
+  (WM_ENDSESSION, PBT_APMSUSPEND), so the firmware, the boot loader and the other system show the time and nothing
+  stale; back to the monitoring when it starts or the machine wakes. Modes and data live in the screen's RAM: with no
+  power at all it comes back on its factory layout (checked), never written. A video or image of yours is converted by
+  ffmpeg (H.264 baseline, 400x864, up to a minute) and uploaded once, when sent; saving or deleting its files,
+  resetting it, its settings files and its firmware are refused (`dashboard::allowed()`).
   And what the mouse's bindable buttons do (Keys and buttons; Windows only): the twelve side buttons, the wheel's click
   and the DPI button (`corsair::kButtons`), each a shortcut, a macro, a text or something to open, everywhere or while
   one program is in front. The page (`bindsmodel.*`) only writes `~/.config/barch/keys.json` (`bindsettings.h`; key

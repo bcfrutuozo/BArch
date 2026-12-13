@@ -21,13 +21,15 @@ inline QJsonObject readJson(const QString &file) {
 
 inline QJsonObject read() { return readJson(path()); }
 
-inline bool merge(const QJsonObject &changes) {
-    QJsonObject o = read();
+inline bool mergeJson(const QString &file, const QJsonObject &changes) {
+    QJsonObject o = readJson(file);
     for (auto it = changes.begin(); it != changes.end(); ++it) o[it.key()] = it.value();
-    QDir().mkpath(QFileInfo(path()).absolutePath());
-    QSaveFile f(path());
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    QSaveFile f(file);
     return f.open(QIODevice::WriteOnly) && f.write(QJsonDocument(o).toJson()) >= 0 && f.commit();
 }
+
+inline bool merge(const QJsonObject &changes) { return mergeJson(path(), changes); }
 
 inline constexpr const wchar_t *kMutex = L"Local\\BArchLights";          // held while the service runs
 
