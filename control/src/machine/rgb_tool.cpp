@@ -18,13 +18,15 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 
 static std::atomic<bool> stop = false;
 
 static int usage() {
-    std::fputs("barch-rgb info | test keyboard|mouse|board|hub|gpu|memory [rrggbb] [seconds] | restore\n", stderr);
+    std::fputs("barch-rgb info | test keyboard|mouse|board|hub|gpu|memory [rrggbb] [seconds] | restore\n"
+               "          effect board|hub|gpu|memory static|rainbow rrggbb [speed 1-5]\n", stderr);
     return 2;
 }
 
@@ -114,8 +116,8 @@ static int test(const std::string &what, const std::string &hex, int seconds) {
             std::fputs("not found\n", stderr);
             return 1;
         }
-        if (what == "board") msi::paintBoard(*dev, {r, g, b});
-        else msi::paintHub(*dev, {r, g, b}, true);
+        if (what == "board") msi::paintBoard(*dev, effect::held({r, g, b}));
+        else msi::paintHub(*dev, effect::held({r, g, b}), true);
         std::printf("%s painted %s\n", what.c_str(), hex.c_str());
         return 0;
     }
@@ -124,7 +126,7 @@ static int test(const std::string &what, const std::string &hex, int seconds) {
         int painted = 0;
         for (uint8_t a = what == "gpu" ? ene::kGpuAddress : ene::kFirstDimm; bus && a <= (what == "gpu" ? ene::kGpuAddress : ene::kLastDimm); a++)
             if (const auto c = ene::probe(*bus, a)) {
-                ene::paint(*bus, *c, {r, g, b});
+                ene::paint(*bus, *c, effect::held({r, g, b}));
                 painted++;
             }
         if (!painted) {
@@ -168,6 +170,46 @@ static int test(const std::string &what, const std::string &hex, int seconds) {
     return 0;
 }
 
+// one of the devices' own effects, left running (what barch-lightsd would set; nothing saved)
+static int effectTest(int argc, char **argv) {
+    if (argc < 5) return usage();
+    const std::string what = argv[2];
+    const auto kind = effect::parse(argv[3]);
+    const auto color = [](const char *hex, effect::Rgb &out) {
+        char *end = nullptr;
+        const unsigned long v = std::strtoul(hex, &end, 16);
+        if (std::strlen(hex) != 6 || *end) return false;
+        out = {static_cast<uint8_t>(v >> 16), static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v)};
+        return true;
+    };
+    effect::Look look;
+    if (!kind || !color(argv[4], look.a)) return usage();
+    look.kind = *kind;
+    look.speed = argc > 5 ? std::atoi(argv[5]) : 1;
+    if (look.speed < 1 || look.speed > 5) return usage();
+    int painted = 0;
+    if (what == "board" || what == "hub") {
+        if (const auto dev = what == "board" ? msi::openBoard() : msi::openHub()) {
+            if (what == "board") msi::paintBoard(*dev, look);
+            else msi::paintHub(*dev, look, true);
+            painted = 1;
+        }
+    } else if (what == "gpu" || what == "memory") {
+        const auto bus = what == "gpu" ? smbus::asusGpu() : smbus::dimms();
+        for (uint8_t a = what == "gpu" ? ene::kGpuAddress : ene::kFirstDimm; bus && a <= (what == "gpu" ? ene::kGpuAddress : ene::kLastDimm); a++)
+            if (const auto c = ene::probe(*bus, a)) {
+                ene::paint(*bus, *c, look);
+                painted++;
+            }
+    } else return usage();
+    if (!painted) {
+        std::fputs("not found\n", stderr);
+        return 1;
+    }
+    std::printf("%s: %s, speed %d\n", what.c_str(), argv[3], look.speed);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     std::signal(SIGINT, [](int) { stop = true; });
     std::signal(SIGTERM, [](int) { stop = true; });
@@ -175,6 +217,7 @@ int main(int argc, char **argv) {
     try {
         if (cmd == "info") return show();
         if (cmd == "restore") return restore();
+        if (cmd == "effect") return effectTest(argc, argv);
         if (cmd == "test" && argc > 2) return test(argv[2], argc > 3 ? argv[3] : "bd93f9", argc > 4 ? std::atoi(argv[4]) : 8);
     } catch (const std::exception &e) {
         std::fprintf(stderr, "rgb: %s\n", e.what());

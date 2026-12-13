@@ -19,6 +19,9 @@ class Lights : public QObject {
     Q_PROPERTY(bool on READ on NOTIFY changed)
     Q_PROPERTY(QString color READ color NOTIFY changed)                   // a tone of the palette or #rrggbb
     Q_PROPERTY(int brightness READ brightness NOTIFY changed)
+    Q_PROPERTY(QString effect READ effect NOTIFY changed)                 // static or rainbow (effect.h)
+    Q_PROPERTY(int speed READ speed NOTIFY changed)                       // the rainbow's, 1 (slowest) .. 5
+    Q_PROPERTY(int peripherals READ peripherals NOTIFY changed)           // the keyboard's and the mouse's brightness
     Q_PROPERTY(QVariantMap palette READ palette WRITE setPalette NOTIFY changed)
 public:
     explicit Lights(QObject *parent = nullptr);
@@ -30,6 +33,9 @@ public:
     bool on() const { return m_on; }
     QString color() const { return m_color; }
     int brightness() const { return m_brightness; }
+    QString effect() const { return m_effect; }
+    int speed() const { return m_speed; }
+    int peripherals() const { return m_peripherals; }
     QVariantMap palette() const { return m_palette; }
     void setPalette(const QVariantMap &p);
 
@@ -37,6 +43,9 @@ public:
     Q_INVOKABLE void setOn(bool v);
     Q_INVOKABLE void setColor(const QString &v);
     Q_INVOKABLE void setBrightness(int v);
+    Q_INVOKABLE void setEffect(const QString &v);
+    Q_INVOKABLE void setSpeed(int v);
+    Q_INVOKABLE void setPeripherals(int v);
     Q_INVOKABLE void startService();
 
 signals:
@@ -57,6 +66,9 @@ private:
     QVariantMap m_palette;
     QString m_color = QStringLiteral("accent");
     int m_brightness = 100;
+    QString m_effect = QStringLiteral("static");
+    int m_speed = 1;
+    int m_peripherals = 100;
     bool m_control = false;
     bool m_on = true;
 };

@@ -5,6 +5,7 @@
 // controller's flash: never (writeAllowed). Protocol from OpenRGB's ENESMBusController, checked on this card and these
 // sticks (2026-12-12): only the versions seen here are taken, an unknown one is left alone.
 #pragma once
+#include "effect.h"
 #include "smbus.h"
 
 #include <cstdint>
@@ -16,9 +17,7 @@ namespace ene {
 inline constexpr uint8_t kGpuAddress = 0x67;
 inline constexpr uint8_t kFirstDimm = 0x70, kLastDimm = 0x77;
 
-struct Rgb {
-    uint8_t r = 0, g = 0, b = 0;
-};
+using Rgb = effect::Rgb;
 
 struct Controller {
     uint8_t addr = 0;
@@ -27,10 +26,13 @@ struct Controller {
     uint16_t colors = 0;          // the effect colors' first register
 };
 
-// what writes may go out: the static color's registers only
+// The rainbow (effect.h) is the controller's own mode 5, in its RAM, at speed 4 (slowest) .. 0; there is no brightness
+// register, so it is at full light.
+// what writes may go out: static or the rainbow, its speed and the colors' registers only
 bool writeAllowed(const Controller &c, uint16_t reg, uint8_t value);
 
 std::optional<Controller> probe(smbus::Bus &bus, uint8_t addr);
-void paint(smbus::Bus &bus, const Controller &c, Rgb color);
+void paint(smbus::Bus &bus, const Controller &c, const effect::Look &look);
+
 
 }  // namespace ene

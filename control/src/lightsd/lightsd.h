@@ -5,6 +5,7 @@
 // needs Administrator (PawnIO): BArch Control starts it through the "BArch Lights" task, which runs it elevated.
 #pragma once
 #include "corsair.h"
+#include "effect.h"
 #include "keyengine.h"
 #include "sysload.h"
 
@@ -24,7 +25,7 @@ class Painter : public QObject {
 public:
     std::atomic<quint64> wanted = 0;          // the newest job: an older one gives up
     std::atomic<uint32_t> bound = 0;          // the mouse's buttons that are ours besides the side ones (corsair::software)
-    void paint(quint64 job, uint rgb, bool full);
+    void paint(quint64 job, effect::Look look, bool full);
     void check();
     void release();
     // the board's screen: what dashboard.json asks for (a video only when it differs from the one sent), and its data
@@ -38,7 +39,7 @@ signals:
     void lost();            // the mouse is back on its own profile: woke up, or plugged again
 
 private:
-    void paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full);
+    void paintMachine(const effect::Look &look, bool full);
     bool m_gpuWarned = false, m_dimmsWarned = false;          // said once: the buses do not change
     std::unique_ptr<SysLoad> m_load;                          // made in this thread, on the first feed
 };
@@ -63,7 +64,7 @@ private:
     void retry();          // a device failed: again in a moment, a few times
     bool loadKeys();          // whether the mouse must be told
     void apply(bool full);
-    uint target() const;
+    effect::Look target() const;
     void applyScreen();
 
     QThread m_thread;
@@ -78,6 +79,6 @@ private:
     QTimer m_screenClock;         // the clock's time, once a minute
     std::optional<QJsonObject> m_screen;          // what the screen was last told, none: tell it
     int m_retries = 0;
-    uint m_shown = 0;
+    effect::Look m_shown;
     QJsonObject m_binds;
 };

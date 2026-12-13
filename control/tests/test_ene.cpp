@@ -69,7 +69,7 @@ int main() {
         Fake f;
         f.chip(0x67, "AUMA0-E6K5-1107", 0x01, 0x04);
         const auto c = ene::probe(f, 0x67);
-        ene::paint(f, *c, {0x11, 0x22, 0x33});
+        ene::paint(f, *c, effect::held({0x11, 0x22, 0x33}));
         std::vector<std::pair<uint16_t, uint8_t>> want = {{0x8021, 1}, {0x8022, 0}, {0x8023, 0}, {0x80A0, 1}, {0x8020, 0}, {0x80A0, 1}};
         for (uint16_t i = 0; i < 4; i++) {
             want.emplace_back(0x8160 + 3 * i, 0x11);
@@ -79,13 +79,28 @@ int main() {
         want.emplace_back(0x80A0, 1);
         CHECK(f.writes == want);
     }
+    {   // the rainbow: mode 5, slowest
+        Fake f;
+        f.chip(0x67, "AUMA0-E6K5-1107", 0x01, 0x04);
+        const auto c = ene::probe(f, 0x67);
+        ene::paint(f, *c, {effect::Kind::Rainbow, {1, 2, 3}, 1, 100});
+        const std::pair<uint16_t, uint8_t> mode{0x8021, 5}, speed{0x8022, 4};
+        CHECK(f.writes.size() == 6 + 12 + 1 && f.writes[0] == mode && f.writes[1] == speed);
+    }
     {   // a save, the address remap, another mode, direct mode, past the LEDs: refused
         ene::Controller c{0x67, "AUMA0-E6K5-1107", 4, 0x8160};
         CHECK(ene::writeAllowed(c, 0x80A0, 1));
         CHECK(!ene::writeAllowed(c, 0x80A0, 0xAA));
         CHECK(!ene::writeAllowed(c, 0x80F8, 0));
         CHECK(!ene::writeAllowed(c, 0x80F9, 0x70 << 1));
-        CHECK(!ene::writeAllowed(c, 0x8021, 5));
+        CHECK(!ene::writeAllowed(c, 0x8021, 3));
+        CHECK(!ene::writeAllowed(c, 0x8021, 15));
+        CHECK(ene::writeAllowed(c, 0x8021, 5));
+        CHECK(!ene::writeAllowed(c, 0x8021, 2));
+        CHECK(!ene::writeAllowed(c, 0x8021, 7));
+        CHECK(ene::writeAllowed(c, 0x8022, 4));
+        CHECK(!ene::writeAllowed(c, 0x8022, 5));
+        CHECK(!ene::writeAllowed(c, 0x8023, 1));
         CHECK(!ene::writeAllowed(c, 0x8020, 1));
         CHECK(ene::writeAllowed(c, 0x816B, 0xFF));
         CHECK(!ene::writeAllowed(c, 0x816C, 0xFF));

@@ -46,7 +46,12 @@ turning the control off leaves it in the last color until it is unplugged or its
 The rest of the machine follows the same color from the same service, without MSI Center or Armoury Crate: the
 board (MEG X870E GODLIKE) with what hangs on its headers (the Arctic Liquid Freeze III and the bottom fans), the MSI
 EZ120 fan hub (which also hands the fans' speed to the board: the BIOS's curve), the ASUS TUF RTX 5090 and the two
-Trident Z5 RGB sticks. Nothing is saved to any of them: powered off, they show their own profile until the service
+Trident Z5 RGB sticks, in the color or (Lighting, Effect) the rainbow each of them runs by itself, at a speed of 1-5
+(the hub hands its fans to the board's ARGB header it is cabled to, so they are part of the board's wave instead of
+drifting from it; the keyboard and the mouse, which have none, hold the color). The keyboard and the mouse have a
+brightness of their own (Keyboard and mouse): the color's tone as bright as they go, scaled, so a dim color for the
+machine (#000011) still shows on them. No effect is played from this PC: a synced breathing
+or wave cost up to a sixth of a core, the memory's SMBus most of it. Nothing is saved to any of them: powered off, they show their own profile until the service
 paints them again. The memory is reached through PawnIO, which needs Administrator, so the service runs as the
 elevated task "BArch Lights" (`control/README.md`). `barch-rgb info` (Windows) lists what answers.
 The board's own screen (the Dynamic Dashboard III) is BArch Control's Board screen page: monitoring (here CPU and DDR

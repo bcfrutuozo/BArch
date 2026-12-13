@@ -138,6 +138,9 @@ void Lights::load() {
     m_on = o["enabled"].toBool(true);
     m_color = o["color"].toString("accent");
     m_brightness = qBound(0, o["brightness"].toInt(100), 100);
+    m_effect = o["effect"].toString("static") == "rainbow" ? QStringLiteral("rainbow") : QStringLiteral("static");
+    m_speed = qBound(1, o["speed"].toInt(1), 5);
+    m_peripherals = qBound(0, o["peripherals"].toInt(100), 100);
     m_control = direct() ? o["control"].toBool(false) : true;
     emit changed();
 }
@@ -212,6 +215,27 @@ void Lights::setColor(const QString &v) {
     m_on = true;
     m_pending["enabled"] = true;
     set("color", v, false);
+}
+
+void Lights::setEffect(const QString &v) {
+    static const QStringList known{"static", "rainbow"};
+    if (v == m_effect || !known.contains(v)) return;
+    m_effect = v;
+    set("effect", v, true);
+}
+
+void Lights::setSpeed(int v) {
+    v = qBound(1, v, 5);
+    if (v == m_speed) return;
+    m_speed = v;
+    set("speed", v, false);
+}
+
+void Lights::setPeripherals(int v) {
+    v = qBound(0, v, 100);
+    if (v == m_peripherals) return;
+    m_peripherals = v;
+    set("peripherals", v, false);
 }
 
 void Lights::setBrightness(int v) {

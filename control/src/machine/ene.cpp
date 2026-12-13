@@ -1,5 +1,6 @@
 #include "ene.h"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -10,7 +11,8 @@ constexpr uint8_t kSelect = 0x00, kWrite = 0x01, kRead = 0x81;
 constexpr uint16_t kVersion = 0x1000, kConfig = 0x1C00;
 constexpr size_t kVersionSize = 16;
 constexpr uint16_t kDirect = 0x8020, kMode = 0x8021, kSpeed = 0x8022, kDirection = 0x8023, kApply = 0x80A0;
-constexpr uint8_t kStaticMode = 1, kApplyNow = 1;
+constexpr uint8_t kStaticMode = 1, kRainbow = 5, kApplyNow = 1;
+constexpr uint8_t kSlowest = 4;
 constexpr uint16_t kColorsV2 = 0x8160;
 constexpr int kMaxLeds = 32;
 
@@ -42,8 +44,8 @@ bool writeAllowed(const Controller &c, uint16_t reg, uint8_t v) {
     if (reg >= c.colors && reg < c.colors + 3 * c.leds) return true;
     switch (reg) {
     case kDirect: return v == 0;
-    case kMode: return v == kStaticMode;
-    case kSpeed:
+    case kMode: return v == kStaticMode || v == kRainbow;
+    case kSpeed: return v <= kSlowest;
     case kDirection: return v == 0;
     case kApply: return v == kApplyNow;          // never 0xAA: that one saves
     default: return false;
@@ -72,14 +74,16 @@ std::optional<Controller> probe(smbus::Bus &bus, uint8_t addr) {
     return c;
 }
 
-void paint(smbus::Bus &bus, const Controller &c, Rgb color) {
-    writeReg(bus, c, kMode, kStaticMode);
-    writeReg(bus, c, kSpeed, 0);
+void paint(smbus::Bus &bus, const Controller &c, const effect::Look &look) {
+    const bool rainbow = look.kind == effect::Kind::Rainbow;
+    writeReg(bus, c, kMode, rainbow ? kRainbow : kStaticMode);
+    writeReg(bus, c, kSpeed, rainbow ? static_cast<uint8_t>(5 - std::clamp(look.speed, 1, 5)) : 0);
     writeReg(bus, c, kDirection, 0);
     writeReg(bus, c, kApply, kApplyNow);
     writeReg(bus, c, kDirect, 0);
     writeReg(bus, c, kApply, kApplyNow);
     for (int i = 0; i < c.leds; i++) {
+        const Rgb &color = look.a;
         const auto base = static_cast<uint16_t>(c.colors + 3 * i);
         writeReg(bus, c, base, color.r);
         writeReg(bus, c, static_cast<uint16_t>(base + 1), color.b);

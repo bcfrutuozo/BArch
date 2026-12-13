@@ -42,7 +42,7 @@ int main() {
     {   // the board: every row in use turns static in the color, LED counts and the flags' top bit kept, never saved
         Fake f;
         f.setup = godlike();
-        msi::paintBoard(f, {1, 2, 3});
+        msi::paintBoard(f, effect::held({1, 2, 3}));
         CHECK(f.sent.size() == 1);
         const auto &r = f.sent[0];
         CHECK(r.size() == msi::kSetup && r[0] == 0x50 && r[msi::kSave] == 0);
@@ -56,7 +56,7 @@ int main() {
         for (const size_t i : {7, 8, 10, 11, 16}) CHECK(r[1 + 16 * i] == 0 && r[16 + 16 * i] == 0);          // not in use: left alone
     }
     {   // a save, another report, an effect, a short report: refused
-        auto ok = msi::boardStatic(godlike(), {9, 9, 9});
+        auto ok = msi::boardLook(godlike(), effect::held({9, 9, 9}));
         CHECK(msi::boardAllowed(ok));
         auto save = ok;
         save[msi::kSave] = 1;
@@ -64,9 +64,18 @@ int main() {
         auto other = ok;
         other[0] = 0x51;
         CHECK(!msi::boardAllowed(other));
-        auto wave = ok;
-        wave[1] = 0x01;
-        CHECK(!msi::boardAllowed(wave));
+        auto fire = ok;
+        fire[1] = 0x03;
+        CHECK(!msi::boardAllowed(fire));
+        auto music = ok;
+        music[1] = 0x07;
+        CHECK(!msi::boardAllowed(music));
+        auto breathing = ok;
+        breathing[1] = 0x04;
+        CHECK(!msi::boardAllowed(breathing));
+        auto fast = ok;
+        fast[1 + 14] = 0x80 | 0x20 | 5 << 2 | 3;
+        CHECK(!msi::boardAllowed(fast));
         auto direct = ok;
         direct[1] = 0x09;
         CHECK(!msi::boardAllowed(direct));
@@ -74,12 +83,12 @@ int main() {
     }
     {   // the board's answer is not the setup report: nothing to build from
         bool threw = false;
-        try { msi::boardStatic(std::vector<uint8_t>{0x52, 1, 2}, {1, 2, 3}); } catch (const hid::Error &) { threw = true; }
+        try { msi::boardLook(std::vector<uint8_t>{0x52, 1, 2}, effect::held({1, 2, 3})); } catch (const hid::Error &) { threw = true; }
         CHECK(threw);
     }
     {   // the hub: its lights taken from the board's header, the fans' speed given to it, the color, static, the frame
         Fake f;
-        msi::paintHub(f, {10, 20, 30}, true);
+        msi::paintHub(f, effect::held({10, 20, 30}), true);
         CHECK(f.sent.size() == 5);
         const std::vector<std::vector<uint8_t>> want = {
             {0x09, 0x01, 0x00, 0x61, 0x00},
@@ -93,15 +102,29 @@ int main() {
         }
     }
     {   // without the fans: four reports; white is dimmed as MSI does
-        const auto r = msi::hubStatic({255, 255, 255}, false);
+        const auto r = msi::hubLook(effect::held({255, 255, 255}), false);
         CHECK(r.size() == 4 && r[2][6] == 0x07);
-        CHECK(msi::hubStatic({255, 0, 0}, false)[2][6] == 0x0A);
+        CHECK(msi::hubLook(effect::held({255, 0, 0}), false)[2][6] == 0x0A);
     }
-    // the save, the fans' own speed, the hub's lights back to the board, the fans' speed back to the hub, a region,
+    {   // the rainbow: the board's spectrum (no row colors) at its brightness; the hub hands its lights to the board
+        const effect::Look rainbow{effect::Kind::Rainbow, {9, 9, 9}, 5, 60};
+        const auto b = msi::boardLook(godlike(), rainbow);
+        CHECK(msi::boardAllowed(b) && b[1] == 0x01 && b[1 + 14] == (0x80 | 3 << 2 | 2));
+        const auto w = msi::hubLook(rainbow, false);
+        CHECK(w.size() == 1 && w[0][3] == 0x61 && w[0][4] == 1);
+        for (const auto &x : w) CHECK(msi::hubAllowed(x));
+    }
+    {   // the keyboard's and the mouse's tone: a dim blue as bright as it goes, scaled; black stays black
+        CHECK((effect::toned({0, 0, 0x11}, 100) == effect::Rgb{0, 0, 255}));
+        CHECK((effect::toned({0x11, 0, 0x22}, 50) == effect::Rgb{64, 0, 128}));
+        CHECK((effect::toned({0, 0, 0}, 100) == effect::Rgb{}));
+        CHECK((effect::toned({255, 255, 255}, 0) == effect::Rgb{}));
+    }
+    // the save, the fans' own speed, an unknown light source, the fans' speed back to the hub, the hub's own wave, a region,
     // a read, another report id, a trailing byte: refused, nothing sent
-    for (const auto &bad : {hub({0x09, 0x08}), hub({0x09, 0x02, 0x0F, 50, 50, 50, 50}), hub({0x09, 0x01, 0x00, 0x61, 0x01}),
+    for (const auto &bad : {hub({0x09, 0x08}), hub({0x09, 0x02, 0x0F, 50, 50, 50, 50}), hub({0x09, 0x01, 0x00, 0x61, 0x02}),
                             hub({0x09, 0x01, 0x00, 0x62, 0xF0}), hub({0x09, 0x09, 0xFF, 0xFF, 0xFF}), hub({0x09, 0x05, 0x01}),
-                            hub({0x0A, 0x01, 0x00, 0x63}), hub({0x09, 0x01, 0xFF, 0x02, 0x04, 0x00, 0x0A, 0x01}),
+                            hub({0x0A, 0x01, 0x00, 0x63}), hub({0x09, 0x01, 0xFF, 0x02, 0x04, 0x00, 0x0A, 0x01}), hub({0x09, 0x01, 0xFF, 0x06, 0x05, 0x00, 0x0A, 0x04}), hub({0x09, 0x01, 0xFF, 0x06, 0x00, 0x00, 0x0A, 0x02}),
                             hub({0x09, 0x01, 0xFF, 0x01, 0x04, 0x00, 0x0B, 0x01}), hub({0x09, 0x01, 0x00, 0x63, 0x01}), hub({})}) {
         Fake f;
         bool threw = false;

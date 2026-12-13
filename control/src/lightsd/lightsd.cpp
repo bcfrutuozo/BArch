@@ -34,9 +34,10 @@ bool parse(const QString &s, uint &rgb) {
 
 // ---------------------------------------------------------------- painting
 
-void Painter::paint(quint64 job, uint rgb, bool full) {
+// the keyboard and the mouse have no rainbow of their own: they hold the color, at their own brightness
+void Painter::paint(quint64 job, effect::Look look, bool full) {
     if (job != wanted) return;
-    const uint8_t r = static_cast<uint8_t>(rgb >> 16), g = static_cast<uint8_t>(rgb >> 8), b = static_cast<uint8_t>(rgb);
+    const uint8_t r = look.hand.r, g = look.hand.g, b = look.hand.b;
     try {
         if (const auto keyboard = nzxt::open()) nzxt::paint(*keyboard, {r, g, b});
     } catch (const std::exception &e) {
@@ -54,19 +55,19 @@ void Painter::paint(quint64 job, uint rgb, bool full) {
         emit failed();
     }
     if (job != wanted) return;
-    paintMachine(r, g, b, full);
+    paintMachine(look, full);
 }
 
 // the board (and the cooler and fans on its headers), the fan hub, the graphics card, the memory
-void Painter::paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full) {
+void Painter::paintMachine(const effect::Look &look, bool full) {
     try {
-        if (const auto board = msi::openBoard()) msi::paintBoard(*board, {r, g, b});
+        if (const auto board = msi::openBoard()) msi::paintBoard(*board, look);
     } catch (const std::exception &e) {
         qWarning() << "lights: board:" << e.what();
         emit failed();
     }
     try {
-        if (const auto hub = msi::openHub()) msi::paintHub(*hub, {r, g, b}, full);
+        if (const auto hub = msi::openHub()) msi::paintHub(*hub, look, full);
     } catch (const std::exception &e) {
         qWarning() << "lights: fan hub:" << e.what();
         emit failed();
@@ -74,7 +75,7 @@ void Painter::paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full) {
     // the buses: a failure there is no device plugged in late, and says so once
     try {
         if (const auto gpu = smbus::asusGpu())
-            if (const auto c = ene::probe(*gpu, ene::kGpuAddress)) ene::paint(*gpu, *c, {r, g, b});
+            if (const auto c = ene::probe(*gpu, ene::kGpuAddress)) ene::paint(*gpu, *c, look);
     } catch (const std::exception &e) {
         if (!m_gpuWarned) qWarning() << "lights: graphics card:" << e.what();
         m_gpuWarned = true;
@@ -82,7 +83,7 @@ void Painter::paintMachine(uint8_t r, uint8_t g, uint8_t b, bool full) {
     try {
         if (const auto bus = smbus::dimms())
             for (uint8_t a = ene::kFirstDimm; a <= ene::kLastDimm; a++)
-                if (const auto c = ene::probe(*bus, a)) ene::paint(*bus, *c, {r, g, b});
+                if (const auto c = ene::probe(*bus, a)) ene::paint(*bus, *c, look);
     } catch (const std::exception &e) {
         if (!m_dimmsWarned) qWarning() << "lights: memory:" << e.what();
         m_dimmsWarned = true;
@@ -319,17 +320,28 @@ void LightsService::apply(bool full) {
     m_shown = target();
     m_mouse.begin();
     const quint64 job = ++m_painter->wanted;
-    QMetaObject::invokeMethod(m_painter, [p = m_painter, job, rgb = m_shown, full] { p->paint(job, rgb, full); });
+    QMetaObject::invokeMethod(m_painter, [p = m_painter, job, look = m_shown, full] { p->paint(job, look, full); });
 }
 
-uint LightsService::target() const {
+// rgb.json: the color (a tone of the theme or #rrggbb), the effect (effect.h: static or the rainbow; anything else is
+// static), the rainbow's speed 1..5 and the brightness, which scales the color; peripherals, the keyboard's and the
+// mouse's brightness of the same tone (effect::toned)
+effect::Look LightsService::target() const {
     const QJsonObject o = lightsettings::read();
-    if (!o["enabled"].toBool(true)) return 0;
-    const QString color = o["color"].toString("accent");
-    uint rgb = 0xFFFFFF;
+    if (!o["enabled"].toBool(true)) return {};
     const QJsonObject theme = lightsettings::readJson(themePath())["colors"].toObject();
-    if (!parse(color, rgb) && !parse(theme[color].toString(), rgb)) parse(o["base"].toString(), rgb);
-    const uint pct = static_cast<uint>(qBound(0, o["brightness"].toInt(100), 100));
-    const auto dim = [pct](uint v) { return (v & 0xFF) * pct / 100; };
-    return dim(rgb >> 16) << 16 | dim(rgb >> 8) << 8 | dim(rgb);
+    const int pct = qBound(0, o["brightness"].toInt(100), 100);
+    uint rgb = 0xFFFFFF;
+    if (const QString color = o["color"].toString("accent"); !parse(color, rgb) && !parse(theme[color].toString(), rgb))
+        parse(o["base"].toString(), rgb);
+    const effect::Rgb full{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
+    const auto dim = [pct](uint8_t v) { return static_cast<uint8_t>(v * pct / 100); };
+    effect::Look look;
+    look.a = {dim(full.r), dim(full.g), dim(full.b)};
+    look.kind = effect::parse(o["effect"].toString("static").toStdString()).value_or(effect::Kind::Static);
+    look.speed = qBound(1, o["speed"].toInt(1), 5);
+    look.brightness = pct;
+    if (look.kind == effect::Kind::Static) look = effect::held(look.a);          // nothing else to compare
+    look.hand = effect::toned(full, o["peripherals"].toInt(100));
+    return look;
 }

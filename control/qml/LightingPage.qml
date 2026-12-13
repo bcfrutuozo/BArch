@@ -12,6 +12,10 @@ ColumnLayout {
     property string title: ""
     readonly property var tones: ["accent", "green", "yellow", "red", "text", "subtext", "overlay", "surface"]
     readonly property bool custom: Lights.color.startsWith("#")
+    readonly property var effects: [
+        { id: "static", label: "Static", hint: "every device in the color" },
+        { id: "rainbow", label: "Rainbow", hint: "the board, the fan hub, the graphics card and the memory run it themselves (nothing for this PC to do); the keyboard and the mouse hold the color" }
+    ]
     spacing: 0
 
     component Line: RowLayout {
@@ -78,9 +82,35 @@ ColumnLayout {
                     UiSwitch { checked: Lights.on; onToggled: v => Lights.setOn(v) }
                 }
                 Line {
+                    label: "Effect"
+                    hint: (page.effects.filter(e => e.id === Lights.effect)[0] || { hint: "" }).hint
+                    Repeater {
+                        model: page.effects
+                        UiButton {
+                            required property var modelData
+                            label: modelData.label
+                            primary: Lights.effect === modelData.id
+                            onClicked: Lights.setEffect(modelData.id)
+                        }
+                    }
+                }
+                Line {
+                    visible: Lights.effect === "rainbow"
+                    label: "Speed"
+                    hint: "1 is the slowest"
+                    UiSlider { implicitWidth: 220; from: 1; to: 5; step: 1; value: Lights.speed; onMoved: v => Lights.setSpeed(v) }
+                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Lights.speed; color: Ui.subtext; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
+                }
+                Line {
                     label: "Brightness"
                     UiSlider { implicitWidth: 220; from: 0; to: 100; step: 1; value: Lights.brightness; onMoved: v => Lights.setBrightness(v) }
                     Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Lights.brightness + " %"; color: Ui.subtext; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
+                }
+                Line {
+                    label: "Keyboard and mouse"
+                    hint: "their own brightness: the same tone, as bright as they go at 100 %, however dim the color"
+                    UiSlider { implicitWidth: 220; from: 0; to: 100; step: 1; value: Lights.peripherals; onMoved: v => Lights.setPeripherals(v) }
+                    Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: Lights.peripherals + " %"; color: Ui.subtext; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
                 }
                 Line {
                     label: "Tone of the theme"
