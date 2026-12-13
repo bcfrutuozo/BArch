@@ -7,6 +7,7 @@
 //                                   Ctrl+C. The rest keeps the color: the keyboard until unplugged, the others until
 //                                   the machine is powered off (nothing is saved to them)
 //   barch-rgb restore               the mouse back to its own profile
+//   barch-rgb listen keyboard [s]   what the keyboard reports by itself (read only)
 #include "corsair.h"
 #include "ene.h"
 #include "msi.h"
@@ -26,7 +27,7 @@ static std::atomic<bool> stop = false;
 
 static int usage() {
     std::fputs("barch-rgb info | test keyboard|mouse|board|hub|gpu|memory [rrggbb] [seconds] | restore\n"
-               "          effect board|hub|gpu|memory static|rainbow rrggbb [speed 1-5]\n", stderr);
+               "          effect board|hub|gpu|memory static|rainbow rrggbb [speed 1-5] | listen keyboard [seconds]\n", stderr);
     return 2;
 }
 
@@ -218,6 +219,21 @@ int main(int argc, char **argv) {
         if (cmd == "info") return show();
         if (cmd == "restore") return restore();
         if (cmd == "effect") return effectTest(argc, argv);
+        if (cmd == "listen" && argc > 2 && std::strcmp(argv[2], "keyboard") == 0) {          // what it says unasked
+            const auto dev = nzxt::open();
+            if (!dev) {
+                std::fputs("not found\n", stderr);
+                return 1;
+            }
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(argc > 3 ? std::atoi(argv[3]) : 30);
+            while (!stop && std::chrono::steady_clock::now() < end)
+                if (const auto r = dev->read(200)) {
+                    for (size_t i = 0; i < r->size() && i < 24; i++) std::printf("%02x ", (*r)[i]);
+                    std::puts("");
+                    std::fflush(stdout);
+                }
+            return 0;
+        }
         if (cmd == "test" && argc > 2) return test(argv[2], argc > 3 ? argv[3] : "bd93f9", argc > 4 ? std::atoi(argv[4]) : 8);
     } catch (const std::exception &e) {
         std::fprintf(stderr, "rgb: %s\n", e.what());
