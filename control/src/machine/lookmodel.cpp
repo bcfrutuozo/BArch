@@ -90,6 +90,9 @@ void Looks::load() {
     for (const auto &v : catalog) {
         const QJsonObject s = v.toObject();
         const QString id = s.value("id").toString();
+        // a scene of one side only (rain at night, sunflowers by day): the other side's folder holds its pair
+        const QString only = s.value("only").toString();
+        if (!only.isEmpty() && only != (m_dark ? "dark" : "light")) continue;
         const QString thumb = wallpapers() + "/" + pal + "/" + id + "/thumb.png";
         m_scenes.append(QVariantMap{{"id", id}, {"label", s.value("label").toString(id)},
                                     {"description", s.value("description").toString()},

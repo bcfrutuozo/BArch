@@ -32,6 +32,7 @@ import colorsys
 import json
 import os
 import re
+import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -61,6 +62,14 @@ def lighten(c, f):
     """Multiplica a luminosidade (HLS) por f."""
     h, l, s = colorsys.rgb_to_hls(*(np.clip(c, 0, 255) / 255))
     r, g, b = colorsys.hls_to_rgb(h, min(1.0, l * f), s)
+    return np.array([r, g, b], dtype=np.float32) * 255
+
+
+def at_least(c, l, s=0.0):
+    """A mesma cor com luminosidade (HLS) de pelo menos l e saturação de pelo menos s: sol e luzes
+    nas paletas de amarelo escuro ou acinzentado."""
+    h, cl, sat = colorsys.rgb_to_hls(*(np.clip(c, 0, 255) / 255))
+    r, g, b = colorsys.hls_to_rgb(h, max(cl, l), max(sat, s))
     return np.array([r, g, b], dtype=np.float32) * 255
 
 
@@ -746,6 +755,642 @@ def scene_contours(P, W, H, portrait):
     return c.finish()
 
 
+def stretched_noise(rng, W, H, period, stretch, axis="x", octaves=3):
+    """Ruído 2D esticado num eixo (-1..1): fibras do papel, rastro do pincel."""
+    out = np.zeros((H, W), dtype=np.float32)
+    amp, p, total = 1.0, float(period), 0.0
+    for _ in range(octaves):
+        px, py = (p * stretch, p) if axis == "x" else (p, p * stretch)
+        gw, gh = int(W / px) + 2, int(H / py) + 2
+        grid = Image.fromarray(rng.uniform(-1, 1, (gh, gw)).astype(np.float32), "F")
+        out += amp * np.asarray(grid.resize((W, H), Image.BICUBIC))
+        total += amp
+        amp *= 0.5
+        p /= 2.0
+    return out / total
+
+
+def scene_sumie(P, W, H, portrait):
+    """Sumi-e: montanhas a nanquim que se diluem na névoa, sobre papel; sol vermelho ou lua, pássaros."""
+    c = Canvas(P, W, H, portrait, 1.0)
+    rng = c.rng
+    if c.dark:
+        paper = mix(P.crust, P.base, 0.55)
+        ink = mix(mix(P.text, P.base, 0.10), P.accent, 0.10)
+    else:
+        paper = mix(mix(P.base, WHITE, 0.30), P.yellow, 0.05)
+        ink = mix(mix(P.text, BLACK, 0.25), P.accent, 0.08)
+    c.flat(paper)
+    mottle = noise2d(rng, W, H, 3, W * 0.25)
+    fibers = stretched_noise(rng, W, H, max(W / 900, 2.0), 6, "x", 2)
+    c.img *= (1 + 0.025 * mottle + 0.012 * fibers)[..., None]
+
+    scale = W if portrait else H
+    ox, oy, orad = (0.68, 0.17, 0.10) if portrait else (0.72, 0.21, 0.065)
+    d = np.sqrt(((c.xs - ox) * (W / scale)) ** 2 + ((c.ys - oy) * (H / scale)) ** 2) / orad
+    disc = np.clip((1.0 - d) * orad * scale * 0.5, 0, 1)
+    wash = 0.86 + 0.14 * stretched_noise(rng, W, H, scale * 0.02, 4, "x", 2)
+    if c.dark:
+        c.img = mix(c.img, P.accent, (np.exp(-np.clip(d - 1, 0, None) * 2.5) * 0.07)[..., None])
+        c.img = mix(c.img, mix(P.text, WHITE, 0.35), (disc * wash * 0.80)[..., None])
+    else:
+        c.img = mix(c.img, mix(P.red, P.orange, 0.2), (disc * wash * 0.78)[..., None])
+
+    # (base, altura, período, tinta, diluição, pontas); o último leva o penhasco à esquerda
+    if portrait:
+        layers = [(0.52, 0.16, 0.55, 0.15, 0.09, 2.2), (0.60, 0.15, 0.45, 0.27, 0.08, 2.0),
+                  (0.70, 0.13, 0.40, 0.45, 0.07, 1.8), (0.81, 0.10, 0.35, 0.66, 0.06, 1.6),
+                  (0.97, 0.08, 0.50, 0.92, 0.09, 1.4)]
+    else:
+        layers = [(0.50, 0.24, 0.30, 0.15, 0.10, 2.2), (0.58, 0.21, 0.24, 0.27, 0.09, 2.0),
+                  (0.68, 0.17, 0.20, 0.45, 0.08, 1.8), (0.80, 0.12, 0.18, 0.66, 0.07, 1.6),
+                  (0.97, 0.10, 0.25, 0.92, 0.10, 1.4)]
+    xs = np.linspace(0, 1, W, dtype=np.float32)
+    for i, (base, amp, period, strength, fade, sharp) in enumerate(layers):
+        n = value_noise_1d(W, 5, rng, W * period)
+        peaks = np.clip((n + 1) / 2, 0, 1) ** sharp
+        r = H * base - H * amp * 2.2 * peaks - H * 0.006 * value_noise_1d(W, 3, rng, W * 0.01)
+        if i == len(layers) - 1:
+            r = r - H * (0.30 if portrait else 0.36) * np.exp(-((xs - 0.04) / 0.11) ** 2)
+        dist = np.clip(c.y - r[None, :], 0, None)
+        cover = np.clip(c.y - r[None, :] + 0.5, 0, 1)
+        edge = np.exp(-dist / (H * 0.0045))
+        body = np.exp(-dist / (H * fade * 0.65))
+        strokes = 0.84 + 0.24 * stretched_noise(rng, W, H, scale * 0.016, 4, "y", 3)
+        dry = np.clip(1.3 + 1.6 * stretched_noise(rng, W, H, scale * 0.01, 5, "x", 2), 0, 1)
+        k = 0.72 if c.dark else 1.0             # tinta clara no escuro pesa mais: dilui
+        a = np.clip(k * strength * cover * (0.45 * edge * dry + 0.75 * body * strokes), 0, 1)
+        c.img = mix(c.img, ink, a[..., None])
+
+    layer = Image.new("L", (W, H), 0)
+    draw = ImageDraw.Draw(layer)
+    lw = max(2, int(scale / 650))
+    for _ in range(5):
+        bx = (ox + rng.uniform(-0.24, -0.08)) * W
+        by = (oy + rng.uniform(0.02, 0.12)) * H
+        s = scale * rng.uniform(0.007, 0.012)
+        draw.arc([bx - 2 * s, by - s, bx, by + s], 200, 330, fill=255, width=lw)
+        draw.arc([bx, by - s, bx + 2 * s, by + s], 210, 340, fill=255, width=lw)
+    birds = np.asarray(layer.filter(ImageFilter.GaussianBlur(0.8)), dtype=np.float32) / 255
+    c.img = mix(c.img, ink, (birds * 0.75)[..., None])
+
+    return c.finish()
+
+
+def _blur(mask, radius):
+    img = Image.fromarray(np.clip(mask * 255, 0, 255).astype(np.uint8), "L")
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(radius)), dtype=np.float32) / 255
+
+
+def _paper_layer(c, mask, col, shadow, lift, light):
+    """Uma folha recortada: sombra difusa na folha de trás, a cor chapada e a borda iluminada."""
+    H = c.H
+    s = _blur(mask, H * 0.010)
+    off = int(H * 0.006)
+    s = np.vstack([s[off:], np.repeat(s[-1:], off, axis=0)])        # a sombra sobe um pouco (luz de frente)
+    c.img = c.img * (1 - shadow * s * (1 - mask))[..., None]
+    c.img = mix(c.img, col, mask[..., None])
+    edge = np.clip(mask - np.vstack([np.zeros((lift, mask.shape[1]), np.float32), mask[:-lift]]), 0, 1)
+    c.img = mix(c.img, light, (edge * 0.35)[..., None])
+
+
+def scene_papercut(P, W, H, portrait):
+    """Papel recortado: colinas em folhas sobrepostas com sombra entre elas, nuvens, sol ou lua."""
+    c = Canvas(P, W, H, portrait, 0.62 if portrait else 0.55)
+    rng = c.rng
+    c.glow(0.10, sigma=0.20)
+    c.stars(density=16000)
+    shadow = 0.55 if c.dark else 0.30
+    light = mix(P.text, WHITE, 0.3) if c.dark else WHITE
+    lift = max(2, int(H / 700))
+    scale = W if portrait else H
+
+    ox, oy, orad = (0.70, 0.18, 0.085) if portrait else (0.74, 0.20, 0.06)
+    d = np.sqrt(((c.xs - ox) * (W / scale)) ** 2 + ((c.ys - oy) * (H / scale)) ** 2) / orad
+    orb_col = mix(P.text, WHITE, 0.25) if c.dark else at_least(mix(P.yellow, P.orange, 0.3), 0.62, 0.65)
+    _paper_layer(c, np.clip((1 - d) * orad * scale * 0.5, 0, 1), orb_col, shadow, lift, light)
+
+    cloud_col = mix(P.surface, P.accent, 0.25) if c.dark else mix(WHITE, P.crust, 0.3)
+    spots = [(0.22, 0.20), (0.55, 0.12), (0.86, 0.34)] if not portrait else [(0.25, 0.30), (0.75, 0.40)]
+    for cx, cy in spots:
+        w = rng.uniform(0.10, 0.14) * scale                           # largura da nuvem
+        base_y = cy * H
+        px, py = c.xs * W, c.y
+        mask = np.clip(np.minimum(w * 0.5 - np.abs(px - cx * W), base_y - py) + 0.5, 0, 1) \
+            * np.clip(py - (base_y - w * 0.12) + 0.5, 0, 1)          # faixa de baixo, reta
+        for k, (fx, fr) in enumerate([(-0.28, 0.17), (-0.05, 0.26), (0.20, 0.20), (0.36, 0.12)]):
+            r = w * fr * rng.uniform(0.92, 1.08)
+            bx, by = cx * W + fx * w, base_y - r * 0.55
+            dd = np.sqrt((px - bx) ** 2 + (py - by) ** 2)
+            mask = np.maximum(mask, np.clip(r - dd + 0.5, 0, 1) * np.clip(base_y - py + 0.5, 0, 1))
+        _paper_layer(c, mask, cloud_col, shadow, lift, light)
+
+    n = 6
+    if c.dark:
+        far, near = lighten(mix(P.surface, P.accent, 0.45), 1.15), mix(P.crust, P.accent, 0.10)
+    else:                                       # de dia: do azul da distância ao verde do campo
+        far, near = mix(P.crust, P.accent, 0.18), mix(mix(P.overlay, P.green, 0.55), P.text, 0.05)
+    tree_layers = {2, 4}
+    for i in range(n):
+        k = i / (n - 1)
+        col = mix(far, near, k ** 0.8) * (1 + 0.03 * (i % 2))
+        base = H * (c.horizon + k * (0.30 if portrait else 0.36))
+        amp = H * (0.10 - 0.03 * k) * (0.6 if portrait else 1.0)
+        r = base - amp * (0.5 + value_noise_1d(W, 2, rng, W * (0.45 - 0.15 * k))) \
+            - H * 0.03 * np.sin(np.linspace(0, np.pi * (1.5 + i * 0.5), W) + i * 1.9)
+        if i in tree_layers:
+            th = scale * (0.06 + 0.04 * k)
+            x = rng.uniform(0, W * 0.1)
+            while x < W:
+                for _ in range(rng.integers(1, 4)):                     # um grupinho de pinheiros
+                    h = th * rng.uniform(0.7, 1.1)
+                    hw = h * 0.36
+                    cx = int(x)
+                    x0, x1 = max(0, int(cx - hw)), min(W, int(cx + hw) + 1)
+                    if x1 > x0:
+                        xs = np.arange(x0, x1, dtype=np.float32)
+                        top = r[min(max(cx, 0), W - 1)] + h * 0.15 - h + (np.abs(xs - cx) / hw) * h
+                        r[x0:x1] = np.minimum(r[x0:x1], top)
+                    x += hw * rng.uniform(1.7, 2.3)
+                x += W * rng.uniform(0.08, 0.22)
+        mask = np.clip(c.y - r[None, :] + 0.5, 0, 1)
+        _paper_layer(c, mask, col, shadow, lift, light)
+
+    fibers = stretched_noise(rng, W, H, max(W / 900, 2.0), 5, "x", 2)
+    c.img *= (1 + 0.018 * fibers + 0.012 * noise2d(rng, W, H, 3, W * 0.2))[..., None]
+    return c.finish()
+
+
+BAYER4 = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float32) + 0.5) / 16
+
+
+def scene_pixel(P, W, H, portrait):
+    """Pixel art: a mesma paisagem em 320x180 (blocos de 12 px no 4K), poucas cores e dithering."""
+    rng = np.random.default_rng(RNG_SEED)
+    s = max(1, min(W, H) // 180)
+    w, h = -(-W // s), -(-H // s)
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    xs = np.arange(w, dtype=np.float32)[None, :]
+    bayer = np.tile(BAYER4, (h // 4 + 1, w // 4 + 1))[:h, :w]
+    img = np.zeros((h, w, 3), np.float32)
+
+    def ramp(t, cols, where=None):
+        """Pinta onde `where` com a rampa `cols`, em degraus com dithering ordenado."""
+        n = len(cols)
+        idx = np.clip(np.floor(np.clip(t, 0, 1) * (n - 1) + bayer), 0, n - 1).astype(int)
+        out = np.stack(cols)[idx]
+        if where is None:
+            img[:] = out
+        else:
+            where = np.broadcast_to(where, (h, w))
+            img[where] = out[where]
+
+    horizon = int(h * (0.58 if portrait else 0.55))
+    ramp(ys / horizon * np.ones_like(xs), [P.sky_top, mix(P.sky_top, P.sky_mid, 0.5), P.sky_mid,
+                                           mix(P.sky_mid, P.sky_horizon, 0.5), P.sky_horizon])
+    if P.dark:
+        for _ in range(int(w * h / 260)):
+            x, y = rng.integers(0, w), int(rng.beta(1.2, 2.4) * horizon * 0.9)
+            b = rng.uniform() ** 2
+            img[y, x] = mix(P.sky_mid, P.orb, 0.30 + 0.65 * b)
+            if b > 0.85 and 0 < x < w - 1 and 0 < y < h - 1:
+                for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                    img[y + dy, x + dx] = mix(P.sky_top, P.orb, 0.5)
+
+    ox, oy, orad = (int(w * 0.68), int(h * 0.16), 11) if portrait else (int(w * 0.75), int(h * 0.20), 10)
+    d = np.sqrt((xs - ox) ** 2 + (ys - oy) ** 2)
+    if P.dark:
+        halo = (d > orad) & (d < orad + 3)
+        img[halo & (bayer < 0.35)] = mix(P.sky_top, P.orb_glow, 0.35)
+        img[d <= orad] = P.orb
+        img[(d <= orad) & (d > orad - 1.6) & (xs > ox)] = mix(P.orb, P.sky_mid, 0.25)
+        for cx, cy, cr in ((-3, -2, 2.2), (3, 3, 1.6), (-1, 4, 1.2)):      # crateras
+            img[np.sqrt((xs - ox - cx) ** 2 + (ys - oy - cy) ** 2) <= cr] = mix(P.orb, P.sky_mid, 0.22)
+    else:
+        sun = at_least(mix(P.yellow, P.orange, 0.3), 0.62, 0.65)
+        img[(d > orad) & (d < orad + 4) & (bayer < 0.5 - (d - orad) * 0.1)] = mix(P.sky_mid, sun, 0.55)
+        img[d <= orad] = sun
+        img[(d <= orad) & (d > orad - 1.6) & (ys > oy)] = mix(sun, P.orange, 0.35)
+        cloud_hi, cloud_lo = mix(WHITE, P.sky_mid, 0.1), mix(P.sky_mid, P.surface, 0.35)
+        for cx, cy in ((0.22, 0.16), (0.50, 0.30), (0.90, 0.10)):
+            cx, cy = int(w * cx), int(h * cy)
+            m = np.zeros((h, w), bool)
+            for bx, by, br in ((-7, 0, 4), (-2, -2, 5.5), (4, -1, 4.5), (9, 1, 3)):
+                m |= np.sqrt((xs - cx - bx) ** 2 + (ys - cy - by) ** 2) <= br
+            m &= ys <= cy + 2
+            img[m] = cloud_hi
+            img[m & (ys >= cy + 1)] = cloud_lo
+
+    def ridge(base, amp, period, octaves=4, step=1):
+        r = base - amp * (0.55 + value_noise_1d(w, octaves, rng, period))
+        return np.round(r / step) * step
+
+    mts = P.mountains(3)
+    snow = mix(P.orb, P.sky_mid, 0.25) if P.dark else WHITE
+    for i, col in enumerate(mts[:2]):
+        r = ridge(horizon + i * h * 0.05, h * (0.20 - 0.05 * i), w * 0.35)
+        cover = ys >= r[None, :]
+        t = np.clip((ys - r[None, :]) / (h * 0.25), 0, 1)
+        ramp(t, [col, mix(col, P.sky_horizon, 0.25), mix(col, P.sky_horizon, 0.45)], cover)
+        if i == 0:                              # neve só nos picos mais altos, borda de baixo irregular
+            line = r.min() + h * 0.07 + rng.integers(-2, 3, w)
+            img[cover & (ys < line[None, :])] = snow
+            img[cover & (ys < line[None, :]) & (ys > line[None, :] - 2) & (bayer < 0.5)] = mix(snow, col, 0.4)
+
+    trees = P.trees()
+    hill = ridge(horizon + h * 0.13, h * 0.05, w * 0.5, 2)
+    hcol = mix(trees[1], P.green, 0.15) if P.dark else mix(trees[0], P.green, 0.25)
+    cover = ys >= hill[None, :]
+    ramp(np.clip((ys - hill[None, :]) / (h * 0.15), 0, 1), [hcol, mix(hcol, trees[3], 0.5)], cover)
+    lake = int(h * 0.84)
+    tuft = mix(hcol, trees[3], 0.6)
+    flowers = [at_least(P.yellow, 0.55), at_least(P.pink, 0.55), WHITE]
+    for _ in range(int(w * h / 120)):
+        x, y = int(rng.integers(1, w - 1)), int(rng.integers(0, h))
+        if hill[x] + 6 < y < lake - 1:
+            img[y, x - 1:x + 2] = tuft
+            img[y - 1, x] = tuft
+            if not P.dark and rng.uniform() < 0.35:
+                img[y - 2, x] = flowers[rng.integers(0, 3)]
+    x = 2
+    pine, pine_dark = (trees[2], trees[3])
+    cabin_x = int(w * 0.30)
+    while x < w - 2:
+        if abs(x - cabin_x) > 12 and rng.uniform() < 0.5:
+            th = int(rng.integers(8, 15))
+            gy = int(hill[x]) + 2
+            for k in range(th):
+                half = (k * 4) // th + (1 if k % 3 == 2 else 0)
+                y = gy - th + k
+                if 0 <= y < h:
+                    img[y, max(0, x - half):min(w, x + half + 1)] = pine if k % 3 else pine_dark
+            img[gy:gy + 2, x] = mix(pine_dark, P.red, 0.25)
+            x += int(rng.integers(3, 7))
+        else:
+            x += int(rng.integers(2, 6))
+
+    gy = int(hill[cabin_x]) + 3
+    wall = mix(P.mesa()[2], P.crust, 0.3) if P.dark else mix(P.orange, P.text, 0.35)
+    roof = mix(P.red, P.crust, 0.35) if P.dark else mix(P.red, P.text, 0.15)
+    img[gy - 6:gy, cabin_x - 6:cabin_x + 6] = wall
+    for k in range(5):
+        img[gy - 11 + k, cabin_x - 3 - k:cabin_x + 3 + k] = roof
+    img[gy - 15:gy - 10, cabin_x + 3:cabin_x + 5] = mix(wall, P.crust, 0.3)
+    window = at_least(P.yellow, 0.6) if P.dark else mix(P.sky_mid, P.accent, 0.3)
+    img[gy - 4:gy - 2, cabin_x - 4:cabin_x - 1] = window
+    img[gy - 4:gy, cabin_x + 2:cabin_x + 4] = mix(wall, P.crust, 0.5)
+    if P.dark:
+        glow = np.exp(-(((xs - cabin_x + 2.5) / 6) ** 2 + ((ys - gy + 3) / 4) ** 2))
+        img[(glow > 0.25 + bayer * 0.5) & (img.sum(axis=2) < window.sum())] = mix(img[gy, cabin_x - 8], window, 0.25)
+
+    far, near, _, crest = P.water()
+    water = ys >= lake
+    ramp(np.clip((ys - lake) / (h - lake), 0, 1) * np.ones_like(xs), [far, mix(far, near, 0.5), near], water)
+    light = P.orb if P.dark else mix(WHITE, at_least(mix(P.yellow, P.orange, 0.3), 0.62, 0.65), 0.35)
+    for y in range(lake + 2, h, 2):             # reflexo: traços horizontais que se abrem para perto
+        k = (y - lake) / (h - lake)
+        half = int(4 + 12 * k)
+        x = ox - half + int(rng.integers(-2, 3))
+        while x < ox + half:
+            ln = int(rng.integers(2, 6))
+            if 0 <= x < w - ln and rng.uniform() < 0.75 - 0.35 * k:
+                img[y, x:x + ln] = mix(near if P.dark else far, light, (0.70 if P.dark else 0.85) - 0.35 * k)
+            x += ln + int(rng.integers(1, 4))
+    for _ in range(int(w / 6)):                 # ondinhas no resto do lago
+        x, y = int(rng.integers(0, w - 4)), int(rng.integers(lake + 2, h))
+        img[y, x:x + 3] = mix(img[y, x], crest, 0.25)
+    img[lake, :] = mix(far, crest, 0.3)
+
+    big = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").resize((w * s, h * s), Image.NEAREST)
+    return big.crop((0, 0, W, H))
+
+
+def smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def scene_lighthouse(P, W, H, portrait):
+    """Farol num penhasco sobre o mar: o facho de luz à noite, gaivotas e o sol de dia."""
+    c = Canvas(P, W, H, portrait, 0.64 if portrait else 0.60)
+    rng = c.rng
+    scale = W if portrait else H
+    c.glow(0.12 if c.dark else 0.10, sigma=0.12)
+    c.stars(density=11000)
+    ox, oy, orad = (0.74, 0.20, 0.07) if portrait else (0.80, 0.22, 0.045)
+    c.orb(ox, oy, orad)
+
+    hz = c.horizon
+    far, near, layers, crest = P.water()
+    depth = np.clip((c.ys - hz) / (1 - hz), 0, 1)
+    sea = mix(far, near, (depth ** 0.8)[..., None])
+    c.img = np.where((c.ys >= hz)[..., None], np.broadcast_to(sea, c.img.shape), c.img)
+    for i, col in enumerate(layers):
+        k = i / (len(layers) - 1)
+        base = H * (hz + 0.004 + (k ** 1.3) * (1 - hz - 0.04))
+        amp = H * (0.002 + 0.012 * k)
+        rr = c.ridge(base, amp, W * (0.10 - 0.05 * k), octaves=3)
+        c.fill(rr, col, fog=0)
+        line = np.clip(1 - np.abs(c.y - rr[None, :]) / (1.0 + 2.0 * k), 0, 1) * (0.05 + 0.10 * k)
+        c.img = mix(c.img, crest, line[..., None])
+    width = (0.012 if portrait else 0.018) + 0.10 * depth
+    path = np.exp(-((c.xs - ox) / width) ** 2) * np.exp(-depth * 1.4) * (c.ys >= hz)
+    shimmer = 0.45 + 0.55 * (0.5 + 0.5 * value_noise_1d(H, 3, rng, 24))[:, None]
+    c.img = mix(c.img, P.orb_glow if c.dark else P.orb, (path * shimmer * (0.40 if c.dark else 0.36))[..., None])
+
+    # o penhasco: um promontório à esquerda, saindo do mar a meia distância
+    x = np.linspace(0, 1, W, dtype=np.float32)
+    end = 0.58 if portrait else 0.42
+    plateau = H * (hz - (0.12 if portrait else 0.10))
+    water_y = H * (hz + (0.09 if portrait else 0.11))
+    drop = smoothstep(end - 0.20, end, x) ** 1.4
+    top = plateau * (1 - drop) + water_y * drop + H * 0.008 * value_noise_1d(W, 5, rng, W * 0.05) * (1 - 0.7 * drop)
+    bottom = water_y + H * 0.004 * value_noise_1d(W, 3, rng, W * 0.03)
+    cover = np.clip(c.y - top[None, :] + 0.5, 0, 1) * np.clip(bottom[None, :] - c.y + 0.5, 0, 1) * (x < end)[None, :]
+    if c.dark:
+        rock, rock_hi = mix(P.crust, P.base, 0.4), mix(P.surface, P.accent, 0.2)
+    else:
+        rock, rock_hi = mix(mix(P.overlay, P.text, 0.45), P.orange, 0.12), mix(mix(P.surface, P.overlay, 0.3), P.yellow, 0.12)
+    strata = np.clip(0.5 + 0.5 * stretched_noise(rng, W, H, scale * 0.012, 14, "x", 3), 0, 1)
+    lit = np.exp(-np.clip(c.y - top[None, :], 0, None) / (H * 0.07))
+    slope = np.clip(np.gradient(top) / (H * 0.002), 0, 1)[None, :]           # a encosta virada para o mar
+    t = np.clip(0.25 + 0.45 * lit + 0.25 * (strata - 0.5) - 0.25 * slope, 0, 1)
+    c.img = mix(c.img, mix(rock, rock_hi, t[..., None]), cover[..., None])
+    grass = mix(P.green, P.crust, 0.55) if c.dark else mix(P.green, P.text, 0.15)
+    band = cover * np.clip(1 - (c.y - top[None, :]) / (H * 0.006 * (1 + strata)), 0, 1) * (1 - drop[None, :]) ** 0.5
+    c.img = mix(c.img, grass, band[..., None])
+    halo = np.clip(_blur(cover, H * 0.005) - cover, 0, 1)                    # espuma no pé da rocha
+    foam = np.clip(halo * 3.5, 0, 1) * (c.ys > hz + 0.01) * np.clip(0.6 + stretched_noise(rng, W, H, scale * 0.006, 3, "x", 2), 0, 1)
+    c.img = mix(c.img, mix(crest, WHITE, 0.5), (foam * (0.55 if c.dark else 0.85))[..., None])
+    # o farol
+    lx = 0.26 if portrait else 0.17
+    cx = lx * W
+    base_y = top[int(cx)] + H * 0.004
+    th = scale * 0.22
+    wb, wt = scale * 0.016, scale * 0.011
+    t_y = base_y - th
+    white = mix(P.surface, P.text, 0.35) if c.dark else mix(WHITE, P.crust, 0.15)
+    red = mix(P.red, P.crust, 0.45) if c.dark else P.red
+    yy = c.y
+    frac = np.clip((base_y - yy) / th, 0, 1)
+    half = wb + (wt - wb) * frac
+    inside = (np.abs(c.xs * W - cx) <= half) & (yy >= t_y) & (yy <= base_y)
+    stripe = (np.floor(frac * 5) % 2 == 1)
+    tower = np.where(stripe[..., None], red, white)
+    side = np.clip((c.xs * W - cx) / np.maximum(half, 1), -1, 1)
+    tower = tower * (1 - 0.18 * np.clip(side, 0, 1))[..., None]
+    c.img = np.where(inside[..., None], tower, c.img)
+    dark_metal = mix(P.crust, BLACK, 0.3) if c.dark else mix(P.text, P.crust, 0.2)
+    gal = (np.abs(c.xs * W - cx) <= wt * 1.5) & (yy >= t_y - scale * 0.006) & (yy <= t_y)
+    c.img = np.where(gal[..., None], dark_metal, c.img)
+    lh = scale * 0.024
+    lamp_top = t_y - scale * 0.006 - lh
+    glass = (np.abs(c.xs * W - cx) <= wt * 0.95) & (yy >= lamp_top) & (yy < t_y - scale * 0.006)
+    lamp = at_least(P.yellow, 0.72, 0.6) if c.dark else mix(P.sky_mid, P.accent, 0.35)
+    c.img = np.where(glass[..., None], lamp, c.img)
+    for k in (-0.45, 0.45):                                      # montantes da lanterna
+        bar = (np.abs(c.xs * W - cx - k * wt) <= max(1.5, scale * 0.0012)) & glass
+        c.img = np.where(bar[..., None], dark_metal, c.img)
+    dome_h = scale * 0.016
+    dome = (yy < lamp_top) & (yy >= lamp_top - dome_h) & \
+        (np.abs(c.xs * W - cx) <= wt * 1.05 * np.sqrt(np.clip((yy - (lamp_top - dome_h)) / dome_h, 0, 1)))
+    c.img = np.where(dome[..., None], red * 0.85, c.img)
+    ly = lamp_top + lh * 0.5
+    for k in range(3):                                           # janelinhas
+        wy = base_y - th * (0.25 + 0.25 * k)
+        win = (np.abs(c.xs * W - cx) <= wt * 0.28) & (np.abs(yy - wy) <= scale * 0.0045)
+        c.img = np.where(win[..., None], lamp * (1.0 if c.dark else 0.8), c.img)
+
+    if c.dark:                                                   # o facho, a lanterna e o brilho dela
+        dx, dy = c.xs * W - cx, c.y - ly
+        dist = np.sqrt(dx ** 2 + dy ** 2) / scale
+        ang = np.arctan2(dy, dx)
+        aim = -0.10
+        cone = np.exp(-((ang - aim) / 0.075) ** 2) * (dx > 0)
+        back = np.exp(-((np.abs(ang) - np.pi + 0.05) / 0.06) ** 2) * (dx < 0) * 0.35
+        beam = (cone + back) * np.exp(-dist / 1.1) * np.clip(dist / 0.02, 0, 1)
+        beam *= 0.85 + 0.15 * noise2d(rng, W, H, 2, W * 0.2)
+        c.img = mix(c.img, lamp, (np.clip(beam, 0, 1) * 0.30)[..., None])
+        c.img = mix(c.img, lamp, (np.exp(-(dist / 0.035) ** 2) * 0.55)[..., None])
+    else:
+        layer = Image.new("L", (W, H), 0)
+        draw = ImageDraw.Draw(layer)
+        lw = max(2, int(scale / 600))
+        for _ in range(6):
+            bx = W * rng.uniform(0.32, 0.62)
+            by = H * rng.uniform(0.18, 0.40)
+            s = scale * rng.uniform(0.008, 0.014)
+            draw.arc([bx - 2 * s, by - s, bx, by + s], 200, 330, fill=255, width=lw)
+            draw.arc([bx, by - s, bx + 2 * s, by + s], 210, 340, fill=255, width=lw)
+        birds = np.asarray(layer.filter(ImageFilter.GaussianBlur(0.8)), dtype=np.float32) / 255
+        c.img = mix(c.img, mix(P.text, P.sky_mid, 0.3), (birds * 0.8)[..., None])
+    return c.finish()
+
+
+def scene_flowfield(P, W, H, portrait):
+    """Flow field: milhares de linhas finas seguindo um campo de vento, nas cores de destaque."""
+    rng = np.random.default_rng(RNG_SEED)
+    scale = min(W, H)
+    c = Canvas(P, W, H, portrait, 1.0)
+    if c.dark:
+        c.img = np.broadcast_to(mix(mix(P.crust, BLACK, 0.2), P.base, (0.5 * c.ys + 0.5 * c.xs)[..., None]), c.img.shape).copy()
+        cols = [P.accent, P.pink, P.orange, P.cyan]
+    else:
+        c.img = np.broadcast_to(mix(P.base, mix(P.crust, P.accent, 0.06), (0.5 * c.ys + 0.5 * c.xs)[..., None]), c.img.shape).copy()
+        cols = [mix(P.accent, P.text, 0.15), mix(P.pink, P.text, 0.15), mix(P.orange, P.text, 0.2), mix(P.cyan, P.text, 0.2)]
+    fw, fh = 64, max(8, int(64 * H / W))
+    field = Image.fromarray((noise2d(rng, fw, fh, 3, fw * 0.6) * 2.2).astype(np.float32), "F")
+    ang = np.asarray(field.resize((W // 4, H // 4), Image.BICUBIC)) * np.pi + 0.35
+    n = int(2600 * (W * H) / (3840 * 2160)) + 400
+    steps = 170
+    step = scale * 0.0028
+    x = rng.uniform(-0.05, 1.05, n) * W
+    y = rng.uniform(-0.05, 1.05, n) * H
+    paths = np.zeros((steps, n, 2), np.float32)
+    for k in range(steps):
+        paths[k, :, 0], paths[k, :, 1] = x, y
+        a = ang[np.clip((y / 4).astype(int), 0, ang.shape[0] - 1), np.clip((x / 4).astype(int), 0, ang.shape[1] - 1)]
+        x = x + np.cos(a) * step
+        y = y + np.sin(a) * step
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    width = max(1, int(scale / 900))
+    t0 = (paths[0, :, 0] / W) * 0.65 + (paths[0, :, 1] / H) * 0.35
+    for i in range(n):
+        t = np.clip(t0[i] + rng.uniform(-0.12, 0.12), 0, 0.999) * (len(cols) - 1)
+        j = int(t)
+        col = mix(cols[j], cols[min(j + 1, len(cols) - 1)], t - j)
+        length = int(rng.integers(steps // 3, steps))
+        pts = [tuple(p) for p in paths[:length, i]]
+        alpha = int(255 * (rng.uniform(0.25, 0.70) if c.dark else rng.uniform(0.30, 0.65)))
+        draw.line(pts, fill=(int(col[0]), int(col[1]), int(col[2]), alpha), width=width)
+    base = Image.fromarray(np.clip(c.img, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    if c.dark:                                                   # um brilho difuso atrás das linhas
+        glow = layer.filter(ImageFilter.GaussianBlur(scale * 0.006))
+        base = Image.alpha_composite(base, glow)
+    out = Image.alpha_composite(base, layer).convert("RGB")
+    vign = np.clip(1 - 0.18 * ((c.xs - 0.5) ** 2 + (c.ys - 0.5) ** 2) * 2.5, 0, 1)
+    arr = np.asarray(out, dtype=np.float32)
+    arr = arr * vign[..., None] if c.dark else mix(arr, P.base, (1 - vign)[..., None] * 0.6)
+    return Image.fromarray(np.clip(arr + rng.uniform(-0.6, 0.6, arr.shape), 0, 255).astype(np.uint8), "RGB")
+
+
+def scene_rain(P, W, H, portrait):
+    """Chuva no vidro: luzes da cidade desfocadas atrás de uma janela com gotas e escorridos (só escuro)."""
+    rng = np.random.default_rng(RNG_SEED)
+    scale = min(W, H)
+    ys = np.linspace(0, 1, H, dtype=np.float32)[:, None]
+    bg = mix(mix(P.crust, BLACK, 0.3), mix(P.base, P.accent, 0.10), (ys ** 0.8)[..., None]) * np.ones((1, W, 1), np.float32)
+    lights = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(lights)
+    pal = [at_least(P.yellow, 0.6), at_least(P.orange, 0.55), P.pink, P.accent, P.cyan, mix(P.text, WHITE, 0.3)]
+    for _ in range(int(170 * W * H / (3840 * 2160)) + 30):
+        r = scale * rng.uniform(0.02, 0.085)
+        x, y = rng.uniform(0, W), H * (0.35 + 0.65 * rng.beta(2.2, 1.6))
+        col = pal[rng.integers(0, len(pal))]
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=(int(col[0]), int(col[1]), int(col[2]), int(255 * rng.uniform(0.35, 0.85))))
+    for _ in range(int(40 * W / 3840) + 6):                      # janelas de prédios, faixas verticais de luz
+        x, w = rng.uniform(0, W), scale * rng.uniform(0.004, 0.012)
+        y0 = H * rng.uniform(0.25, 0.6)
+        col = pal[rng.integers(0, 2)]
+        draw.rectangle([x, y0, x + w, H], fill=(int(col[0]), int(col[1]), int(col[2]), int(255 * rng.uniform(0.06, 0.16))))
+    base = Image.fromarray(np.clip(bg, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    scene = Image.alpha_composite(base, lights).convert("RGB")
+    sharp = np.asarray(scene.filter(ImageFilter.GaussianBlur(scale * 0.010)), dtype=np.float32)
+    fog = np.asarray(scene.filter(ImageFilter.GaussianBlur(scale * 0.028)), dtype=np.float32)
+    fog = mix(fog, mix(P.surface, P.base, 0.5), 0.12)
+
+    hmap = np.zeros((H, W), np.float32)                           # alturas das gotas: lentes no vidro
+
+    def drop(cx, cy, rx, ry, hgt=1.0):
+        x0, x1 = max(0, int(cx - rx - 1)), min(W, int(cx + rx + 2))
+        y0, y1 = max(0, int(cy - ry - 1)), min(H, int(cy + ry + 2))
+        if x1 <= x0 or y1 <= y0:
+            return
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        d = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
+        hmap[y0:y1, x0:x1] = np.maximum(hmap[y0:y1, x0:x1], np.sqrt(np.clip(1 - d, 0, 1)) * hgt)
+
+    u = scale / 2160
+    for _ in range(int(7000 * W * H / (3840 * 2160))):          # névoa de gotinhas
+        r = u * rng.uniform(2, 6)
+        drop(rng.uniform(0, W), rng.uniform(0, H), r, r * rng.uniform(0.85, 1.1), 0.6)
+    for _ in range(int(1300 * W * H / (3840 * 2160))):          # gotas médias
+        r = u * rng.uniform(7, 26)
+        drop(rng.uniform(0, W), rng.uniform(0, H), r * rng.uniform(0.85, 1.05), r, 1.0)
+    for _ in range(int(26 * W * H / (3840 * 2160)) + 3):        # gotas grandes que escorreram, com o rastro
+        x, y = rng.uniform(0, W), rng.uniform(0.1, 0.95) * H
+        r = u * rng.uniform(22, 38)
+        drop(x, y, r * 0.9, r * 1.1, 1.0)
+        tx, ty = x, y - r
+        for _ in range(int(rng.integers(12, 40))):
+            tx += u * rng.uniform(-2.5, 2.5)
+            ty -= u * rng.uniform(8, 16)
+            if ty < 0:
+                break
+            if rng.uniform() < 0.35:
+                drop(tx, ty, u * rng.uniform(4, 10), u * rng.uniform(5, 11), 0.8)
+            drop(tx, ty, u * rng.uniform(3, 5), u * 10, 0.45)
+    gy, gx = np.gradient(hmap)
+    k = u * 42
+    sy = np.clip((np.arange(H)[:, None] - gy * k * 6 - (hmap > 0) * u * 4).astype(np.int32), 0, H - 1)
+    sx = np.clip((np.arange(W)[None, :] - gx * k * 6).astype(np.int32), 0, W - 1)
+    refr = sharp[sy, sx]
+    inside = np.clip(hmap * 6, 0, 1)
+    img = mix(fog, refr * 1.08, inside[..., None])
+    shade = np.clip((-gx - gy) * k, -1, 1)                       # luz vindo de cima, à esquerda
+    rim = np.clip(1 - hmap * 4, 0, 1) * inside
+    img = img * (1 - 0.30 * rim)[..., None]
+    img = mix(img, WHITE, (np.clip(shade, 0, 1) ** 4 * 0.30 * inside)[..., None])
+    img += rng.uniform(-0.8, 0.8, img.shape).astype(np.float32)
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
+
+
+def scene_sunflowers(P, W, H, portrait):
+    """Campo de girassóis sob o sol, com colinas ao longe (só claro)."""
+    c = Canvas(P, W, H, portrait, 0.50 if portrait else 0.46)
+    rng = c.rng
+    scale = min(W, H)
+    c.glow(0.14, sigma=0.16)
+    gh, gl, gs = colorsys.rgb_to_hls(*(np.clip(P.green, 0, 255) / 255))
+    green = P.green if 0.17 <= gh <= 0.45 else \
+        np.array(colorsys.hls_to_rgb(0.27, gl, max(gs, 0.35)), dtype=np.float32) * 255   # "verdes" azulados
+    sun = at_least(mix(P.yellow, P.orange, 0.2), 0.68, 0.7)
+    P.orb, P.orb_glow = sun, at_least(mix(P.yellow, P.orange, 0.5), 0.6, 0.6)
+    c.orb(*((0.70, 0.16, 0.07) if portrait else (0.78, 0.18, 0.05)), halo=0.40)
+    hills = [mix(mix(P.surface, P.accent, 0.12), green, 0.25), mix(P.overlay, green, 0.45)]
+    for i, col in enumerate(hills):
+        rr = c.ridge(H * (c.horizon + 0.03 * i), H * (0.07 - 0.02 * i), W * (0.6 - 0.15 * i), octaves=2)
+        c.fill(rr, col, fog=0.2, haze=0.25 - 0.1 * i)
+    field_top = H * (c.horizon + 0.05)
+    field_far = mix(mix(green, P.yellow, 0.45), P.surface, 0.2)
+    field_near = mix(green, P.text, 0.35)
+    t = np.clip((c.y - field_top) / (H - field_top), 0, 1)
+    c.img = np.where((c.y >= field_top)[..., None], mix(field_far, field_near, (t ** 0.7)[..., None]), c.img)
+
+    hh, ll, ss = colorsys.rgb_to_hls(*(np.clip(P.yellow, 0, 255) / 255))
+    petal = np.array(colorsys.hls_to_rgb(max(hh, 0.125), max(ll, 0.58), max(ss, 0.8)), dtype=np.float32) * 255
+    petal2 = mix(petal, at_least(P.orange, 0.5, 0.7), 0.25)
+    disk = mix(mix(P.text, P.orange, 0.30), BLACK, 0.15)
+    stem = mix(green, P.text, 0.30)
+    leaf = mix(green, P.text, 0.20)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+
+    def rgba(col, a=255):
+        return (int(col[0]), int(col[1]), int(col[2]), a)
+
+    flowers = []
+    rows = 24
+    for row in range(rows):                                     # de longe para perto
+        k = row / (rows - 1)
+        y = field_top + (H * 1.10 - field_top) * k ** 1.7
+        r = scale * (0.004 + 0.070 * k ** 2.4)
+        spacing = r * (2.6 + 1.6 * k)
+        x = rng.uniform(-spacing, 0)
+        while x < W + spacing:
+            flowers.append((x + rng.uniform(-0.5, 0.5) * spacing, y + rng.uniform(-0.35, 0.35) * r, r * rng.uniform(0.85, 1.15)))
+            x += spacing * rng.uniform(0.8, 1.2)
+    for fx, fy, r in flowers:
+        if r < scale * 0.006:                                   # longe: só um ponto amarelo
+            draw.ellipse([fx - r, fy - r, fx + r, fy + r], fill=rgba(mix(petal, field_far, 0.25)))
+            continue
+        draw.line([(fx, fy), (fx + r * 0.1, fy + r * 3.2)], fill=rgba(stem), width=max(1, int(r * 0.14)))
+        for side in (-1, 1):
+            for lk in range(2):
+                lx, ly = fx + side * r * 0.1, fy + r * (1.3 + 0.9 * lk) * rng.uniform(0.9, 1.1)
+                sz = r * (1.0 - 0.2 * lk)
+                pts = [(lx, ly), (lx + side * sz * 0.6, ly - sz * 0.45), (lx + side * sz * 1.4, ly - sz * 0.1),
+                       (lx + side * sz * 0.9, ly + sz * 0.3), (lx + side * sz * 0.3, ly + sz * 0.2)]
+                draw.polygon(pts, fill=rgba(leaf * (0.9 + 0.12 * lk)))
+        npet = 16
+        tilt = rng.uniform(0, np.pi)
+        for j in range(npet):
+            a = tilt + 2 * np.pi * j / npet
+            ca, sa = np.cos(a), np.sin(a)
+            pl, pw = r * rng.uniform(0.95, 1.1), r * 0.24
+            pts = []
+            for q in np.linspace(0, np.pi, 7):
+                px, py = np.cos(q) * pl * 0.5 + pl * 0.5, np.sin(q) * pw
+                pts.append((fx + ca * px - sa * py, fy + (sa * px + ca * py) * 0.92))
+            for q in np.linspace(np.pi, 2 * np.pi, 7):
+                px, py = np.cos(q) * pl * 0.5 + pl * 0.5, np.sin(q) * pw
+                pts.append((fx + ca * px - sa * py, fy + (sa * px + ca * py) * 0.92))
+            draw.polygon(pts, fill=rgba(petal if j % 2 else petal2))
+        dr = r * 0.42
+        draw.ellipse([fx - dr, fy - dr * 0.92, fx + dr, fy + dr * 0.92], fill=rgba(disk))
+        if r > scale * 0.02:                                    # sementes no miolo dos de perto
+            for q in range(int(40 * r / (scale * 0.05))):
+                a, d = q * 2.39996, dr * 0.9 * np.sqrt((q + 0.5) / max(1, int(40 * r / (scale * 0.05))))
+                sx, sy = fx + np.cos(a) * d, fy + np.sin(a) * d * 0.92
+                sr = max(1, r * 0.025)
+                draw.ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=rgba(mix(disk, P.orange, 0.35)))
+    base = Image.fromarray(np.clip(c.img, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
+    c.img = np.asarray(Image.alpha_composite(base, layer).convert("RGB"), dtype=np.float32)
+    c.img = mix(c.img, P.sky_horizon, (np.exp(-((c.ys - c.horizon - 0.06) / 0.05) ** 2) * 0.25)[..., None])
+    return c.finish()
+
+
 # id → (label, descrição, função); a ordem é a do seletor
 SCENES = {
     "mountains": ("Mountains", "Layered ridges under the moon or the sun", scene_mountains),
@@ -764,7 +1409,24 @@ SCENES = {
     "nebula": ("Nebula", "Clouds of color over the stars", scene_nebula),
     "bokeh": ("Bokeh", "Out-of-focus lights", scene_bokeh),
     "contours": ("Contours", "Contour lines of an imaginary relief", scene_contours),
+    "sumie": ("Sumi-e", "Ink-wash mountains fading into the mist", scene_sumie),
+    "papercut": ("Papercut", "Layered paper hills with soft shadows", scene_papercut),
+    "pixel": ("Pixel", "Pixel-art valley with a cabin by the lake", scene_pixel),
+    "lighthouse": ("Lighthouse", "A lighthouse on the cliffs, its beam at night", scene_lighthouse),
+    "flowfield": ("Flow field", "Thousands of fine lines following the wind", scene_flowfield),
+    "rain": ("Rain", "Raindrops on the window, city lights behind", scene_rain),
+    "sunflowers": ("Sunflowers", "A field of sunflowers under the sun", scene_sunflowers),
 }
+
+# cenas de um lado só: id → (lado, par). Na paleta do outro lado a pasta da cena recebe o par (a chuva
+# de noite vira os girassóis de dia), então quem a escolheu continua com papel de parede ao virar o
+# modo, sem ninguém (barra, lock, Windows) procurar um arquivo que não existe; o seletor não a lista.
+SIDES = {"rain": ("dark", "sunflowers"), "sunflowers": ("light", "rain")}
+
+
+def fits(scene, dark):
+    side = SIDES.get(scene, (None,))[0]
+    return side is None or side == ("dark" if dark else "light")
 
 LOCK_SCALE = 4          # 3840x2160 -> 960x540
 LOCK_BLUR = 4           # raio gaussiano na imagem reduzida (~16 px em 4K, como o blur antigo da tela)
@@ -812,22 +1474,35 @@ def derive(out, pid, scene, dark):
         img.save(f"{out}/{pid}/{scene}/{name}-lock.png")
 
 
-def present(out, pid):
-    return [s for s in SCENES if os.path.exists(f"{out}/{pid}/{s}/primary.png")]
+def present(out, pid, dark):
+    """As cenas prontas da paleta (as de um lado só, só no seu lado: a pasta do outro guarda o par)."""
+    return [s for s in SCENES if fits(s, dark) and os.path.exists(f"{out}/{pid}/{s}/primary.png")]
+
+
+def alias(out, pid, dark):
+    """Na paleta do outro lado, a pasta de uma cena de um lado só recebe uma cópia do par."""
+    for s, (_, pair) in SIDES.items():
+        src = f"{out}/{pid}/{pair}"
+        if fits(s, dark) or not os.path.exists(f"{src}/primary.png"):
+            continue
+        os.makedirs(f"{out}/{pid}/{s}", exist_ok=True)
+        for name in os.listdir(src):
+            shutil.copyfile(f"{src}/{name}", f"{out}/{pid}/{s}/{name}")
 
 
 def manifest(out, palettes):
     """<pasta>/<paleta>/scenes.json por paleta e o catálogo <pasta>/scenes.json."""
     rendered = []
     for pid in palettes:
-        scenes = present(out, pid)
+        scenes = present(out, pid, Pal(pid, palettes[pid]).dark)
         if not scenes:
             continue
         rendered.append(pid)
         with open(f"{out}/{pid}/scenes.json", "w") as f:
             json.dump({"palette": pid, "scenes": scenes}, f, indent=2)
             f.write("\n")
-    catalog = {"scenes": [{"id": s, "label": SCENES[s][0], "description": SCENES[s][1]} for s in SCENES],
+    catalog = {"scenes": [dict({"id": s, "label": SCENES[s][0], "description": SCENES[s][1]},
+                               **({"only": SIDES[s][0], "pair": SIDES[s][1]} if s in SIDES else {})) for s in SCENES],
                "palettes": rendered}
     with open(f"{out}/scenes.json", "w") as f:
         json.dump(catalog, f, indent=2)
@@ -884,8 +1559,10 @@ def main(argv):
         return 2
     if a.what == ["lock"]:
         for pid in wanted:
-            for s in present(out, pid):
-                derive(out, pid, s, Pal(pid, palettes[pid]).dark)
+            dark = Pal(pid, palettes[pid]).dark
+            for s in present(out, pid, dark):
+                derive(out, pid, s, dark)
+            alias(out, pid, dark)
             print("ok lock", pid)
         manifest(out, palettes)
         return 0
@@ -894,17 +1571,22 @@ def main(argv):
     if unknown:
         print("unknown scene(s):", ", ".join(unknown), "- see 'list'", file=sys.stderr)
         return 2
+    # cada paleta desenha as cenas do seu lado; uma de um lado só pedida no outro vira o seu par
+    todo = {}
     for pid in wanted:
-        for s in scenes:
+        dark = Pal(pid, palettes[pid]).dark
+        todo[pid] = list(dict.fromkeys(s if fits(s, dark) else SIDES[s][1] for s in scenes))
+        for s in todo[pid]:
             os.makedirs(f"{out}/{pid}/{s}", exist_ok=True)
-    jobs = [(out, pid, s, p) for pid in wanted for s in scenes for p in (False, True)]
+    jobs = [(out, pid, s, p) for pid in wanted for s in todo[pid] for p in (False, True)]
     with ProcessPoolExecutor(max_workers=workers(), initializer=init_palettes, initargs=(palettes,)) as pool:
         for done in pool.map(render_job, *zip(*jobs)):
             print("ok", done, flush=True)
     for pid in wanted:
         dark = Pal(pid, palettes[pid]).dark
-        for s in scenes:
+        for s in todo[pid]:
             derive(out, pid, s, dark)
+        alias(out, pid, dark)
         print("ok lock+thumb", pid, flush=True)
     manifest(out, palettes)
     return 0

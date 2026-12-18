@@ -85,9 +85,16 @@ menus and classic windows keep Windows' own light or dark: recoloring them would
 **Wallpapers** on every monitor (a background layer, no hyprpaper), drawn by
 `tools/make_wallpapers.py` in the colors of every palette of the theme: it reads the palettes
 from `theme/palettes.json` and derives sky, light, water, trees and so on from their ten tones, so
-a dark palette renders the night (moon, stars) and a light one the day (sun). Sixteen scenes
+a dark palette renders the night (moon, stars) and a light one the day (sun). Twenty-three scenes
 (Mountains, Waves, Dunes, Forest, City, Aurora, Lake, Hills, Clouds, Mesa, Retro, Polygons, Mesh,
-Nebula, Bokeh, Contours), each in `~/Pictures/Wallpapers/<palette>/<scene>/` as `primary.png`
+Nebula, Bokeh, Contours, and the less minimal Sumi-e (ink-wash mountains on paper), Papercut
+(layered paper hills with soft shadows), Pixel (a 320x180 pixel-art valley with ordered dithering,
+in 12 px blocks at 4K), Lighthouse (its beam at night), Flow field (thousands of lines following
+the wind), plus two of one side only: Rain (drops on a window, city lights behind: dark palettes)
+and Sunflowers (light palettes). Those two are a pair: in a palette of the other side their folder
+holds a copy of the pair, so rain picked at night turns into sunflowers by day and nothing (bar,
+lock screen, Windows) looks for a file that is not there, while the pickers list only the scenes of
+the side in use (`only` and `pair` in the catalog, `SIDES` in the script). Each in `~/Pictures/Wallpapers/<palette>/<scene>/` as `primary.png`
 (main monitor), `secondary.png` (portrait), the small pre-blurred `*-lock.png` copies for the lock
 screen and a `thumb.png`. The bar shows the folder of the palette in use, crossfading when the
 mode or the pinned palette changes; a palette without a folder yet uses Dracula or Latte
@@ -99,5 +106,5 @@ screen only), Shift+Enter applies it to both. The choice lives in
 `~/.local/state/quickshell/wallpaper.json` (`barch wallpaper`), which the lock screen watches,
 so the two can differ; a click in BArch Control's Wallpaper page sets both. On Windows `barch-theme` puts the
 `lock` scene on Windows' lock screen too, in the palette of the mode, so it turns with it like the desktop. `make_wallpapers.py ~/Pictures/Wallpapers [-p palette]... [scene...]`
-regenerates them (a new scene is a function in `SCENES`; a new palette in `palettes.json` is
+regenerates them (a new scene is a function in `SCENES`, approved only after a look at it in every palette; a new palette in `palettes.json` is
 enough, and a palette saved in the editor renders its set by itself).
