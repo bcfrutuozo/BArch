@@ -1,6 +1,7 @@
 // Store.qml — Radarr, Sonarr and the PT-BR pipeline (server/video) through video.py, next to this file
 // (the same keys `barch video` uses, ~/.config/barch/video.json): search and add, the library with the
 // checklist of every file, interactive releases, the download queue, the dub jobs.
+// Also BArch Control's Video section (control/, Windows too): it names video.py in BARCH_VIDEO_PY.
 pragma Singleton
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -10,7 +11,10 @@ import Quickshell.Io
 Singleton {
     id: store
 
-    readonly property string script: Quickshell.shellDir + "/video.py"
+    readonly property string script: Quickshell.env("BARCH_VIDEO_PY") || Quickshell.shellDir + "/video.py"
+    // false while BArch Control does not show it: nothing is asked of Radarr, Sonarr or the NAS then
+    property bool active: true
+    onActiveChanged: if (active) refresh()
 
     property var status: ({ movies: 0, movies_with_file: 0, series: 0, queue: 0, pipeline: { counts: {} }, free_gb: 0 })
     property bool reachable: true
@@ -51,7 +55,7 @@ Singleton {
     signal navigate(string page)
 
     function say(msg, bad) { statusText = msg; statusBad = !!bad }
-    function openUrl(u) { if (u) Quickshell.execDetached(["xdg-open", u]) }
+    function openUrl(u) { if (!u) return; if (Qt.platform.os === "windows") Qt.openUrlExternally(u); else Quickshell.execDetached(["xdg-open", u]) }
 
     Component {
         id: procComp
@@ -223,7 +227,7 @@ Singleton {
 
     // the queue moves: every 5 s while something downloads, every 30 s otherwise
     readonly property bool downloading: queue.some(q => q.state === "downloading" && q.progress < 100)
-    Timer { interval: store.downloading ? 5000 : 30000; running: true; repeat: true; onTriggered: store.refresh() }
+    Timer { interval: store.downloading ? 5000 : 30000; running: store.active; repeat: true; onTriggered: store.refresh() }
     Component.onCompleted: { refresh(); loadMovies(); loadSeries() }
 
     // little helpers for the pages

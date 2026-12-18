@@ -68,6 +68,12 @@ hourly enforce brings its official albums. A game composer whose albums Lidarr d
 suspect: the BArch metadata profile leaves Soundtrack out. `barch music artists [list|show|find|link|move|add|remove|skip]`.
 **Lidarr & scan**: scan now, FLAC only, monitor / search album ids.
 
+On Windows the same pages are BArch Control's **Music** section (`control/`), with
+`%USERPROFILE%\.config\barch\music.json` copied from Linux. The commands the app runs go through Git Bash there
+(the covers' cache, `barch music fix`/`cover-ask`/`covers ask` with this machine's Claude Code); a cover file is picked
+in Windows' own dialog. Opening an album folder needs a `"share"` in music.json: where the NAS's music folder is
+on Windows (`\\nas\media\music` or a drive letter).
+
 ## The pipeline
 
 `server/music` (details in its README) runs in its own container on the NAS (`barch-music`) and turns every

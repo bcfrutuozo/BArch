@@ -1,4 +1,4 @@
-// The part of Quickshell's core module the shared pages use: Singleton and Quickshell.env().
+// The part of Quickshell's core module the shared pages use: Singleton, Quickshell.env() and clipboardText.
 #pragma once
 #include <QList>
 #include <QObject>
@@ -24,8 +24,14 @@ class QuickshellGlobal : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(Quickshell)
     QML_SINGLETON
+    Q_PROPERTY(QString clipboardText READ clipboardText WRITE setClipboardText NOTIFY clipboardTextChanged)
 public:
-    explicit QuickshellGlobal(QObject *parent = nullptr) : QObject(parent) {}
+    explicit QuickshellGlobal(QObject *parent = nullptr);
     // null when unset, as in Quickshell; HOME always answers (Windows has none)
     Q_INVOKABLE QVariant env(const QString &name) const;
+    QString clipboardText() const;
+    void setClipboardText(const QString &text);
+
+signals:
+    void clipboardTextChanged();
 };

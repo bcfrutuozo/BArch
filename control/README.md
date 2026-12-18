@@ -1,12 +1,15 @@
 # BArch Control
 
 One window that controls the machine, the same on Linux and Windows: C++ and Qt Quick, always drawn
-with Vulkan (no fallback to another API). Each area is a section in the sidebar; Torrents is the first.
+with Vulkan (no fallback to another API). Each area is a section in the sidebar; Torrents is the first, then
+Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonarr, the PT-BR dub).
 
 - `src/main.cpp`: the window, Vulkan, fonts. `--page torrents/sources` opens a page, `--grab file.png`
   draws the window, saves it and quits.
 - `src/compat/`: the few Quickshell types the shared pages use (`Singleton`, `Quickshell.env`,
-  `FileView`, `Process`, `StdioCollector`), only as much of each as they need.
+  `Quickshell.clipboardText`, `FileView`, `Process`, `StdioCollector`), only as much of each as they need. On Windows
+  `Process` maps the Linux commands the Stores run (`platformCommand`): `sh` to Git for Windows' bash (never
+  System32's, WSL's), `python3` to `python -X utf8` (UTF-8 output, which `-I` would not take from `PYTHONUTF8`), and `~/.local/bin/barch` to the repo's `barch` run by that bash.
 - `src/machine/`: the power supply over USB (`psu.*`, `agent/psu.py` in C++: read only, its requests are a closed
   list), the HID transport of each system, and `barch-psu`, one reading in the terminal. `tests/`: `ctest`.
   Also the lights of the NZXT Function 2 keyboard (`nzxt.*`: one lighting frame, every key in one color) and of the
@@ -120,7 +123,8 @@ Windows: Visual Studio with C++ and Qt 6.10.3 (msvc2022_64) in `C:\Qt`, then `bu
 ## Configuration
 
 Torrents reads `~/.config/barch/torrents.json` (URL and token, see `docs/torrents.md`); on Windows
-that is `%USERPROFILE%\.config\barch\torrents.json`. The theme comes from
+that is `%USERPROFILE%\.config\barch\torrents.json`. Music reads `music.json` and Video `video.json` there (copied
+from Linux; `docs/music.md`, `docs/video.md`); Video runs the repo's `video.py` (`BARCH_VIDEO_PY`, set at start). The theme comes from
 `~/.local/state/quickshell/theme.json`, Dracula when there is none.
 
 ## Cost

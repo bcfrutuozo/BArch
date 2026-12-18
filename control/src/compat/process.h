@@ -1,4 +1,5 @@
-// Quickshell.Io's Process and StdioCollector: run a command (no shell), collect what it prints.
+// Quickshell.Io's Process and StdioCollector: run a command (no shell), collect what it prints. On Windows the
+// Linux commands the shared Stores use are mapped (platformCommand).
 #pragma once
 #include <QObject>
 #include <QProcess>
@@ -50,6 +51,7 @@ public:
     void setOut(StdioCollector *c) { m_out = c; emit streamsChanged(); }
     StdioCollector *err() const { return m_err; }
     void setErr(StdioCollector *c) { m_err = c; emit streamsChanged(); }
+    static QStringList platformCommand(QStringList command);
 
 signals:
     void commandChanged();

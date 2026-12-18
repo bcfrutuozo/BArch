@@ -19,7 +19,7 @@ qt_add_qml_module(compat_core
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell"
     SOURCES src/compat/quickshell.h src/compat/quickshell.cpp)
-target_link_libraries(compat_core PUBLIC Qt6::Core Qt6::Qml)
+target_link_libraries(compat_core PUBLIC Qt6::Core Qt6::Gui Qt6::Qml)
 target_include_directories(compat_core PUBLIC src/compat)
 
 qt_add_library(compat_io STATIC)
@@ -189,6 +189,15 @@ barch_section(section_torrents BArch.Torrents torrents
     UI    Badge.qml Bars.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
     PAGES HistoryPanel.qml OverviewPage.qml SourcesPage.qml Store.qml TorrentsPage.qml)
 
+# the music pipeline and Radarr/Sonarr with the PT-BR pipeline, as their own apps show them (video.py runs from the repo)
+barch_section(section_music BArch.Music music
+    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiSwitch.qml
+    PAGES ArtistsPage.qml CompareTable.qml CoversPage.qml JobDetail.qml JobsPage.qml LibraryPage.qml LidarrPage.qml Store.qml)
+
+barch_section(section_video BArch.Video video
+    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
+    PAGES Checks.qml DubPage.qml MovieDetail.qml MoviesPage.qml Poster.qml QueuePage.qml ReleasesView.qml SearchPage.qml SeriesDetail.qml SeriesPage.qml Store.qml)
+
 # the NAS and the firewalls as the System Center shows them, with a Store that asks the collector
 barch_section(section_house BArch.House center
     UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiSwitch.qml
@@ -202,10 +211,10 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/HouseSection.qml qml/Main.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/HouseSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin machine machineplugin)
+    compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
 # SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.

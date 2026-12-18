@@ -24,3 +24,7 @@ episodes and the history; Retry / Skip / Unskip; **Find the dub**: a Prowlarr se
 `quickshell/video/job-fix.md`): Claude finds the Brazilian title and the editions, searches the indexers
 with better queries, queues the right donor and reports; the pipeline downloads and muxes afterwards.
 `qs ipc call app select movie|series|dub <id>` opens one.
+
+On Windows the same pages are BArch Control's **Video** section (`control/`): they run the repo's `video.py`
+with Python from winget and need `%USERPROFILE%\.config\barch\video.json` copied from Linux; Fix with Agent
+runs the repo's `barch` in Git Bash, with this machine's Claude Code.

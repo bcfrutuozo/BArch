@@ -2,6 +2,7 @@
 // token `barch music install` left in ~/.config/barch/music.json (the same calls `barch music`
 // makes): status, the jobs, one job in full, resolve / retry / reject / undo, scan, Lidarr.
 // MusicBrainz is searched from here too (curl, one request at a time) to find a release by hand.
+// Also BArch Control's Music section (control/, Windows too): the commands go through its compat Process.
 pragma Singleton
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -16,6 +17,11 @@ Singleton {
     property string url: ""
     property string token: ""
     readonly property bool configured: url !== ""
+    readonly property bool windows: Qt.platform.os === "windows"
+    property string share: ""             // music.json's "share" on Windows: where /mnt/nasfrutuozo/media/music is there
+    // false while BArch Control does not show it: nothing is asked of the NAS then
+    property bool active: true
+    onActiveChanged: if (active && configured) refresh()
 
     property var status: ({ counts: {}, running: "", missing: [] })
     property bool reachable: true
@@ -36,8 +42,24 @@ Singleton {
     function say(msg, bad) { statusText = msg; statusBad = !!bad }
     function when(t) { return t ? Qt.formatDateTime(new Date(t * 1000), "dd/MM HH:mm") : "" }
     function stateColor(s) { return s === "done" ? Ui.green : s === "review" ? Ui.yellow : s === "failed" ? Ui.red : s === "rejected" ? Ui.overlay : Ui.accent }
-    function openUrl(u) { if (u) Quickshell.execDetached(["xdg-open", u]) }
-    function copy(t) { if (t) run(["sh", "-c", 'printf %s "$1" | wl-copy', "sh", t], null) }
+    function openUrl(u) {
+        if (!u) return
+        if (!windows) { Quickshell.execDetached(["xdg-open", u]); return }
+        const nas = "file:///mnt/nasfrutuozo/media/music/"
+        if (u.startsWith(nas)) {
+            if (!share) { say("no \"share\" in " + confPath + " for the NAS's music folder", true); return }
+            const root = share.replace(/\\/g, "/").replace(/\/+$/, "")      // \\server\share\music or Z:\music
+            u = (root.startsWith("//") ? "file:" : "file:///") + root + "/" + u.slice(nas.length)
+        }
+        Qt.openUrlExternally(u)
+    }
+    function copy(t) {
+        if (!t) return
+        if (windows) Quickshell.clipboardText = t
+        else run(["sh", "-c", 'printf %s "$1" | wl-copy', "sh", t], null)
+    }
+    // a local file as a URL: /home/... on Linux, C:/Users/... on Windows
+    function fileUrl(f) { return (f.startsWith("/") ? "file://" : "file:///") + f }
 
     FileView {
         path: store.confPath
@@ -46,8 +68,8 @@ Singleton {
         printErrors: false
         onFileChanged: reload()
         onLoaded: {
-            try { const c = JSON.parse(text()); store.url = (c.url || "").replace(/\/$/, ""); store.token = c.token || "" } catch (e) {}
-            store.refresh()
+            try { const c = JSON.parse(text()); store.url = (c.url || "").replace(/\/$/, ""); store.token = c.token || ""; store.share = c.share || "" } catch (e) {}
+            if (store.active) store.refresh()
         }
     }
 
@@ -114,11 +136,11 @@ Singleton {
         const f = cacheDir + "/" + id + "-" + Math.round(stamp || 0) + ".jpg"
         run(["sh", "-c", 'mkdir -p "$1" && find "$1" -name "$2-*" ! -path "$3" -delete; [ -s "$3" ] || { curl -sSf --max-time 30 -H "X-Barch-Token: $4" -o "$3.$$" "$5" && mv -f "$3.$$" "$3"; } || { rm -f "$3.$$"; exit 1; }',
              "sh", cacheDir, id, f, token, url + "/api/jobs/" + id + "/cover"], (out, err, code) => {
-            if (store.selected === id) store.coverFile = code === 0 ? "file://" + f : ""
+            if (store.selected === id) store.coverFile = code === 0 ? store.fileUrl(f) : ""
         })
     }
     Timer {   // the pipeline works on its own (Lidarr, scans): follow it while the window is open
-        interval: 8000; running: store.configured; repeat: true
+        interval: 8000; running: store.configured && store.active; repeat: true
         onTriggered: store.refresh()
     }
 
@@ -132,6 +154,14 @@ Singleton {
     // in a header) or a URL; the pipeline checks it (square, >= 500 px) and keeps it with the job
     function pickJobCover(id) {
         const start = home + "/Downloads/"
+        if (windows) {
+            run(["powershell", "-NoProfile", "-STA", "-Command",
+                 "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = 'Cover for the album'; " +
+                 "$d.Filter = 'Images|*.png;*.jpg;*.jpeg;*.webp'; $d.InitialDirectory = [Environment]::GetFolderPath('UserProfile') + '\\Downloads'; " +
+                 "if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.FileName } else { exit 1 }"],
+                (out, err, code) => { const f = out.trim().replace(/\\/g, "/"); if (code === 0 && f) uploadJobCover(id, f) })
+            return
+        }
         run(["zenity", "--file-selection", "--title=Cover for " + id, "--file-filter=Images | *.png *.jpg *.jpeg *.webp", "--filename=" + start],
             (out, err, code) => { const f = out.trim(); if (code === 0 && f) uploadJobCover(id, f) })
     }
@@ -184,9 +214,9 @@ Singleton {
     function coverImage(folder, which, stamp, cb) {
         const f = cacheDir + "/lib-" + Qt.md5(folder) + "-" + which + "-" + Math.round(stamp || 0) + ".jpg"
         run(["sh", "-c", 'mkdir -p "$1"; [ -s "$2" ] || { curl -sSf --max-time 30 -G -H "X-Barch-Token: $3" --data-urlencode "folder=$4" -d "which=$5" -o "$2.$$" "$6" && mv -f "$2.$$" "$2"; } || { rm -f "$2.$$"; exit 1; }',
-             "sh", cacheDir, f, token, folder, which, url + "/api/covers/image"], (out, err, code) => cb(code === 0 ? "file://" + f : ""))
+             "sh", cacheDir, f, token, folder, which, url + "/api/covers/image"], (out, err, code) => cb(code === 0 ? store.fileUrl(f) : ""))
     }
-    Timer { interval: 4000; running: store.configured && (store.covers.running !== "" || store.covers.queued > 0); repeat: true; onTriggered: store.refreshCovers() }
+    Timer { interval: 4000; running: store.configured && store.active && (store.covers.running !== "" || store.covers.queued > 0); repeat: true; onTriggered: store.refreshCovers() }
     function pickCover(folder, i) { api("POST", "/api/covers/pick", { folder: folder, alt: i }, d => { say(d.result); refreshCovers() }) }
 
     // Claude on one album's cover (barch music covers ask): folder -> { running, text, bad }
@@ -256,7 +286,7 @@ Singleton {
     property var artistsData: ({ counts: {}, artists: [] })
     readonly property var decideStates: ["missing", "suspect"]
     readonly property int artistsToDecide: (artistsData.artists || []).filter(a => decideStates.indexOf(a.state) !== -1).length
-    Timer { interval: 60000; running: store.configured; repeat: true; triggeredOnStart: true; onTriggered: store.refreshArtists() }
+    Timer { interval: 60000; running: store.configured && store.active; repeat: true; triggeredOnStart: true; onTriggered: store.refreshArtists() }
     function refreshArtists() { api("GET", "/api/artists", null, d => { if (JSON.stringify(d) !== JSON.stringify(artistsData)) artistsData = d }, true) }
     // candidates for a folder (who its albums credit first) or a name typed: cb(d) with { query, tied, candidates }
     function artistCandidates(folder, q, cb) {

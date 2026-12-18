@@ -2,6 +2,8 @@
 //
 //   barch-control [--page torrents/overview] [--grab file.png]    --grab: draw, save a picture, quit
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFile>
 #include <QDebug>
 #include <QFont>
 #include <QFontDatabase>
@@ -28,10 +30,21 @@ int main(int argc, char *argv[]) {
     QFont::insertSubstitutions("SF Pro Text", {"Segoe UI Variable Text", "Segoe UI"});
 #endif
 
+    // the Video section runs the repo's video.py (it finds server/video next to it): this program runs from
+    // <repo>/control/build/<preset>[/dist]
+    if (!qEnvironmentVariableIsSet("BARCH_VIDEO_PY")) {
+        QDir d(QCoreApplication::applicationDirPath());
+        for (int i = 0; i < 5; ++i) {
+            const QString f = d.absoluteFilePath("quickshell/.config/quickshell/video/video.py");
+            if (QFile::exists(f)) { qputenv("BARCH_VIDEO_PY", QDir::toNativeSeparators(f).toUtf8()); break; }
+            if (!d.cdUp()) break;
+        }
+    }
+
     QCommandLineParser args;
     args.addHelpOption();
     args.addVersionOption();
-    args.addOption({"page", "Page to open: torrents/overview, torrents/sources, torrents/torrents, house/nas, house/firewalls, house/history, machine/psu, machine/lighting, machine/screen, machine/keys.", "page"});
+    args.addOption({"page", "Page to open: torrents/overview, torrents/sources, torrents/torrents, music/review, music/albums, music/covers, music/library, music/artists, music/lidarr, video/search, video/movies, video/series, video/downloads, video/dub, house/nas, house/firewalls, house/history, machine/psu, machine/lighting, machine/screen, machine/keys.", "page"});
     args.addOption({"grab", "Draw the window, save it as a picture and quit.", "file"});
     args.process(app);
 

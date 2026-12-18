@@ -17,6 +17,21 @@ Window {
             { id: "sources", label: "Sources", icon: "󰒍" },
             { id: "torrents", label: "All torrents", icon: "󰈙" }
         ] },
+        { id: "music", label: "Music", pages: [
+            { id: "review", label: "Review", icon: "󰀦" },
+            { id: "albums", label: "Albums", icon: "󰀥" },
+            { id: "covers", label: "Covers", icon: "󰋩" },
+            { id: "library", label: "Library", icon: "󰌱" },
+            { id: "artists", label: "Artists", icon: "󰠃" },
+            { id: "lidarr", label: "Lidarr & scan", icon: "󰒓" }
+        ] },
+        { id: "video", label: "Video", pages: [
+            { id: "search", label: "Search", icon: "󰍉" },
+            { id: "movies", label: "Movies", icon: "󰎁" },
+            { id: "series", label: "Series", icon: "󰟞" },
+            { id: "downloads", label: "Downloads", icon: "󰇚" },
+            { id: "dub", label: "PT-BR dub", icon: "󰗊" }
+        ] },
         { id: "house", label: "House", pages: [
             { id: "nas", label: "NAS", icon: "\u{F048B}" },
             { id: "firewalls", label: "Firewalls", icon: "\u{F0498}" },
@@ -67,41 +82,56 @@ Window {
                     Text { text: "󰒓"; color: Ui.accent; font.family: Ui.iconFont; font.pixelSize: 22 }
                     Text { text: "BArch Control"; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize + 2; font.bold: true }
                 }
-                Repeater {
-                    model: win.sections
+                // the pages scroll when they do not fit the window's height
+                Flickable {
+                    id: navList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentHeight: navColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
                     ColumnLayout {
-                        id: group
-                        required property var modelData
-                        Layout.fillWidth: true
+                        id: navColumn
+                        width: navList.width
                         spacing: 2
-                        Text {
-                            Layout.leftMargin: 10; Layout.topMargin: 6; Layout.bottomMargin: 2
-                            text: group.modelData.label
-                            color: Ui.overlay; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2; font.bold: true
-                        }
                         Repeater {
-                            model: group.modelData.pages
-                            NavItem {
+                            model: win.sections
+                            ColumnLayout {
+                                id: group
                                 required property var modelData
-                                label: modelData.label
-                                icon: modelData.icon
-                                current: win.section === group.modelData.id && win.page === modelData.id
-                                onPicked: win.open(group.modelData.id + "/" + modelData.id)
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    Layout.leftMargin: 10; Layout.topMargin: 6; Layout.bottomMargin: 2
+                                    text: group.modelData.label
+                                    color: Ui.overlay; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2; font.bold: true
+                                }
+                                Repeater {
+                                    model: group.modelData.pages
+                                    NavItem {
+                                        required property var modelData
+                                        label: modelData.label
+                                        icon: modelData.icon
+                                        current: win.section === group.modelData.id && win.page === modelData.id
+                                        onPicked: win.open(group.modelData.id + "/" + modelData.id)
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
         }
         Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Ui.surface }
         Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: win.section === "house" ? houseC : win.section === "look" ? (win.page === "wallpaper" ? wallpaperC : themeC) : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "screen" ? screenC : win.page === "keys" ? keysC : psuC
+            sourceComponent: win.section === "music" ? musicC : win.section === "video" ? videoC : win.section === "house" ? houseC : win.section === "look" ? (win.page === "wallpaper" ? wallpaperC : themeC) : win.section !== "machine" ? torrentsC : win.page === "lighting" ? lightingC : win.page === "screen" ? screenC : win.page === "keys" ? keysC : psuC
         }
     }
     Component { id: houseC; HouseSection { page: win.page; title: win.pageLabel } }
+    Component { id: musicC; MusicSection { page: win.page; title: win.pageLabel } }
+    Component { id: videoC; VideoSection { page: win.page; title: win.pageLabel; onNavigate: p => win.open("video/" + p) } }
     Component { id: psuC; PsuPage { title: win.pageLabel } }
     Component { id: lightingC; LightingPage { title: win.pageLabel } }
     Component { id: screenC; ScreenPage { title: win.pageLabel } }
