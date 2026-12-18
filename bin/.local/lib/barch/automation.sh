@@ -123,6 +123,18 @@ cmd_psu() {
   esac
 }
 
+# mouse status: agent/mouse.py reads the Scimitar's battery over USB (Linux, read only) and writes mouse.json
+cmd_mouse() {
+  local sub=${1:-status}
+  (($#)) && shift
+  need python3
+  case $sub in
+    status) if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/mouse.py" status --json | jq .; return "${PIPESTATUS[0]}"
+            else python3 -I "$REPO/agent/mouse.py" status; fi ;;
+    *) usage_error "mouse status" ;;
+  esac
+}
+
 # fw status|clients|blocked|setup: agent/pfsense.py prints the snapshot itself (text, or JSON with --json)
 cmd_fw() {
   local sub=${1:-status}

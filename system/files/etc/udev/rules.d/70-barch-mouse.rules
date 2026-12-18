@@ -1,0 +1,6 @@
+# Corsair Scimitar Elite Wireless SE: its Slipstream receiver (2b00) and the mouse on its cable (2b22). Their hidraw for
+# the user of the local session, so agent/mouse.py (barch mouse, the bar's battery) reads it without root. Before
+# 73-seat-late.rules, which is what makes uaccess work. Whoever can open the device can also write to it;
+# agent/mouse.py only reads.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="2b00", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="2b22", TAG+="uaccess"

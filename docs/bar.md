@@ -78,7 +78,8 @@ The main pieces:
   Center's). A tray icon with the total, only while there is something; the panel lists each source with
   an **Open** to the right app or Center page. `inbox.sh` asks every source with a timeout every 2 minutes,
   so the NAS asleep only hides its lines (the panel says what was not reachable). On Windows `barch-inbox` (`control/`)
-  is its music and video half: the same count in the tray, a click opens BArch Control's page, a notification when it grows.
+  is its music and video half: the same count in the tray, a click opens BArch Control's page, a notification when it grows;
+  it also counts the Scimitar's battery as one thing to do at 20% or under (the mouse widget's job here).
 - **System health:** `.pacnew` files, failed services, TPM fallback warning, the daily backup (failed
   or more than two days old), the local disks ([agent.md](agent.md#automation)) and a monthly cleanup. **Automation** (`barch-events`, see [agent.md](agent.md#automation)):
   metrics history, the event log and the rules of `agent/rules.json` (disk full, VPN dropped,
@@ -115,4 +116,7 @@ The main pieces:
   controller is connected, its icon and battery read from BlueZ, the emptiest one when there are
   several; click for each one's battery, **Vibrate** (to tell which is which; `rumble.py` plays an
   FF_RUMBLE effect on its `/dev/input` node, reachable through logind's ACL) and **Disconnect**;
-  right-click vibrates; a notification when a battery reaches 15%, once per discharge; `barch gamepad`).
+  right-click vibrates; a notification when a battery reaches 15%, once per discharge; `barch gamepad`); the Corsair
+  Scimitar (`mouse/`: shown while the mouse answers, through its receiver or on its cable with a bolt for charging;
+  `barch mouse status` every 2 minutes, `agent/mouse.py` reading its hidraw with the udev rule `70-barch-mouse.rules`
+  of `system/`; a notification at 20% and at 10%, once each per discharge; a click reads it now).

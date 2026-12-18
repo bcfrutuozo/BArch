@@ -1,12 +1,14 @@
 // What barch-lightsd does: the NZXT keyboard, the Corsair mouse, the MSI board with what hangs on its headers, the MSI
 // fan hub, the ASUS graphics card and the G.Skill memory in the color of rgb.json, and the mouse's bound buttons
 // (keyengine.h). It sleeps until a file or the theme changes, one of those buttons is pressed, a device is plugged in,
-// the mouse wakes up or the machine does; every ten seconds it asks the mouse whether it is still ours. The memory
-// needs Administrator (PawnIO): BArch Control starts it through the "BArch Lights" task, which runs it elevated.
+// the mouse wakes up or the machine does; every ten seconds it asks the mouse whether it is still ours, and its
+// battery (mousestate.h). The memory needs Administrator (PawnIO): BArch Control starts it through the "BArch Lights"
+// task, which runs it elevated.
 #pragma once
 #include "corsair.h"
 #include "effect.h"
 #include "keyengine.h"
+#include "mousestate.h"
 #include "sysload.h"
 
 #include <optional>
@@ -41,6 +43,7 @@ signals:
 private:
     void paintMachine(const effect::Look &look, bool full);
     bool m_gpuWarned = false, m_dimmsWarned = false;          // said once: the buses do not change
+    mousestate::State m_mouseState;                           // the last written to mouse.json
     std::unique_ptr<SysLoad> m_load;                          // made in this thread, on the first feed
 };
 

@@ -44,6 +44,10 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   `binds.*`). In software mode the side buttons give nothing by themselves, and the wheel's click and the DPI button
   neither once bound (the wheel still clicks where it is bound only for another program), which is why the lights and
   the binds are one switch. They go in with SendInput, not elevated: a program running as administrator does not get them.
+  The page also shows the mouse's battery (both systems): `barch-lightsd` reads it along with its ten-second check and
+  writes `~/.local/state/barch/mouse.json` (`mousestate.h`, covered by `tests/test_mousestate.cpp`; written when it
+  changes and every five minutes, so a reading older than fifteen means the service stopped); on Linux `agent/mouse.py`
+  (`barch mouse status`, run by the bar's mouse widget) writes the same file.
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
@@ -100,7 +104,8 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   The first run registers it at logon (**Start with Windows** in its menu); `barch-claude` again opens the panel.
 - `src/inboxtray/` (`barch-inbox`, Windows, a Widgets tray icon, no QML): what waits for a decision in the music and
   video pipelines, the music and video lines of the bar's Inbox (`quickshell/inbox`, `docs/bar.md`): the music review
-  queue, the library albums to decide, the dub jobs in review. The total on the accent over inbox-arrow-down, only while
+  queue, the library albums to decide, the dub jobs in review; and the Scimitar's battery from `mouse.json`, one thing
+  to do at 20% or under, always in the menu, with a warning at 20% and at 10% once each per discharge. The total on the accent over inbox-arrow-down, only while
   there is something; the tooltip lists each source, a click opens BArch Control on the first one with something (the
   menu on any), and a notification says what grew. Every two minutes with `music.json` and `video.json` (read each
   time); `inbox.h` is the counting, covered by `tests/test_inbox.cpp`. The first run registers it at logon (**Start

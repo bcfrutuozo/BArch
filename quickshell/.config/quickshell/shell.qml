@@ -22,6 +22,7 @@ import "control"
 import "bluetooth"
 import "pods"
 import "gamepad"
+import "mouse"
 import "network"
 import "sysmon"
 import "clipboard"
@@ -452,6 +453,9 @@ ShellRoot {
 
         // Bluetooth gamepads (Xbox controller): only while one is connected
         GamepadWidget {}
+
+        // the Corsair Scimitar's battery (agent/mouse.py): only while the mouse answers
+        MouseWidget {}
 
         // Volume (while it is in use the on-screen pill stays out: the eyes are already here)
         VolumeWidget { onBusyChanged: volumeOsd.quiet = busy }

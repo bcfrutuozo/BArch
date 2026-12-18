@@ -168,6 +168,35 @@ ColumnLayout {
             width: parent.width
             spacing: 12
 
+            // the battery as the lights service (Windows) or barch mouse (Linux) last read it
+            Card {
+                id: battery
+                readonly property var m: Lights.mouse
+                Layout.margins: 12; Layout.bottomMargin: 0
+                title: "Scimitar battery"
+                subtitle: battery.m.known ? (battery.m.link === "cable" ? "on its cable, charging" : "through the receiver") + (battery.m.low ? ": plug its cable in" : "")
+                    : battery.m.text === "not read lately" ? (Lights.direct ? "read by the lights service, which is not running" : "read by the bar's mouse widget (barch mouse status)")
+                    : battery.m.text
+                headerItems: Text {
+                    visible: battery.m.known
+                    text: battery.m.battery + "%"
+                    color: battery.m.low ? Ui.red : Ui.text
+                    font.family: Ui.font; font.pixelSize: Ui.fontSize + 8; font.bold: true
+                }
+                Rectangle {
+                    visible: battery.m.known
+                    Layout.fillWidth: true
+                    implicitHeight: 6
+                    radius: 3
+                    color: Ui.sunken
+                    Rectangle {
+                        width: parent.width * Math.max(0, Math.min(100, battery.m.battery)) / 100
+                        height: parent.height
+                        radius: 3
+                        color: battery.m.low ? Ui.red : battery.m.battery <= 40 ? Ui.yellow : Ui.green
+                    }
+                }
+            }
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 visible: !Lights.direct

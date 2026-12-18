@@ -1,9 +1,11 @@
 // barch-inbox (Windows): what waits for a decision of yours in the music and video pipelines, as the bar's Inbox shows
 // it on Linux (quickshell/inbox): the music review queue, the library albums the MusicBrainz sweep could not tie and
-// the video dub jobs in review. A tray icon with the total, only while there is something (inbox-arrow-down in the
-// taskbar's ink, the count on the accent); its tooltip lists each source, a click opens BArch Control on the first
-// one, the menu on any; a notification says what grew. Asks every two minutes with the URLs and tokens of
-// ~/.config/barch/music.json and video.json (read again each time); a NAS asleep only leaves the icon as it was.
+// the video dub jobs in review; and the Scimitar's battery, one thing to do while it is at 20 % or under (as
+// barch-lightsd last read it, mousestate.h). A tray icon with the total, only while there is something
+// (inbox-arrow-down in the taskbar's ink, the count on the accent); its tooltip lists each source, a click opens BArch
+// Control on the first one, the menu on any (the battery is always there); a notification says what grew, and when the
+// battery reaches 20 % and 10 %. Asks every two minutes with the URLs and tokens of ~/.config/barch/music.json and
+// video.json (read again each time); a NAS asleep only leaves the icon as it was.
 //
 //   barch-inbox          with one already running, asks again now
 #include "inbox.h"
@@ -11,6 +13,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
@@ -100,6 +103,9 @@ int main(int argc, char *argv[]) {
     QList<inbox::Source> shown = inbox::sources();
     QList<inbox::Source> last;          // the last answer, for what grew (empty before the first)
     bool anyAnswer = false;
+    mousestate::State mouse;
+    int mouseWarned = 0;          // the battery warning given this discharge (mousestate::warn)
+    QString messagePage;          // what the last notification is about
 
     // BArch Control, next to this program, on a page
     const auto openPage = [](const QString &page) {
@@ -136,7 +142,8 @@ int main(int argc, char *argv[]) {
         const int total = inbox::total(shown);
         for (int i = 0; i < shown.size(); ++i) {
             const inbox::Source &s = shown[i];
-            lines[i]->setText(s.ok ? QString("%1  %2").arg(s.label).arg(s.count) : s.label + "  (no answer)");
+            if (s.local) lines[i]->setText(s.label + "  " + s.detail);
+            else lines[i]->setText(s.ok ? QString("%1  %2").arg(s.label).arg(s.count) : s.label + "  (no answer)");
         }
         tray.setIcon(drawIcon(total, look.accent()));
         tray.setToolTip(inbox::tooltip(shown, anyAnswer));
@@ -147,15 +154,22 @@ int main(int argc, char *argv[]) {
     int pending = 0;
     QList<inbox::Source> round;
     const auto finish = [&] {
-        anyAnswer = std::any_of(round.begin(), round.end(), [](const inbox::Source &s) { return s.ok; });
+        anyAnswer = std::any_of(round.begin(), round.end(), [](const inbox::Source &s) { return s.ok && !s.local; });
         for (int i = 0; i < round.size(); ++i)
-            if (!round[i].ok) round[i].count = shown[i].count;          // its last count, still shown
+            if (!round[i].ok && !round[i].local) round[i].count = shown[i].count;          // its last count, still shown
         const QStringList news = inbox::grown(last, round);
         shown = round;
         last = round;
         paint();
-        if (!news.isEmpty() && tray.isVisible())
+        int say = 0;
+        mouseWarned = mousestate::warn(mouseWarned, mouse, QDateTime::currentSecsSinceEpoch(), &say);
+        if (say && tray.isVisible()) {
+            messagePage = "machine/keys";
+            tray.showMessage("Scimitar", mousestate::warning(mouse), QSystemTrayIcon::Warning, 15000);
+        } else if (!news.isEmpty() && tray.isVisible()) {
+            messagePage = inbox::firstPage(shown);
             tray.showMessage("Waiting for you", news.join("\n"), QSystemTrayIcon::Information, 10000);
+        }
     };
     const auto ask = [&](int index, const QString &url, const QString &token, const QString &path,
                          int (*count)(const QJsonObject &, bool *)) {
@@ -179,6 +193,8 @@ int main(int argc, char *argv[]) {
     std::function<void()> refreshNow = [&] {
         if (pending > 0) return;
         round = inbox::sources();
+        mouse = mousestate::read();
+        inbox::fillMouse(round[3], mouse, QDateTime::currentSecsSinceEpoch());
         const QString home = QDir::homePath();
         const QJsonObject music = readJson(home + "/.config/barch/music.json");
         const QJsonObject video = readJson(home + "/.config/barch/video.json").value("pipeline").toObject();
@@ -194,7 +210,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&tray, &QSystemTrayIcon::activated, [&](QSystemTrayIcon::ActivationReason r) {
         if (r == QSystemTrayIcon::Trigger) openPage(inbox::firstPage(shown));
     });
-    QObject::connect(&tray, &QSystemTrayIcon::messageClicked, [&] { openPage(inbox::firstPage(shown)); });
+    QObject::connect(&tray, &QSystemTrayIcon::messageClicked, [&] { openPage(messagePage.isEmpty() ? inbox::firstPage(shown) : messagePage); });
 
     // a hidden window for the second start's message, and the mode's and accent's changes (the icon)
     WNDCLASSW c{};

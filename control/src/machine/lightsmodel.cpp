@@ -1,8 +1,10 @@
 #include "lightsmodel.h"
 
 #include "lightsettings.h"
+#include "mousestate.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -97,11 +99,16 @@ Lights::Lights(QObject *parent) : QObject(parent) {
     const auto look = [this] {
         watch();
         load();
+        loadMouse();          // mouse.json is in the same folder
     };
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, look);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, look);
     QDir().mkpath(QFileInfo(lightsettings::path()).absolutePath());
     watch();
+    loadMouse();
+    m_mouseAge.setInterval(60000);
+    connect(&m_mouseAge, &QTimer::timeout, this, &Lights::loadMouse);
+    m_mouseAge.start();
     if (direct() && m_control) startService();
 }
 
@@ -130,6 +137,16 @@ void Lights::watch() {
     const QFileInfo f(lightsettings::path());
     if (!m_watcher.directories().contains(f.absolutePath())) m_watcher.addPath(f.absolutePath());
     if (f.exists() && !m_watcher.files().contains(f.absoluteFilePath())) m_watcher.addPath(f.absoluteFilePath());
+}
+
+void Lights::loadMouse() {
+    const mousestate::State s = mousestate::read();
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const QVariantMap m{{"known", mousestate::known(s, now)}, {"low", mousestate::low(s, now)}, {"link", s.link},
+                        {"battery", s.battery}, {"text", mousestate::describe(s, now)}};
+    if (m == m_mouse) return;
+    m_mouse = m;
+    emit mouseChanged();
 }
 
 void Lights::load() {

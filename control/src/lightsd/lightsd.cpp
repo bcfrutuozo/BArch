@@ -4,6 +4,7 @@
 #include "dashboardsettings.h"
 #include "ene.h"
 #include "lightsettings.h"
+#include "mousestate.h"
 #include "msi.h"
 #include "nzxt.h"
 #include "smbus.h"
@@ -164,14 +165,24 @@ void Painter::screenClock(int style, bool hours24) {
     }
 }
 
-// what keeps it in software mode, as the vendors' programs ping it
+// what keeps it in software mode, as the vendors' programs ping it; the battery is read along (mousestate.h)
 void Painter::check() {
+    mousestate::State now;
+    now.at = QDateTime::currentSecsSinceEpoch();
     try {
         auto mouse = corsair::open();
-        if (mouse && mouse->mouse && !corsair::inSoftware(*mouse)) emit lost();
+        if (mouse) now.link = !mouse->mouse ? "asleep" : mouse->receiver() ? "receiver" : "cable";
+        if (mouse && mouse->mouse) {
+            if (!corsair::inSoftware(*mouse)) emit lost();
+            now.battery = corsair::battery(*mouse);
+        }
     } catch (const std::exception &e) {
         qWarning() << "lights: mouse:" << e.what();
+        return;          // nothing learned: what was written ages
     }
+    if (!mousestate::due(m_mouseState, now)) return;
+    if (mousestate::write(now)) m_mouseState = now;
+    else qWarning() << "lights: could not write" << mousestate::path();
 }
 
 // the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used,
