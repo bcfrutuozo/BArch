@@ -1,0 +1,224 @@
+// barch-inbox (Windows): what waits for a decision of yours in the music and video pipelines, as the bar's Inbox shows
+// it on Linux (quickshell/inbox): the music review queue, the library albums the MusicBrainz sweep could not tie and
+// the video dub jobs in review. A tray icon with the total, only while there is something (inbox-arrow-down in the
+// taskbar's ink, the count on the accent); its tooltip lists each source, a click opens BArch Control on the first
+// one, the menu on any; a notification says what grew. Asks every two minutes with the URLs and tokens of
+// ~/.config/barch/music.json and video.json (read again each time); a NAS asleep only leaves the icon as it was.
+//
+//   barch-inbox          with one already running, asks again now
+#include "inbox.h"
+#include "look.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QFontDatabase>
+#include <QJsonDocument>
+#include <QMenu>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QPainter>
+#include <QProcess>
+#include <QSettings>
+#include <QSystemTrayIcon>
+#include <QTimer>
+
+#include <functional>
+#include <memory>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+namespace {
+
+constexpr const wchar_t *kClass = L"BArchInboxSignal";
+constexpr const char *kRun = R"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)";
+constexpr const char *kRunName = "BArchInbox";
+
+QJsonObject readJson(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject{};
+}
+
+// inbox-arrow-down in the taskbar's ink, the total on the accent at its lower right
+QIcon drawIcon(int total, const QColor &accent) {
+    const bool dark = !SystemLook::lightTaskbar();
+    const QColor ink(dark ? "#ffffff" : "#1b1b1b");
+    const QString glyph = QString::fromUcs4(U"\U000F02FB");
+    const QString number = total > 99 ? "99+" : QString::number(total);
+    QIcon icon;
+    for (int size : {16, 20, 24, 32, 40, 48, 64}) {
+        QPixmap pm(size, size);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        QFont f("Symbols Nerd Font");
+        f.setPixelSize(qRound(size * 0.92));
+        p.setFont(f);
+        p.setPen(ink);
+        p.drawText(pm.rect(), Qt::AlignCenter, glyph);
+        // the badge: as tall as 60 % of the icon, wider for more digits
+        const qreal h = size * 0.6, w = std::max(h, h * (0.45 + 0.3 * number.size()));
+        const QRectF badge(size - w, size - h, w, h);
+        p.setPen(Qt::NoPen);
+        p.setBrush(accent);
+        p.drawRoundedRect(badge, h / 2, h / 2);
+        QFont n("Segoe UI");
+        n.setBold(true);
+        n.setPixelSize(qRound(h * (number.size() > 2 ? 0.62 : 0.78)));
+        p.setFont(n);
+        p.setPen(accent.lightnessF() > 0.6 ? QColor("#000000") : QColor("#ffffff"));
+        p.drawText(badge, Qt::AlignCenter, number);
+        p.end();
+        icon.addPixmap(pm);
+    }
+    return icon;
+}
+
+}  // namespace
+
+int main(int argc, char *argv[]) {
+    // one running: a second start only has it ask again
+    const HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\BArchInbox");
+    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (const HWND other = FindWindowW(kClass, nullptr)) PostMessageW(other, WM_APP + 1, 0, 0);
+        return 0;
+    }
+
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("BArch Inbox");
+    QApplication::setQuitOnLastWindowClosed(false);
+    QFontDatabase::addApplicationFont(":/fonts/SymbolsNerdFont-Regular.ttf");
+
+    SystemLook look;
+    QNetworkAccessManager net;
+    QSystemTrayIcon tray;
+    QMenu menu;
+    QList<inbox::Source> shown = inbox::sources();
+    QList<inbox::Source> last;          // the last answer, for what grew (empty before the first)
+    bool anyAnswer = false;
+
+    // BArch Control, next to this program, on a page
+    const auto openPage = [](const QString &page) {
+        QProcess::startDetached(QApplication::applicationDirPath() + "/barch-control.exe", {"--page", page});
+    };
+
+    QList<QAction *> lines;
+    for (const inbox::Source &s : shown) {
+        QAction *a = menu.addAction(s.label);
+        const QString page = s.page;
+        QObject::connect(a, &QAction::triggered, [=] { openPage(page); });
+        lines << a;
+    }
+    menu.addSeparator();
+    QAction *refresh = menu.addAction("Refresh");
+    QAction *startup = menu.addAction("Start with Windows");
+    startup->setCheckable(true);
+    menu.addSeparator();
+    QAction *quit = menu.addAction("Quit");
+    tray.setContextMenu(&menu);
+
+    QSettings run(kRun, QSettings::NativeFormat);
+    const QString self = '"' + QDir::toNativeSeparators(QApplication::applicationFilePath()) + '"';
+    QSettings state(QSettings::UserScope, "BArch", "Inbox");
+    if (!state.value("seen").toBool()) {          // the first run registers it at logon, as barch-claude does
+        run.setValue(kRunName, self);
+        state.setValue("seen", true);
+    }
+    startup->setChecked(run.contains(kRunName));
+    QObject::connect(startup, &QAction::toggled, [&](bool on) { on ? run.setValue(kRunName, self) : run.remove(kRunName); });
+    QObject::connect(quit, &QAction::triggered, &app, &QApplication::quit);
+
+    const auto paint = [&] {
+        const int total = inbox::total(shown);
+        for (int i = 0; i < shown.size(); ++i) {
+            const inbox::Source &s = shown[i];
+            lines[i]->setText(s.ok ? QString("%1  %2").arg(s.label).arg(s.count) : s.label + "  (no answer)");
+        }
+        tray.setIcon(drawIcon(total, look.accent()));
+        tray.setToolTip(inbox::tooltip(shown, anyAnswer));
+        tray.setVisible(total > 0);          // as the bar's: only while there is something
+    };
+
+    // one round: the three answers, then the icon; a source that does not answer keeps its last count
+    int pending = 0;
+    QList<inbox::Source> round;
+    const auto finish = [&] {
+        anyAnswer = std::any_of(round.begin(), round.end(), [](const inbox::Source &s) { return s.ok; });
+        for (int i = 0; i < round.size(); ++i)
+            if (!round[i].ok) round[i].count = shown[i].count;          // its last count, still shown
+        const QStringList news = inbox::grown(last, round);
+        shown = round;
+        last = round;
+        paint();
+        if (!news.isEmpty() && tray.isVisible())
+            tray.showMessage("Waiting for you", news.join("\n"), QSystemTrayIcon::Information, 10000);
+    };
+    const auto ask = [&](int index, const QString &url, const QString &token, const QString &path,
+                         int (*count)(const QJsonObject &, bool *)) {
+        if (url.isEmpty() || token.isEmpty()) return;          // not configured: never answers
+        ++pending;
+        QNetworkRequest req(QUrl(url + path));
+        req.setRawHeader("X-Barch-Token", token.toUtf8());
+        req.setTransferTimeout(20000);
+        QNetworkReply *r = net.get(req);
+        QObject::connect(r, &QNetworkReply::finished, [&, r, index, count] {
+            r->deleteLater();
+            if (r->error() == QNetworkReply::NoError) {
+                bool ok = false;
+                const int n = count(QJsonDocument::fromJson(r->readAll()).object(), &ok);
+                round[index].ok = ok;
+                round[index].count = n;
+            }
+            if (--pending == 0) finish();
+        });
+    };
+    std::function<void()> refreshNow = [&] {
+        if (pending > 0) return;
+        round = inbox::sources();
+        const QString home = QDir::homePath();
+        const QJsonObject music = readJson(home + "/.config/barch/music.json");
+        const QJsonObject video = readJson(home + "/.config/barch/video.json").value("pipeline").toObject();
+        const auto strip = [](QString u) { while (u.endsWith('/')) u.chop(1); return u; };
+        const QString mu = strip(music.value("url").toString()), mt = music.value("token").toString();
+        const QString vu = strip(video.value("url").toString()), vt = video.value("token").toString();
+        ask(0, mu, mt, "/api/status", inbox::reviewCount);
+        ask(1, mu, mt, "/api/library/sweep", inbox::decideCount);
+        ask(2, vu, vt, "/api/status", inbox::reviewCount);
+        if (pending == 0) finish();          // nothing configured
+    };
+    QObject::connect(refresh, &QAction::triggered, [&] { refreshNow(); });
+    QObject::connect(&tray, &QSystemTrayIcon::activated, [&](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger) openPage(inbox::firstPage(shown));
+    });
+    QObject::connect(&tray, &QSystemTrayIcon::messageClicked, [&] { openPage(inbox::firstPage(shown)); });
+
+    // a hidden window for the second start's message, and the mode's and accent's changes (the icon)
+    WNDCLASSW c{};
+    static std::function<void()> onAsk, onTheme;
+    onAsk = [&] { refreshNow(); };
+    onTheme = [&] { look.refresh(); paint(); };
+    c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        if (m == WM_APP + 1) onAsk();
+        else if (m == WM_SETTINGCHANGE && l && lstrcmpW(reinterpret_cast<const wchar_t *>(l), L"ImmersiveColorSet") == 0) onTheme();
+        return DefWindowProcW(h, m, w, l);
+    };
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.lpszClassName = kClass;
+    RegisterClassW(&c);
+    CreateWindowExW(0, kClass, L"", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr);
+
+    paint();
+    QTimer every;
+    QObject::connect(&every, &QTimer::timeout, [&] { refreshNow(); });
+    every.start(2 * 60 * 1000);
+    QTimer::singleShot(1500, [&] { refreshNow(); });
+
+    const int rc = QApplication::exec();
+    onAsk = nullptr;
+    onTheme = nullptr;
+    return rc;
+}

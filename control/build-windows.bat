@@ -31,7 +31,11 @@ set CLAUDE=
 tasklist /fi "imagename eq barch-claude.exe" | find /i "barch-claude.exe" >nul && set CLAUDE=1
 if defined CLAUDE (taskkill /f /im barch-claude.exe >nul & ping -n 2 127.0.0.1 >nul)
 copy /y build\windows\barch-claude.exe build\windows\dist\ >nul || (echo error: barch-claude.exe is in use & exit /b 1)
-C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml --qmldir ..\quickshell\.config\quickshell\torrents --qmldir ..\quickshell\.config\quickshell\ui build\windows\dist\barch-control.exe || exit /b 1
+set INBOX=
+tasklist /fi "imagename eq barch-inbox.exe" | find /i "barch-inbox.exe" >nul && set INBOX=1
+if defined INBOX (taskkill /f /im barch-inbox.exe >nul & ping -n 2 127.0.0.1 >nul)
+copy /y build\windows\barch-inbox.exe build\windows\dist\ >nul || (echo error: barch-inbox.exe is in use & exit /b 1)
+C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml --qmldir ..\quickshell\.config\quickshell\torrents --qmldir ..\quickshell\.config\quickshell\music --qmldir ..\quickshell\.config\quickshell\video --qmldir ..\quickshell\.config\quickshell\ui build\windows\dist\barch-control.exe || exit /b 1
 rem barch-claude: the same Qt next to it, plus Widgets (its tray icon)
 C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml\claude build\windows\dist\barch-claude.exe || exit /b 1
 rem the Start menu entry for BArch Control (rewritten each build: follows the repo wherever it is)
@@ -41,4 +45,5 @@ rem through Explorer: not elevated even when this is
 if defined REPORT explorer.exe "%~dp0build\windows\dist\barch-reportd.exe"
 if defined THEME explorer.exe "%~dp0build\windows\dist\barch-theme.exe"
 if defined CLAUDE explorer.exe "%~dp0build\windows\dist\barch-claude.exe"
+if defined INBOX explorer.exe "%~dp0build\windows\dist\barch-inbox.exe"
 exit /b 0

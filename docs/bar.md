@@ -77,7 +77,8 @@ The main pieces:
   attention (these two until dismissed: a **Dismiss** button next to them, the same state as the System
   Center's). A tray icon with the total, only while there is something; the panel lists each source with
   an **Open** to the right app or Center page. `inbox.sh` asks every source with a timeout every 2 minutes,
-  so the NAS asleep only hides its lines (the panel says what was not reachable).
+  so the NAS asleep only hides its lines (the panel says what was not reachable). On Windows `barch-inbox` (`control/`)
+  is its music and video half: the same count in the tray, a click opens BArch Control's page, a notification when it grows.
 - **System health:** `.pacnew` files, failed services, TPM fallback warning, the daily backup (failed
   or more than two days old), the local disks ([agent.md](agent.md#automation)) and a monthly cleanup. **Automation** (`barch-events`, see [agent.md](agent.md#automation)):
   metrics history, the event log and the rules of `agent/rules.json` (disk full, VPN dropped,

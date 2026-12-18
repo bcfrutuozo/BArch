@@ -17,7 +17,8 @@ music_covers_ask() {
   url=$(jq -r .url "$conf"); token=$(jq -r .token "$conf")
   run=$STATE/music-covers/$(date +%Y%m%d-%H%M%S)
   mkdir -p "$run"
-  fetch() { curl -sSf --max-time 60 -G -H "X-Barch-Token: $token" --data-urlencode "folder=$folder" -d "which=$1" -o "$run/$2" "$url/api/covers/image" 2>/dev/null; }
+  # the folder through stdin, not an argument: on Windows that passes the ANSI code page and breaks the accents
+  fetch() { printf %s "$folder" | curl -sSf --max-time 60 -G -H "X-Barch-Token: $token" --data-urlencode "folder@-" -d "which=$1" -o "$run/$2" "$url/api/covers/image" 2>/dev/null; }
   fetch current current.jpg || true
   n=$(jq '.alts // [] | length' <<<"$entry")
   for ((i = 0; i < n; i++)); do fetch "alt:$i" "alt$i.jpg" || true; done

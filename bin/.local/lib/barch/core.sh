@@ -7,6 +7,9 @@ usage_error() { echo "$PROG: $1" >&2; echo "Try '$PROG help'." >&2; exit 2; }
 need() { command -v "$1" >/dev/null || die 3 "$1 not found"; }
 
 need jq
+# Windows' jq (Git Bash) ends its lines with \r\n: an id read with jq -r then carried a \r into URLs. Binary mode
+# writes plain \n there; Linux has no such flag to worry about.
+if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then jq() { command jq -b "$@"; }; fi
 
 # ipc_try <target> <function> [args...] → JSON answer in $OUT, error text in $ERR.
 # Returns 0 ok, 1 refused by the bar, 3 bar not reachable. qs ipc call exits 0 even for

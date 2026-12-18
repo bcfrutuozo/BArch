@@ -10,8 +10,9 @@ video_api() {   # video_api GET|POST <path> [json body]
     die 3 "no pipeline in $conf: run barch video install first"
   fi
   url=$(jq -r .pipeline.url "$conf"); token=$(jq -r .pipeline.token "$conf")
+  # the body goes through stdin: on Windows an argument passes the ANSI code page and an accent was no longer UTF-8
   OUT=$(curl -sS --max-time "${VIDEO_API_TIMEOUT:-60}" -X "$1" -H "X-Barch-Token: $token" -H "Content-Type: application/json" \
-    ${3:+--data "$3"} "$url$2" 2>&1) || die 3 "video pipeline not reachable at $url ($OUT)"
+    ${3:+--data-binary @-} "$url$2" 2>&1 < <(printf %s "${3:-}")) || die 3 "video pipeline not reachable at $url ($OUT)"
   jq -e . >/dev/null 2>&1 <<<"$OUT" || die 3 "video pipeline answered: ${OUT:0:200}"
   [[ $(jq -r '.ok' <<<"$OUT") == true ]] || { [[ $JSON == 1 ]] && jq . <<<"$OUT"; die 1 "$(jq -r '.error // "failed"' <<<"$OUT")"; }
 }

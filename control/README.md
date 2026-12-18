@@ -98,6 +98,13 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   refreshed here: when it has expired, it has Claude Code renew it with a one-word Haiku request, no tools, nothing
   saved, at most once in 30 minutes) every five minutes; `usage.h` turns the answer into what the panel reads, as `usage.py` does.
   The first run registers it at logon (**Start with Windows** in its menu); `barch-claude` again opens the panel.
+- `src/inboxtray/` (`barch-inbox`, Windows, a Widgets tray icon, no QML): what waits for a decision in the music and
+  video pipelines, the music and video lines of the bar's Inbox (`quickshell/inbox`, `docs/bar.md`): the music review
+  queue, the library albums to decide, the dub jobs in review. The total on the accent over inbox-arrow-down, only while
+  there is something; the tooltip lists each source, a click opens BArch Control on the first one with something (the
+  menu on any), and a notification says what grew. Every two minutes with `music.json` and `video.json` (read each
+  time); `inbox.h` is the counting, covered by `tests/test_inbox.cpp`. The first run registers it at logon (**Start
+  with Windows** in its menu); `barch-inbox` again asks now.
 - `dictation/` (Windows, .NET, elevated): Win+D dictation, the Windows half of `docs/voice.md`'s Super+D. Not part of the
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
 - `qml/`: the sidebar and what surrounds a section's pages.
