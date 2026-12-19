@@ -160,8 +160,9 @@ def text(s: dict) -> str:
         return "Scimitar: not plugged in (neither the receiver nor the cable)"
     if s["link"] == "asleep":
         return "Scimitar: the receiver is there, the mouse is off or asleep"
-    how = "on its cable, charging" if s["link"] == "cable" else "through the receiver"
-    return f"Scimitar: {s['battery']}%, {how}"
+    if s["link"] == "cable":          # it always says 100 % there (OpenLinkHub saw the same)
+        return "Scimitar: on its cable, charging"
+    return f"Scimitar: {s['battery']}%, through the receiver"
 
 
 def main(argv: list[str]) -> int:

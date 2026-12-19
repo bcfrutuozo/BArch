@@ -174,17 +174,17 @@ ColumnLayout {
                 readonly property var m: Lights.mouse
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: "Scimitar battery"
-                subtitle: battery.m.known ? (battery.m.link === "cable" ? "on its cable, charging" : "through the receiver") + (battery.m.low ? ": plug its cable in" : "")
+                subtitle: battery.m.known ? (battery.m.link === "cable" ? "on its cable, charging (it tells its level only on the receiver)" : "through the receiver") + (battery.m.low ? ": plug its cable in" : "")
                     : battery.m.text === "not read lately" ? (Lights.direct ? "read by the lights service, which is not running" : "read by the bar's mouse widget (barch mouse status)")
                     : battery.m.text
                 headerItems: Text {
-                    visible: battery.m.known
+                    visible: battery.m.known && battery.m.link !== "cable"          // on the cable it always says 100 %
                     text: battery.m.battery + "%"
                     color: battery.m.low ? Ui.red : Ui.text
                     font.family: Ui.font; font.pixelSize: Ui.fontSize + 8; font.bold: true
                 }
                 Rectangle {
-                    visible: battery.m.known
+                    visible: battery.m.known && battery.m.link !== "cable"
                     Layout.fillWidth: true
                     implicitHeight: 6
                     radius: 3

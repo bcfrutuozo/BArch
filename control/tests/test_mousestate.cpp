@@ -28,7 +28,8 @@ int main() {
     CHECK(!mousestate::known({"asleep", -1, t}, t));
     CHECK(mousestate::low({"receiver", 20, t}, t) && !mousestate::low({"receiver", 21, t}, t));
     CHECK(!mousestate::low({"cable", 5, t}, t));
-    CHECK(mousestate::describe({"cable", 40, t}, t) == "40%, charging");
+    CHECK(mousestate::describe({"cable", 100, t}, t) == "charging");          // the cable always says 100 %
+    CHECK(mousestate::describe({"receiver", 40, t}, t) == "40%");
     CHECK(mousestate::describe({"asleep", -1, t}, t) == "asleep");
     CHECK(mousestate::describe({"none", -1, t}, t) == "not plugged in");
     CHECK(mousestate::describe({"receiver", 40, t}, t + mousestate::kStale) == "not read lately");

@@ -61,6 +61,7 @@ void software(Link &l, uint32_t bound = 0);
 void paint(Link &l, Rgb c);
 bool inSoftware(Link &l);         // false: it went back to its own profile (woke up, plugged again)
 int battery(Link &l);             // percent
+int batteryTenths(Link &l);       // as the mouse says it: tenths of a percent, -1 when short
 void hardware(Link &l);           // back to its own profile, the receiver too
 
 // the events of the receiver or the cable (with the report number first); nullptr: not plugged in, or Linux

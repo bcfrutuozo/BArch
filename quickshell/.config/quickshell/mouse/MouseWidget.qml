@@ -81,6 +81,7 @@ Item {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            visible: root.link !== "cable"          // on its cable the mouse always says 100 %
             text: root.battery + "%"
             color: root.low ? Theme.crit : Theme.fg
             font.family: Theme.font

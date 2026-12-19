@@ -37,7 +37,7 @@ int main() {
     CHECK(s[3].count == 1 && inbox::total(s) == 6 && inbox::tooltip(s, true).contains("Scimitar battery 18%"));
     CHECK(inbox::tooltip(s, false).contains("Scimitar battery 18%"));    // the NAS asleep, the mouse still told
     inbox::fillMouse(s[3], {"cable", 18, now0}, now0);
-    CHECK(s[3].count == 0 && s[3].detail == "18%, charging");
+    CHECK(s[3].count == 0 && s[3].detail == "charging");
     inbox::fillMouse(s[3], {"receiver", 18, now0}, now0 + mousestate::kStale);          // the service stopped
     CHECK(!s[3].ok && s[3].count == 0);
     s[3] = inbox::sources()[3];

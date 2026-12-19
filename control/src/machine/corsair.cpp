@@ -139,10 +139,15 @@ bool inSoftware(Link &l) {
     return a.size() > 3 && a[3] == kSoftwareMode;
 }
 
-int battery(Link &l) {
+int batteryTenths(Link &l) {
     need(l);
     const auto a = ask(*l.dev, report({l.mouse, kGetProperty, kBattery, 0}));
-    return a.size() > 4 ? (a[3] | a[4] << 8) / 10 : -1;
+    return a.size() > 4 ? a[3] | a[4] << 8 : -1;
+}
+
+int battery(Link &l) {
+    const int t = batteryTenths(l);
+    return t < 0 ? -1 : t / 10;
 }
 
 void hardware(Link &l) {

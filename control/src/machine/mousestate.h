@@ -77,13 +77,14 @@ inline QString warning(const State &s) {
     return QStringLiteral("Scimitar battery at %1%: plug its cable in.").arg(std::max(0, s.battery));
 }
 
-// "73%", "73%, charging", "asleep", "not found"... what a line about the mouse says
+// "73%", "charging", "asleep", "not plugged in"... what a line about the mouse says. On its cable the mouse always says
+// 100 % (OpenLinkHub saw the same: 85 % before plugging in, 100 % right after), so no level is shown there
 inline QString describe(const State &s, qint64 now) {
     if (!fresh(s, now)) return QStringLiteral("not read lately");
     if (s.link == "asleep") return QStringLiteral("asleep");
     if (s.link == "none") return QStringLiteral("not plugged in");
-    const QString pct = s.battery >= 0 ? QStringLiteral("%1%").arg(s.battery) : QStringLiteral("?");
-    return s.link == "cable" ? pct + QStringLiteral(", charging") : pct;
+    if (s.link == "cable") return QStringLiteral("charging");
+    return s.battery >= 0 ? QStringLiteral("%1%").arg(s.battery) : QStringLiteral("?");
 }
 
 }  // namespace mousestate

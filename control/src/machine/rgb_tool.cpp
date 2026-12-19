@@ -46,8 +46,9 @@ static int show() {
         if (!l) std::puts("Scimitar Elite Wireless SE: not found");
         else if (!l->mouse) std::puts("Scimitar Elite Wireless SE: receiver found, the mouse is off or asleep");
         else {
-            std::printf("Scimitar Elite Wireless SE: %s, battery %d%%, %s\n", l->receiver() ? "through the receiver" : "on its cable",
-                        corsair::battery(*l), corsair::inSoftware(*l) ? "software mode" : "its own profile");
+            const int tenths = corsair::batteryTenths(*l);
+            std::printf("Scimitar Elite Wireless SE: %s, battery %d.%d%%, %s\n", l->receiver() ? "through the receiver" : "on its cable",
+                        tenths / 10, tenths % 10, corsair::inSoftware(*l) ? "software mode" : "its own profile");
             seen++;
         }
     } catch (const std::exception &e) {
