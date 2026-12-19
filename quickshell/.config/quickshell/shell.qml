@@ -110,7 +110,7 @@ ShellRoot {
     onTriggered: oled.tick++
   }
 
-  // ---- Ilha: cápsula arredondada que cresce conforme o conteúdo ----
+  // ---- Ilha: retângulo de cantos justos (Theme.islandRadius) que cresce conforme o conteúdo ----
   component Island: Rectangle {
     default property alias content: row.data
     property int padding: 14
@@ -118,7 +118,7 @@ ShellRoot {
 
     implicitHeight: Theme.islandHeight
     implicitWidth: row.implicitWidth + padding * 2
-    radius: height / 2
+    radius: Theme.islandRadius
     color: Theme.base
     border.color: Theme.surface
     border.width: 1
@@ -176,6 +176,7 @@ ShellRoot {
 
       // ================= ESQUERDA: workspaces + janela ativa =================
       Row {
+        id: leftRow
         anchors.left: parent.left
         anchors.leftMargin: Theme.gap
         anchors.bottom: parent.bottom
@@ -234,7 +235,7 @@ ShellRoot {
               visible: modelData.id > 0          // esconde workspaces especiais
               implicitHeight: 20
               implicitWidth: Math.max(modelData.focused ? 38 : 20, wsRow.implicitWidth + 14)
-              radius: 10
+              radius: 4
               // workspace ativo em contorno (a pílula preenchida era o maior bloco fixo da barra)
               color: wsMouse.containsMouse ? Theme.surface : "transparent"
               border.width: modelData.focused ? 1.5 : 0
@@ -320,7 +321,8 @@ ShellRoot {
             text: titleIsland.title
             color: Theme.subtext
             elide: Text.ElideRight
-            Layout.maximumWidth: 420
+            // never reaches the clock: what is left between the workspaces and the clock island
+            Layout.maximumWidth: Math.max(80, Math.min(420, clockIsland.x - Theme.gap - leftRow.x - wsIsland.width - leftRow.spacing - titleIsland.padding * 2))
           }
         }
       }
@@ -328,7 +330,8 @@ ShellRoot {
       // ================= CENTRO: relógio =================
       Island {
         id: clockIsland
-        anchors.horizontalCenter: parent.horizontalCenter
+        // centered, but slides left when the right island grows into it (it used to sit on top)
+        x: Math.max(Theme.gap, Math.min((parent.width - width) / 2, rightIsland.x - Theme.gap - width))
         anchors.bottom: parent.bottom
         transform: Translate { x: oled.shiftX; y: oled.shiftY }
 

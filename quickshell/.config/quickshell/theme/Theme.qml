@@ -244,6 +244,7 @@ Singleton {
 
     // ================= forma =================
     readonly property int islandHeight: 32
+    readonly property int islandRadius: 6   // tight corners, no longer a pill (height / 2)
     readonly property int gap: 8            // distância das ilhas até as bordas da tela
     readonly property int popupRadius: 14
     readonly property int popupGap: 14     // distância entre a ilha e o painel que abre embaixo dela
