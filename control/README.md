@@ -51,7 +51,10 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
-  seconds, one average a minute (with minimum and maximum) to the collector. The collector's events come back as Windows
+  seconds and the graphics card every second (`gpusample.*`, NVML: `gpu.clock`, `gpu.mem_clock`, `gpu.power`, `gpu.temp`,
+  `gpu.util`, `gpu.vram_pct`, `gpu.pstate`, the names of `agent/events.py` on Linux; `gpu.errors`, the nvlddmkm errors and
+  Display 4101 recoveries in the System log, so a crash shows next to the clock it ran at), one average a minute (with
+  minimum and maximum) to the collector. History draws them under "GPU clock", "GPU clock, peaks" and "GPU driver errors". The collector's events come back as Windows
   notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
 - `src/gpu/` (`barch-gpu`, Windows and Linux, no Qt, nothing left running): the graphics card's clock offsets and clock
   limit, in place of Afterburner: the offsets through NVAPI on Windows and NVML on Linux (as LACT does), the limit

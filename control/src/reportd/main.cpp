@@ -1,10 +1,12 @@
 // barch-reportd (Windows): what this PC says of itself to the collector on the NAS (server/collector), with no window:
-// the power supply, read every five seconds and sent as one average a minute with its minimum and maximum; what is wrong
+// the power supply, read every five seconds, and the graphics card every second (src/reportd/gpusample.h: clock, power,
+// temperature, the driver's errors), sent as one average a minute with its minimum and maximum; what is wrong
 // with it (a 12V-2x6 wire overloaded or uneven, its own protection, heat, its silence) is said at once, as on Linux.
 // Nothing is written to the disk; while the NAS does not answer the minutes wait in memory, a day of them at most.
 // The collector's events (the NAS, the firewalls) come back as Windows notifications, and so does its silence: it runs on
 // the NAS, so nobody else can say the NAS is gone. Only what was already said is kept (notices.json, on a new event).
 // BArch Control starts it and registers it at logon (History, "This PC"). On Linux barch-events knows the machine.
+#include "gpusample.h"
 #include "minute.h"
 #include "notices.h"
 #include "psu.h"
@@ -30,6 +32,7 @@
 namespace {
 
 constexpr int kEveryMs = 5000;
+constexpr int kGpuEveryMs = 1000;          // a clock spike before a crash lasts little
 constexpr int kAbsentMs = 60000;         // no PSU there: asked less
 constexpr size_t kKeep = 1440;
 constexpr size_t kBatch = 200;
@@ -48,20 +51,32 @@ public:
     Reporter() {
         m_timer.setTimerType(Qt::CoarseTimer);
         connect(&m_timer, &QTimer::timeout, this, &Reporter::tick);
+        m_gpuTimer.setTimerType(Qt::PreciseTimer);
+        connect(&m_gpuTimer, &QTimer::timeout, this, [this] {
+            roll(QDateTime::currentSecsSinceEpoch());
+            m_minute.add(m_gpu.sample());
+        });
         loadSeen();
         m_timer.start(kEveryMs);
+        m_gpuTimer.start(kGpuEveryMs);
         tick();
     }
 
 private:
-    void tick() {
-        const int64_t now = QDateTime::currentSecsSinceEpoch(), minute = report::minuteOf(now);
-        if (m_minute.ts && m_minute.ts != minute) {          // one with no readings still says the PC was on
+    // a new minute: the last one goes in the queue (one with no readings still says the PC was on)
+    void roll(int64_t now) {
+        const int64_t minute = report::minuteOf(now);
+        if (m_minute.ts && m_minute.ts != minute) {
             m_queue.push_back(m_minute);
             if (m_queue.size() > kKeep) m_queue.pop_front();
             m_minute = {};
         }
         m_minute.ts = minute;
+    }
+
+    void tick() {
+        const int64_t now = QDateTime::currentSecsSinceEpoch();
+        roll(now);
         int wait = kEveryMs;
         try {
             const auto snap = psu::summarize(psu::read(false));
@@ -164,6 +179,8 @@ private:
 
     QNetworkAccessManager m_net;
     QTimer m_timer;
+    QTimer m_gpuTimer;
+    GpuSample m_gpu;
     report::Minute m_minute;
     psu::Watch m_psu;
     std::deque<report::Minute> m_queue;

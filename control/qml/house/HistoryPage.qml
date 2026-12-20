@@ -169,6 +169,10 @@ Item {
                 MetricChart { title: "Power, peaks"; subtitle: "the highest reading of each moment"; peaks: true; unit: "W"; decimals: 0; metrics: ["psu.out_w", "psu.c" + page.gpuCable + ".watts"]; labels: ["to the PC", "GPU cable"] }
                 MetricChart { title: "GPU cable, per wire"; subtitle: "peaks; a wire is rated 9.5 A"; peaks: true; unit: "A"; decimals: 2; metrics: [1, 2, 3, 4, 5, 6].map(i => "psu.c" + page.gpuCable + ".p" + i); labels: ["1", "2", "3", "4", "5", "6"] }
                 MetricChart { title: "Power supply temperature"; unit: "°C"; decimals: 0; metrics: ["psu.temp"] }
+                MetricChart { title: "GPU clock"; subtitle: "this PC, read every second"; unit: "MHz"; decimals: 0; metrics: ["gpu.clock"]; labels: ["core"] }
+                MetricChart { title: "GPU clock, peaks"; subtitle: "the highest reading of each moment"; peaks: true; unit: "MHz"; decimals: 0; metrics: ["gpu.clock"]; labels: ["core"] }
+                MetricChart { title: "GPU power and temperature"; unit: ""; decimals: 0; metrics: ["gpu.power", "gpu.temp", "gpu.util"]; labels: ["W", "°C", "use %"] }
+                MetricChart { title: "GPU driver errors"; subtitle: "nvlddmkm errors and recoveries (Display 4101), per moment"; peaks: true; unit: ""; fixedMin: 0; decimals: 0; metrics: ["gpu.errors"]; labels: ["errors"] }
                 MetricChart { title: "NAS load"; source: "nas"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["nas.cpu.pct", "nas.ram.pct"]; labels: ["cpu", "ram"] }
                 MetricChart { title: "NAS, hottest disk"; source: "nas"; unit: "°C"; metrics: ["nas.disk.temp"] }
                 MetricChart {
