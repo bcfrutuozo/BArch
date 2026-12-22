@@ -14,6 +14,7 @@
     "Power supply (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS over USB, read only, `barch psu status`; every interval): psu.pin (a wire of a 12V-2x6 connector over its 9.5 A rating, over 10.5 A or uneven with the others, two samples in a row: connector, wire, amps, spread, reason over|alarm|uneven, text), psu.alert (the PSU's Safeguard+ or a protection flag: what, text), psu.down (it stopped answering: error, text), psu.up.",
     "BArch itself (agent/repo.py, scripts/update.sh, `barch repo status`; once per start of the daemon): repo.update (GitHub has newer commits: behind, branch, text), repo.local (what is only on this machine: branch, text).",
     "Firewalls (agent/pfsense.py, the pfSense REST API of each site in ~/.config/barch/pfsense.json, `barch fw status`; every fw_every_s): fw.down (site, error, text) after three misses, fw.up, fw.auth (the key was refused; left alone for fw_auth_backoff_s), fw.boot (uptime), fw.gateway (name, status, ok yes|no), fw.interface (name, status, up), fw.ipsec (name, up), fw.dnsbl (ok: the DNSBL stopped answering its virtual IP for a blocked domain), fw.client (a MAC never seen on that site took a lease: mac, ip, hostname, if, online); every one carries site and text.",
+    "Calendar (agent/agenda.py, the bar's agenda through khal, looked at every 5 s): calendar.soon (calendar_before_s before an event starts, or at once when it was made later than that) and calendar.start (it starts, or did in the last ten minutes: the machine was asleep), once each: title, time, place, minutes, text. All-day events give none.",
     "Metrics: cpu.temp cpu.pct cpu.load1 temp.<hwmon> gpu.temp gpu.util gpu.power gpu.vram_pct gpu.clock gpu.mem_clock gpu.fan ram.pct swap.pct disk.<root|home>.pct claude.session.pct claude.week.pct claude.<model>.pct (the Claude plan's limits as /usage shows them, every claude_every_s; fable today)",
     "disk.<..>.free_gb net.latency_ms vpn.latency_ms vpn.connected pods.<left|right|case>.pct health.issues health.failed_units boot.seconds nas.up nas.cpu.pct nas.ram.pct nas.array.pct nas.pool.pct (the fullest pool) nas.disk.temp (the hottest) nas.disks.bad nas.containers.down nas.containers.updates nas.alerts cert.days (the certificate closest to expiring) fw.<site>.up fw.<site>.cpu.pct fw.<site>.ram.pct fw.<site>.temp fw.<site>.clients fw.<site>.ipsec.up fw.<site>.dnsbl fw.<site>.gw.<gateway>.rtt|loss fw.<site>.blocked (connections the firewall blocked since the last sample) fw.<site>.blocked.<interface> smart.<disk>.temp|wear.pct|spare.pct|media_errors|err_log|unsafe_shutdowns|written_tb (the local disks' SMART, hourly) btrfs.<fs>.errors|scrub.age_d|scrub.errors psu.out_w psu.in_w psu.eff psu.temp psu.fan psu.<12v|5v|3v3>.v|a psu.c<1|2>.max|spread|avg|watts|p1..p6 (a 12V-2x6 connector carrying current).",
     "`barch rules list|test|fire|enable|disable`, `barch events log`, `barch metrics list|series|summary`; the daemon reloads this file by itself."
@@ -596,8 +597,31 @@
       },
       "notify": "Only here: {text}",
       "cooldown": "6h"
+    },
+    {
+      "id": "calendar-soon",
+      "description": "Calendar: ten minutes before an event",
+      "when": {
+        "event": "calendar.soon"
+      },
+      "do": [
+        "for i in 1 2 3 4; do barch notify --app Calendar -- {title} {text} && exit; sleep 4; done; exit 1"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "id": "calendar-start",
+      "description": "Calendar: an event starts",
+      "when": {
+        "event": "calendar.start"
+      },
+      "do": [
+        "for i in 1 2 3 4; do barch notify --app Calendar -- {title} {text} && exit; sleep 4; done; exit 1"
+      ],
+      "cooldown": "0s"
     }
   ],
+  "calendar_before_s": 600,
   "fw_every_s": 300,
   "fw_auth_backoff_s": 3600,
   "scrub_max_days": 45

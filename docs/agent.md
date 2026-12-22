@@ -109,6 +109,8 @@ without any AI:
   `fw.ipsec`, `fw.dnsbl` and `fw.client` (a device never seen before took a lease). In Anonymous Mode
   (and for `anon_grace_s`, 120 s, after it goes off) the NAS, the pfSense and the music/video pipelines are
   not asked at all: the LAN is out of reach on purpose, so a miss there is not a `nas.down`/`fw.down`.
+  The calendar as well (`agent/agenda.py`): `calendar.soon` (ten minutes before an event, `calendar_before_s`) and
+  `calendar.start`, once each, not for all-day events; a daemon back from suspend still gives a start missed by under ten minutes.
 - **Rules** in `agent/rules.json`: `when` is an event name plus regexes on its fields
   (`{"event": "window.open", "class": "^steam_app_"}`) or a metric with `above`/`below` and a
   `clear` value for hysteresis (`{"metric": "disk.root.pct", "above": 90, "clear": 85}` fires once

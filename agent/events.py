@@ -52,6 +52,7 @@ REPORTS = STATE_DIR / "reports"
 BARCH = HOME / ".local/bin/barch"
 
 sys.path.insert(0, str(HERE))        # python -I (the service, barch) leaves the script's folder out
+import agenda  # noqa: E402  agent/agenda.py
 import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
@@ -70,6 +71,7 @@ DEFAULTS = {
     "nas_certs_every_s": 21600,
     "nas_grace_s": 900,          # a container down for less than this is a restart, not a problem
     "cert_warn_days": 10,
+    "calendar_before_s": 600,    # calendar.soon comes this long before an event (agent/agenda.py)
     "fw_every_s": 300,           # the firewalls (agent/pfsense.py)
     "fw_auth_backoff_s": 3600,   # a refused key is not tried again for this long (the API bans a burst)
 }
@@ -1042,6 +1044,26 @@ class Daemon:
                 return
             self.stop.wait(repo.RETRY_S)
 
+    def watch_calendar(self):
+        """In its own thread: the sampling loop may take half a minute, and a notice has its minute."""
+        seen, listed, events, failed = -1.0, 0.0, [], False
+        said = self.rules.state.setdefault("calendar", {})
+        while not self.stop.is_set():
+            try:
+                now = time.time()
+                if agenda.DATA.is_dir() and (agenda.stamp() != seen or now - listed > 600):
+                    seen, listed = agenda.stamp(), now
+                    events = agenda.upcoming()
+                    failed = False
+                for name, data in agenda.due(events, datetime.now(), said, int(self.cfg["calendar_before_s"])):
+                    self.rules.save_state()
+                    self.emit(name, data)
+            except Exception as e:  # noqa: BLE001
+                if not failed:
+                    log("calendar:", e)
+                failed = True
+            self.stop.wait(5)
+
     def sample_fw(self) -> list[tuple[str, float]]:
         """The firewalls through their REST API (agent/pfsense.py; needs ~/.config/barch/pfsense.json,
         `barch fw setup`), each every `fw_every_s`: metrics fw.<site>.* and the events of
@@ -1293,6 +1315,7 @@ class Daemon:
         log(f"{len(self.rules.rules)} rules, sampling every {self.cfg['interval_s']}s → {DB_FILE}")
         threading.Thread(target=self.hypr_thread, daemon=True).start()
         threading.Thread(target=self.watch_repo, daemon=True).start()
+        threading.Thread(target=self.watch_calendar, daemon=True).start()
         self.watch_files(first=True)
         self.emit("startup", {"boot_age_s": int(float(open('/proc/uptime').readline().split()[0]))})
         while not self.stop.is_set():

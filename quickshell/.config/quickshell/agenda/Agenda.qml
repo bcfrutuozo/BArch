@@ -1,6 +1,6 @@
 // Agenda.qml — próximos compromissos embaixo do calendário do relógio.
 //
-// Lê o calendário local com o khal (barch-calendar.timer traz o do servidor de e-mail a cada 15 min):
+// Lê o calendário local com o khal (barch-calendar.timer traz o do servidor de e-mail a cada 5 min):
 //   khal list --json … today <days>d   → uma lista JSON por dia, de hoje em diante
 // Mostra os próximos eventos agrupados por dia e diz ao calendário quais dias têm
 // compromisso (hasEvents), para ele marcar com um ponto.

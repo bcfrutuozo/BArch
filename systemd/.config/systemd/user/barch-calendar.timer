@@ -1,11 +1,12 @@
+# Often: the notice before an event made on the iPhone (agent/agenda.py) needs it here in time.
 [Unit]
-Description=BArch calendar: every 15 minutes
+Description=BArch calendar: every 5 minutes
 
 [Timer]
-OnBootSec=5m
-OnUnitActiveSec=15m
-OnActiveSec=15m
-AccuracySec=1m
+OnBootSec=1m
+OnUnitActiveSec=5m
+OnActiveSec=5m
+AccuracySec=10s
 
 [Install]
 WantedBy=timers.target

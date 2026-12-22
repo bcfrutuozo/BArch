@@ -48,7 +48,8 @@ The main pieces:
   at most, above 80 % for the next hour and a half (from 60 % only a storm cloud beside the temperature);
   the agenda in the clock's calendar: the mail server's calendar, after
   `barch calendar connect` (CalDAV, e.g. `https://mail.example.com/Calendar/Calendar/` on Axigen), brought every
-  15 minutes and each time the panel opens; a click on one of its events edits title, date, times and place there or
+  5 minutes and each time the panel opens, with a notification ten minutes before each event and another when it starts
+  (`barch-events`, rules `calendar-soon` and `calendar-start`); a click on one of its events edits title, date, times and place there or
   deletes it (it asks first), **New event** creates one, and a click on a day of the month above sets the date
   (`agent/calendar_event.py`: straight to the server, refused if it changed meanwhile; not with guests, and a repeating
   one only in title and place). It stops at the first refused password, or fail2ban would ban this desktop;

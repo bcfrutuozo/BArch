@@ -18,7 +18,7 @@ cmd_calendar() {
       (umask 077; mkdir -p "$dir"; printf '%s' "$pass" >"$dir/password"; calendar_config "$url" "$user" >"$dir/config")
       rm -f "$refused" "$status"
       cmd_calendar sync || return
-      echo "Connected: $(find "$data" -name '*.ics' | wc -l) items; the bar follows it every 15 minutes."
+      echo "Connected: $(find "$data" -name '*.ics' | wc -l) items; the bar follows it every 5 minutes."
       ;;
     sync)
       [[ -r $dir/config ]] || { echo "$PROG: no calendar yet: $PROG calendar connect" >&2; return 1; }

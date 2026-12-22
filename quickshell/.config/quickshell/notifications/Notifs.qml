@@ -314,7 +314,9 @@ Singleton {
         return h < 24 ? h + "h" : Math.floor(h / 24) + "d"
     }
 
-    // ícone: a imagem que veio na notificação, o ícone do app, ou o do .desktop
+    // our own notices (barch notify --app) that have a drawing of theirs
+    readonly property var ownIcons: ({ "Calendar": Quickshell.shellDir + "/agenda/calendar.svg" })
+    // ícone: a imagem que veio na notificação, o ícone do app, o do .desktop, ou o nosso
     function iconFor(e) {
         if (e.image) return e.image
         const ic = e.appIcon
@@ -325,6 +327,7 @@ Singleton {
             const d = DesktopEntries.byId(e.desktopEntry)
             if (d && d.icon) return Quickshell.iconPath(d.icon, true)
         }
+        if (ownIcons[e.appName]) return "file://" + ownIcons[e.appName]
         return ""
     }
 

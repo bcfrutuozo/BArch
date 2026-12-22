@@ -330,7 +330,7 @@ Media:
 Calendar:
   calendar connect            the mail server's calendar (CalDAV) in the bar's agenda: asks
                               its address, user and password (kept in ~/.config/barch/calendar)
-  calendar sync               bring it now (a timer does it every 15 minutes, the bar on opening its calendar)
+  calendar sync               bring it now (a timer does it every 5 minutes, the bar on opening its calendar)
   calendar event <uid>        one of its events, as JSON
   calendar edit <uid> [--title=T] [--date=DD/MM/YYYY] [--start=HH:MM] [--end=HH:MM] [--place=P]
                               change it on the server (the iPhone and the webmail follow)
