@@ -27,7 +27,9 @@ The main pieces:
   live; native OpenGL games still need `mangohud %command%`), Screenshot, screen Recording (full screen or region).
 - **Polkit agent** (`Quickshell.Services.Polkit`, no hyprpolkitagent): the password dialog apps get
   when they ask for privileges (`pkexec`, GNOME Disks, …), in the bar's theme.
-- **Own notification server** with history, DND, sounds and app actions; privacy indicator
+- **Own notification server** with history, DND, sounds and app actions (the sound is Windows' own,
+  `~/.local/share/sounds/barch/notify.wav` and an optional `critical.wav`, copied from `C:\Windows\Media` and kept
+  out of the repo; without them the freedesktop theme's); privacy indicator
   (mic, camera, screen sharing); ShadowPlay-style replay (off at login,
   Super+Alt+R turns it on, Alt+F10 saves); **microphone recording** (Super+R starts, Super+R again
   stops: `record/mic.sh`, `pw-record` from the default source into `~/Recording/<date>.wav`, 48 kHz

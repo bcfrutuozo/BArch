@@ -6,7 +6,7 @@ The Godlike came through Amazon Global and **MSI Brasil does not take its RMA**:
 with it has to show up inside Amazon's 30-day return window. So the order is: prove the
 machine under Linux from a USB stick first, migrate the system only after that.
 
-Official manuals: `/mnt/nasfrutuozo/organization/desktops/bcfrutuozo/manuals/` (the Godlike, the
+Official manuals: `/mnt/NASfrutuozo/organization/desktops/bcfrutuozo/manuals/` (the Godlike, the
 Maestro 900R, MSI Center).
 
 ## What the manual says about the ports

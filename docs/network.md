@@ -13,6 +13,12 @@ these instead.
   advertisements, stable-privacy addresses, route metric 100.
 - `25-wireless.network`: Wi-Fi, the same with metric 600, so the cable wins while both are up,
   and the address kept through a 3 s carrier loss when roaming.
+- Both send `ClientIdentifier=mac` (networkd's default is a DUID-based client id). Windows, on the
+  other side of the dual boot, identifies itself by the MAC, and the pfSense's Kea keys leases by
+  client id: with two identities for one MAC, whichever booted last kept the reserved address
+  (.100 cable, .102 Wi-Fi) leased and the other got one from the pool. After changing the client id,
+  delete the old lease in **Status → DHCP Leases** (or wait for it to expire) and
+  `networkctl renew <link>`.
 
 - `30-virbr0.netdev`/`.network`: the VMs' bridge, 192.168.122.1/24 as libvirt had it. networkd
   creates it and serves it: DHCP (`DHCPServer=`, guests get .100–.199), NAT (`IPMasquerade=ipv4`,

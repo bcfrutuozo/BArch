@@ -102,7 +102,7 @@ reusing the widget's own functions.
 - **Music pipeline** (`server/music/`): runs on the NAS in its own container (`barch-music`), not on this machine;
   `barch music install` copies it there. It also serves the **Player's catalog** (`catalog.py`, `/api/catalog`):
   the Player (`quickshell/player`) never scans `/music` itself and plays the files from the share
-  (`/mnt/nasfrutuozo/media/music`) with an mpv of its own (`player/mpv.sh`, never `~/.config/mpv`). The naming rules are in `style.py` and were measured over
+  (`/mnt/NASfrutuozo/media/music`) with an mpv of its own (`player/mpv.sh`, never `~/.config/mpv`). The naming rules are in `style.py` and were measured over
   the whole library: change them only with `tests/test_style.py` passing. Never write to `/music`
   from here (the share is read only for this user); fixes go through scripts run in the container.
 - **Video** (`server/video/`): Recyclarr keeps Radarr/Sonarr's "BArch 4K" profile (2160p HEVC HDR,

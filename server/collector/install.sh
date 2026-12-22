@@ -14,7 +14,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
 NAS_URL=${NAS_URL:-http://100.100.0.10:8341}
 conf_dir=$HOME/.config/barch
 conf=$conf_dir/collector.json
@@ -87,7 +87,7 @@ else
   echo "collector: not running yet: see the container steps below"
 fi
 
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-collector-s6}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-collector-s6}
 stage_srv=/mnt/user/temporary/barch-collector-s6
 seen="$HOME/.cache/barch/collector-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)

@@ -35,6 +35,7 @@ edk2-ovmf
 efibootmgr
 ethtool
 evolution
+f2fs-tools
 fastfetch
 fd
 ffmpegthumbnailer

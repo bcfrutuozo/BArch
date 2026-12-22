@@ -48,9 +48,9 @@ Desktop (through the bar):
   clip export <file> [--crop W:H:X:Y] [--rotate 90|180|270] [--flip h|v|hv] [--from T] [--to T]
                      [-o OUT] [--replace]   the same edit without the window (crop measured on the
                               frame as displayed, after the rotation and the flips); NVENC, HDR10 kept
-  center [<page>]             BArch Center (quickshell/center): the NAS (page nas), the firewalls (firewalls), services and timers (user and
+  center [<page>]             BArch Center (quickshell/center): the NAS (page nas), the firewalls (firewalls), the GPU (gpu), services and timers (user and
                               system), the failures saved by `barch failure`, the agent tasks
-                              and reports, the safety snapshots, health, journal; page: overview|
+                              and reports, the safety snapshots, health, journal; page: overview|nas|firewalls|gpu|
                               services|timers|failures|agent|snapshots|journal
   hdr on|off|status           HDR on the main monitor
   sdr <nits>|status           SDR brightness inside HDR
@@ -294,6 +294,13 @@ Backup (restic, encrypted, to the NAS; list: backup/include.txt in the repo):
   backup restore [SNAPSHOT] <path>... [--target DIR]
                               restore paths (absolute, as they were) from SNAPSHOT (default
                               latest) into DIR (default ~/Restore/<snapshot>, never in place)
+
+Boot stick (the Arch live USB, FAT32, kept on the newest monthly ISO; no root):
+  bootstick status            the stick's Arch version against the mirror's, and the last run
+  bootstick update [--force]  download the newest ISO, check its b2sum and Arch signature, extract it over
+                              the last one on the stick (BIOS files and the rest kept); barch-bootstick.timer
+                              does it daily, a no-op until the 1st's ISO is out or while the stick is away
+  bootstick init <mount>      mark a FAT stick holding an extracted Arch ISO as the boot stick (.barch-bootstick)
 
 Media:
   replay share [file] [--from T] [--to T]

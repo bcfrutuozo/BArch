@@ -2,7 +2,7 @@
 //   catalog: every album of /music with its tracks, read by the pipeline on the NAS (server/music/catalog.py)
 //            and fetched once from its API (~/.config/barch/music.json), kept in ~/.cache/barch/player/catalog.json
 //            and asked again with ?since=<version> (nothing moves over the wire when nothing changed)
-//   files:   played from the NAS share when it is mounted (/mnt/nasfrutuozo/media/music), else streamed from the API
+//   files:   played from the NAS share when it is mounted (/mnt/NASfrutuozo/media/music), else streamed from the API
 //   state:   likes, play counts, the listening history, playlists (hand-made and smart), volume, shuffle, repeat
 //            and the last queue, in ~/.local/state/barch/player/state.json (one JSON, like omaTUNES)
 pragma Singleton
@@ -18,7 +18,7 @@ Singleton {
     readonly property string confPath: home + "/.config/barch/music.json"
     readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || home + "/.cache") + "/barch/player"
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/barch/player"
-    readonly property string mount: Quickshell.env("BARCH_MUSIC_MOUNT") || "/mnt/nasfrutuozo/media/music"
+    readonly property string mount: Quickshell.env("BARCH_MUSIC_MOUNT") || "/mnt/NASfrutuozo/media/music"
     property string url: ""
     property string token: ""
     readonly property bool configured: url !== ""

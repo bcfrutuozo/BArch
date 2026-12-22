@@ -84,9 +84,11 @@ SYSTEM_FILES=(
   /usr/local/bin/barch-disk-health
   /usr/local/bin/numlock
   /usr/local/bin/barch-bt-le
+  /usr/local/bin/barch-bootstick-sign
   /etc/polkit-1/rules.d/50-barch-agent-snapshot.rules
   /etc/polkit-1/rules.d/50-barch-killswitch.rules
   /etc/polkit-1/rules.d/50-barch-net.rules
+  /etc/polkit-1/rules.d/50-barch-bootstick-sign.rules
   "/etc/systemd/network/*"
   /etc/iwd/main.conf
   "/etc/systemd/resolved.conf.d/*"

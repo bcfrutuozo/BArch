@@ -13,6 +13,7 @@ LLMNR=no
 MulticastDNS=no
 
 [DHCPv4]
+ClientIdentifier=mac
 # the cable wins over the Wi-Fi when both are up (the metrics NetworkManager used)
 RouteMetric=100
 UseDomains=yes

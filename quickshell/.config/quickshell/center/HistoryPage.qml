@@ -9,8 +9,6 @@ Item {
     id: page
     property string range: "24h"
     readonly property var ranges: ["1h", "6h", "24h", "7d", "30d"]
-    // "24h" -> seconds: the charts span the whole range, the data sitting where it belongs in it
-    function spanOf(r) { return parseInt(r) * (r.slice(-1) === "d" ? 86400 : 3600) }
     readonly property var s: Store.summary
     readonly property var now: s.now || ({})
     // which of the PSU's two 12V-2x6 outputs the GPU hangs on (agent/psu.py samples only those with current)
@@ -18,60 +16,9 @@ Item {
         const last = n => { const m = Store.metricList.find(x => x.metric === "psu.c" + n + ".max"); return m ? m.ts || 1 : 0 }
         return last(2) > last(1) ? 2 : 1
     }
-    readonly property var seriesColors: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.overlay, Ui.text]
 
     function n(v, d) { return v === null || v === undefined ? "—" : Number(v).toFixed(d === undefined ? 0 : d) }
     function usd(v) { return v === null || v === undefined ? "—" : "US$ " + Number(v).toFixed(2) }
-
-    // a card with a chart of some metrics in the page's range
-    component MetricChart: Card {
-        id: mc
-        property var metrics: []
-        property var labels: []
-        property string unit: ""
-        property real fixedMin: NaN
-        property real fixedMax: NaN
-        property var series: []
-        property int pending: 0
-        property real axisFrom: NaN
-        property real axisTo: NaN
-        Layout.alignment: Qt.AlignTop
-        property int generation: 0
-        // loads overlap (creation, a new range, every refresh of the summary): only the newest one may
-        // publish, and only when all of its own answers are in, or a chart is left with a series missing
-        function load() {
-            if (!metrics.length) { series = []; return }
-            const mine = ++generation
-            const out = new Array(metrics.length)
-            const to = Date.now() / 1000, from = to - page.spanOf(page.range)
-            let left = metrics.length
-            pending = left
-            metrics.forEach((m, i) => Store.series(m, page.range, d => {
-                if (mine !== generation) return
-                out[i] = { label: labels[i] || m, color: page.seriesColors[i % page.seriesColors.length], points: d.points || [] }
-                pending = --left
-                if (left === 0) { axisFrom = from; axisTo = to; series = out }
-            }))
-        }
-        Component.onCompleted: load()
-        Connections { target: page; function onRangeChanged() { mc.load() } }
-        Connections { target: Store; function onSummaryChanged() { if (mc.pending === 0) mc.load() } }
-        onMetricsChanged: load()
-        Chart { Layout.fillWidth: true; series: mc.series; unit: mc.unit; fixedMin: mc.fixedMin; fixedMax: mc.fixedMax; from: mc.axisFrom; to: mc.axisTo }
-        RowLayout {
-            spacing: 14
-            visible: mc.series.length > 1
-            Repeater {
-                model: mc.series
-                RowLayout {
-                    required property var modelData
-                    spacing: 5
-                    Rectangle { width: 10; height: 3; radius: 1; color: parent.modelData.color }
-                    Text { text: parent.modelData.label; color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 3 }
-                }
-            }
-        }
-    }
 
     ScrollView {
         anchors.fill: parent
@@ -168,16 +115,17 @@ Item {
                 Layout.leftMargin: 12; Layout.rightMargin: 12
                 columns: width > 1100 ? 2 : 1
                 columnSpacing: 12; rowSpacing: 12
-                MetricChart { title: "Temperatures"; unit: "°C"; metrics: ["cpu.temp", "gpu.temp", "temp.nvme"]; labels: ["CPU", "GPU", "NVMe"] }
-                MetricChart { title: "Load"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["cpu.pct", "gpu.util", "ram.pct", "gpu.vram_pct"]; labels: ["CPU", "GPU", "RAM", "VRAM"] }
-                MetricChart { title: "GPU power"; unit: "W"; metrics: ["gpu.power"]; labels: ["GPU"] }
-                MetricChart { title: "Power supply"; unit: "W"; fixedMin: 0; metrics: ["psu.in_w", "psu.out_w", "psu.c" + page.gpuCable + ".watts"]; labels: ["from the wall", "to the PC", "GPU cable"] }
-                MetricChart { title: "GPU cable, per wire"; unit: "A"; fixedMin: 0; metrics: [1, 2, 3, 4, 5, 6].map(i => "psu.c" + page.gpuCable + ".p" + i); labels: ["1", "2", "3", "4", "5", "6"] }
-                MetricChart { title: "Network latency"; unit: "ms"; metrics: ["net.latency_ms", "vpn.latency_ms"]; labels: ["ping", "through the VPN"] }
-                MetricChart { title: "Disk"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["disk.root.pct"]; labels: ["/"] }
+                MetricChart { range: page.range; title: "Temperatures"; unit: "°C"; metrics: ["cpu.temp", "gpu.temp", "temp.nvme"]; labels: ["CPU", "GPU", "NVMe"] }
+                MetricChart { range: page.range; title: "Load"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["cpu.pct", "gpu.util", "ram.pct", "gpu.vram_pct"]; labels: ["CPU", "GPU", "RAM", "VRAM"] }
+                MetricChart { range: page.range; title: "GPU power"; unit: "W"; metrics: ["gpu.power"]; labels: ["GPU"] }
+                MetricChart { range: page.range; title: "Power supply"; unit: "W"; fixedMin: 0; metrics: ["psu.in_w", "psu.out_w", "psu.c" + page.gpuCable + ".watts"]; labels: ["from the wall", "to the PC", "GPU cable"] }
+                MetricChart { range: page.range; title: "GPU cable, per wire"; unit: "A"; fixedMin: 0; metrics: [1, 2, 3, 4, 5, 6].map(i => "psu.c" + page.gpuCable + ".p" + i); labels: ["1", "2", "3", "4", "5", "6"] }
+                MetricChart { range: page.range; title: "Network latency"; unit: "ms"; metrics: ["net.latency_ms", "vpn.latency_ms"]; labels: ["ping", "through the VPN"] }
+                MetricChart { range: page.range; title: "Disk"; unit: "%"; fixedMin: 0; fixedMax: 100; metrics: ["disk.root.pct"]; labels: ["/"] }
                 MetricChart {
                     id: anyChart
                     title: "Any metric"
+                    range: page.range
                     property string metric: "cpu.load1"
                     headerItems: [ UiCombo { entries: Store.metricList.map(m => ({ value: m.metric, label: m.metric })); value: anyChart.metric; onPicked: v => { anyChart.metric = v; anyChart.metrics = [v] } } ]
                     metrics: [metric]; labels: [metric]

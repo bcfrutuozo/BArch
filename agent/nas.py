@@ -33,7 +33,7 @@ CONF = Path(os.environ.get("BARCH_NAS_CONF", Path.home() / ".config/barch/nas.js
 # Unraid's myunraid.net certificate chains to Let's Encrypt's "Root YR", which the system store does
 # not carry yet (2026-11): its cross-signature by ISRG Root X1 closes the chain. Harmless once it does.
 EXTRA_CA = HERE / "certs" / "root-yr-by-x1.crt"
-HOMEPAGE = Path(os.environ.get("BARCH_HOMEPAGE_SERVICES", "/mnt/nasfrutuozo/appdata/homepage/services.yaml"))
+HOMEPAGE = Path(os.environ.get("BARCH_HOMEPAGE_SERVICES", "/mnt/NASfrutuozo/appdata/homepage/services.yaml"))
 # what `setup` watches besides the Unraid interface itself; your own endpoints (the reverse proxy,
 # the firewalls, a mail server: "host:port") go in "certs" of nas.json, never in the repo
 DEFAULT_CERTS: list[str] = []

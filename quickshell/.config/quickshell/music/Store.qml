@@ -18,7 +18,7 @@ Singleton {
     property string token: ""
     readonly property bool configured: url !== ""
     readonly property bool windows: Qt.platform.os === "windows"
-    property string share: ""             // music.json's "share" on Windows: where /mnt/nasfrutuozo/media/music is there
+    property string share: ""             // music.json's "share" on Windows: where /mnt/NASfrutuozo/media/music is there
     // false while BArch Control does not show it: nothing is asked of the NAS then
     property bool active: true
     onActiveChanged: if (active && configured) refresh()
@@ -45,7 +45,7 @@ Singleton {
     function openUrl(u) {
         if (!u) return
         if (!windows) { Quickshell.execDetached(["xdg-open", u]); return }
-        const nas = "file:///mnt/nasfrutuozo/media/music/"
+        const nas = "file:///mnt/NASfrutuozo/media/music/"
         if (u.startsWith(nas)) {
             if (!share) { say("no \"share\" in " + confPath + " for the NAS's music folder", true); return }
             const root = share.replace(/\\/g, "/").replace(/\/+$/, "")      // \\server\share\music or Z:\music

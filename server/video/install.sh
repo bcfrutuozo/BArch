@@ -17,7 +17,7 @@
 # the steps that need root or the Unraid UI are printed at the end.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
 NAS_URL=${NAS_URL:-http://100.100.0.10:8339}
 keys=$HOME/.config/barch/video.json
 
@@ -123,7 +123,7 @@ if jq -e .pipeline.token "$keys" >/dev/null 2>&1; then
   done
 fi
 
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-video-s6}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-video-s6}
 stage_srv=/mnt/user/temporary/barch-video-s6
 seen="$HOME/.cache/barch/video-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)

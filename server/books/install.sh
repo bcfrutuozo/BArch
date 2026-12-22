@@ -7,8 +7,8 @@
 #   ./install.sh cleanup    also print the removal of the old Readarr/Calibre setup
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-books}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-books}
 stage_srv=/mnt/user/temporary/barch-books
 tpl=/boot/config/plugins/dockerMan/templates-user
 

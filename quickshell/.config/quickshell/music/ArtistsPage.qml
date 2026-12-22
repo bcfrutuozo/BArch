@@ -173,7 +173,7 @@ Item {
                             spacing: 6
                             UiButton {
                                 visible: !!(page.entry && page.entry.folder); label: "Open folder"; icon: "󰉋"; small: true
-                                onClicked: Store.openUrl("file:///mnt/nasfrutuozo/media/music/" + page.entry.folder)
+                                onClicked: Store.openUrl("file:///mnt/NASfrutuozo/media/music/" + page.entry.folder)
                             }
                             UiButton {
                                 visible: !!(page.entry && page.entry.folder && page.entry.state !== "linked" && page.entry.state !== "skipped")

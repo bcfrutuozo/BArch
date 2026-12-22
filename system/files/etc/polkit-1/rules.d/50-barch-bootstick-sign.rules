@@ -1,0 +1,11 @@
+// Lets wheel users start the boot stick's signing unit, and only its two instances, without a password
+// (barch bootstick update → barch-bootstick-sign@latest.service, then @clean). The unit takes no input from
+// the user: it signs only binaries of the newest Arch ISO, which it downloads and verifies itself.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        subject.isInGroup("wheel") &&
+        action.lookup("verb") === "start" &&
+        /^barch-bootstick-sign@(latest|clean)\.service$/.test(action.lookup("unit"))) {
+        return polkit.Result.YES;
+    }
+});

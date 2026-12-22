@@ -8,7 +8,7 @@ The library is never scanned from here: the pipeline on the NAS keeps a **catalo
 (`server/music/catalog.py`: every album with its tracks' tags, lengths and formats, an album read again only when
 its files change, every 15 min and right after a delivery; `GET /api/catalog`, gzip), the app fetches it once
 (`~/.cache/barch/player/catalog.json`) and asks again with `?since=<version>`, so an album the pipeline delivered
-shows up by itself. The audio comes from the share (`/mnt/nasfrutuozo/media/music`; the covers too: `cover.jpg`, `cover.png`, `folder.jpg`...,
+shows up by itself. The audio comes from the share (`/mnt/NASfrutuozo/media/music`; the covers too: `cover.jpg`, `cover.png`, `folder.jpg`...,
 and an album with only the picture embedded in its tracks gets it from the API) or, when it is
 not mounted, streamed from the API (`/api/catalog/stream`, with Range). Playback is an **mpv** the app starts
 (`player/mpv.sh`: `--no-config`, audio only, gapless, idle) and drives over its JSON IPC socket; mpv holds the

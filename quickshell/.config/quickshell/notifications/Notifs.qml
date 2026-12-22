@@ -10,7 +10,9 @@ pragma Singleton
 //   dnd      não perturbe: nenhum balão nem som; tudo vai direto para o histórico
 //   som      cada notificação toca um som (fora do não perturbe). Respeita o app quando ele
 //            pede silêncio (suppress-sound) ou manda o próprio som (sound-file / sound-name).
-//            Precisa do pacote sound-theme-freedesktop; troque os arquivos em soundNormal/soundCritical.
+//            O som próprio fica fora do repo (é da Microsoft, o repo é público): ~/.local/share/sounds/barch/
+//            notify.wav (o "Windows Notify System Generic.wav" de C:\Windows\Media) e, opcional, critical.wav;
+//            sem eles, o tema freedesktop (pacote sound-theme-freedesktop).
 //
 // Cada entrada do histórico é uma cópia própria da notificação. Enquanto o app mantém a
 // notificação aberta, a entrada também guarda a original (notif) para a imagem e os botões;
@@ -38,8 +40,10 @@ Singleton {
     property bool soundEnabled: true
     property real soundVolume: 1.0          // volume do som (1.0 = normal; até ~2.0 amplifica)
     property string soundDir: "/usr/share/sounds/freedesktop/stereo/"
-    property string soundNormal: soundDir + "message-new-instant.oga"
-    property string soundCritical: soundDir + "complete.oga"
+    property string ownSoundDir: Quickshell.env("HOME") + "/.local/share/sounds/barch/"
+    // candidatos em ordem: toca o primeiro que existir
+    property var soundNormal: [ownSoundDir + "notify.wav", soundDir + "message-new-instant.oga"]
+    property var soundCritical: [ownSoundDir + "critical.wav", ownSoundDir + "notify.wav", soundDir + "complete.oga"]
     property real lastSound: 0
 
     readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/quickshell"
@@ -156,9 +160,9 @@ Singleton {
         if (file.startsWith("file://")) file = file.slice(7)
         if (!file && h["sound-name"])
             file = soundDir + h["sound-name"] + ".oga"
-        if (!file) file = critical ? soundCritical : soundNormal
-        Quickshell.execDetached(["sh", "-c", '[ -f "$1" ] && exec pw-play --volume "$2" "$1"',
-                                 "sh", file, String(soundVolume)])
+        const files = file ? [file] : (critical ? soundCritical : soundNormal)
+        Quickshell.execDetached(["sh", "-c", 'v=$1; shift; for f; do [ -f "$f" ] && exec pw-play --volume "$v" "$f"; done',
+                                 "sh", String(soundVolume)].concat(files))
     }
 
     // ---------- ações ----------

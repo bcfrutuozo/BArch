@@ -1,6 +1,7 @@
 bibata-cursor-theme-bin
 brave-origin-bin
 claude-code
+helium-browser-bin
 limine-mkinitcpio-hook
 limine-snapper-sync
 linux-cachyos

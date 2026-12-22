@@ -12,8 +12,8 @@
 # Nothing runs on the server by itself: what needs root, the Unraid UI, DNS or pfSense is printed at the end.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-qbrouter}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-qbrouter}
 stage_srv=/mnt/user/temporary/barch-qbrouter
 tpl=/boot/config/plugins/dockerMan/templates-user
 creds=$HOME/.config/barch/qbittorrent-private.json

@@ -67,7 +67,7 @@ artist, which is what stops Lidarr from listing the album as missing and downloa
 Only the commands named above run, each on its own: a line that pipes or chains into anything
 else (`curl … | head`, `cmd1; cmd2`) is refused as a whole, so write `curl -o file` and then
 `head file`. A refusal is not a reason to stop: redo the step with the allowed commands. The
-files live on the NAS; here they are under `/mnt/nasfrutuozo/media/music/<Artist>/<Album>/`,
+files live on the NAS; here they are under `/mnt/NASfrutuozo/media/music/<Artist>/<Album>/`,
 read only (a `cover.jpg` or a scan there can be looked at with Read). Write only inside the run
 folder given in the context. Stop after about fifteen minutes of research: an album that takes
 more than that is one of Bruno's decisions.

@@ -21,12 +21,14 @@ import os
 # the old 4080 over HDMI only offered 1080p in its GOP; the 5090 over DisplayPort is expected to offer 4K
 # (Limine picks a mode by itself when the one asked for is missing)
 RESOLUTION = os.environ.get("RESOLUTION", "3840x2160")
+# the font doubled only from 4K up: at 1920x1080 a 2x2 font fills the screen
+FONT_SCALE = os.environ.get("FONT_SCALE") or ("2x2" if int(RESOLUTION.split("x")[0]) >= 3840 else "1x1")
 # menu escondido: QUIET=yes inicia direto (aperte qualquer tecla nos 3 s para ver o menu)
 QUIET = os.environ.get("QUIET", "no").lower() in ("yes", "1", "true")
 
 THEME = ([f"quiet: yes"] if QUIET else []) + [
     f"interface_resolution: {RESOLUTION}",
-    "term_font_scale: 2x2",
+    f"term_font_scale: {FONT_SCALE}",
     "interface_branding: BArch",
     "interface_branding_color: ff79c6",
     "interface_help_color: 6272a4",

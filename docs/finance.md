@@ -35,7 +35,7 @@ Token, `config.json` (URL, PDF password), dictionary and files never enter the r
 holds people's names, addresses and what each payment was). With `"shared_dir"` in `config.json`,
 the dictionary, the ledger and the import logs (IDs of everything written) live in that folder
 instead of `~/.config/firefly` and `~/.local/state/barch/finance/`: here it is the NAS,
-`/mnt/nasfrutuozo/organization/desktops/bcfrutuozo/finance`, so Linux and Windows (the same folder as
+`/mnt/NASfrutuozo/organization/desktops/bcfrutuozo/finance`, so Linux and Windows (the same folder as
 `//NASfrutuozo/organization/desktops/bcfrutuozo/finance`) learn from and skip the same lines. If that
 folder is not reachable the import stops instead of using a stale local copy. On Windows it runs as
 `python finance/import.py` with its own `~/.config/firefly` (token, `config.json`), Poppler's

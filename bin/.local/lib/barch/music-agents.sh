@@ -69,7 +69,7 @@ music_fix_job() {
     echo
     echo "- Job id: \`$id\` (use exactly this with barch music resolve / cover / show)"
     jq -r '"- Download: \(.name)\n- State: \(.state)\n- Source on the NAS: \(.source)\n- Audio: \(.audio.tracks // "?") tracks on \(.audio.discs // "?") disc(s), \((.audio.format // []) | join(", "))"' <<<"$job"
-    jq -r '.source | if startswith("/data/") then "- The same folder on this machine (read only; its images can be looked at with Read): /mnt/nasfrutuozo/downloads/torrents/" + .[6:] else empty end' <<<"$job"
+    jq -r '.source | if startswith("/data/") then "- The same folder on this machine (read only; its images can be looked at with Read): /mnt/NASfrutuozo/downloads/torrents/" + .[6:] else empty end' <<<"$job"
     echo "- Run folder (write here only): $run"
     if [[ -n $hint ]]; then echo; echo "## Bruno's hint"; echo; echo "$hint"; fi
     echo
@@ -147,7 +147,7 @@ music_library_fix() {
     echo
     echo "- Album folder: \`$folder\` (use exactly this, quoted, with barch music library show / compare / tag)"
     jq -r '"- Artist folder: \(.folder | split("/")[0]) · album folder: \(.folder | split("/")[1])\n- Files: \(.tracks | length) on \(.tracks | map(.disc) | unique | length) disc(s), \((.tracks | map(.seconds) | add) / 60 | floor) min in all"' <<<"$entry"
-    echo "- The files on this machine (read only; ffprobe reads their tags, Read looks at a cover): /mnt/nasfrutuozo/media/music/$folder/"
+    echo "- The files on this machine (read only; ffprobe reads their tags, Read looks at a cover): /mnt/NASfrutuozo/media/music/$folder/"
     echo "- Run folder (write here only): $run"
     if [[ -n $hint ]]; then echo; echo "## Bruno's hint"; echo; echo "$hint"; fi
     echo

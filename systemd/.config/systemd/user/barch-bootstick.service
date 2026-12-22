@@ -1,0 +1,12 @@
+# The Arch live USB stick on the newest monthly ISO: `barch bootstick update`. Nothing to do (and no download)
+# while the stick is away or already has the mirror's version; a failure goes through service.d to `barch failure`.
+[Unit]
+Description=BArch boot stick: newest Arch ISO
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/barch bootstick update
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

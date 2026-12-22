@@ -3,7 +3,7 @@
 // in one window (own Shell ID, like the palette editor and Hyprland Settings).
 //
 //   qs -p ~/.config/quickshell/center            barch center [page]
-//   BARCH_CENTER_PAGE=<page>                     overview | nas | firewalls | services | timers | failures | agent | automation | history | snapshots | journal
+//   BARCH_CENTER_PAGE=<page>                     overview | nas | firewalls | gpu | services | timers | failures | agent | automation | history | snapshots | journal
 //   qs -p ~/.config/quickshell/center ipc call app open <page> | close
 //
 // Reads what systemctl, journalctl and `barch --json` give; actions are the same commands
@@ -24,6 +24,7 @@ ShellRoot {
         { id: "overview",  label: "Overview",  icon: "󰋼" },
         { id: "nas",       label: "NAS",       icon: "󰣳" },
         { id: "firewalls", label: "Firewalls", icon: "󰒃" },
+        { id: "gpu",       label: "GPU",       icon: "󰢮" },
         { id: "services",  label: "Services",  icon: "󰒓" },
         { id: "timers",    label: "Timers",    icon: "󰔛" },
         { id: "failures",  label: "Failures",  icon: "󰀦" },
@@ -135,6 +136,7 @@ ShellRoot {
                             switch (root.page) {
                             case "nas": return nasC
                             case "firewalls": return firewallsC
+                            case "gpu": return gpuC
                             case "services": return servicesC
                             case "timers": return timersC
                             case "failures": return failuresC
@@ -152,6 +154,7 @@ ShellRoot {
                 Component { id: overviewC; OverviewPage { onGo: p => root.page = p } }
                 Component { id: nasC; NasPage {} }
                 Component { id: firewallsC; FirewallPage {} }
+                Component { id: gpuC; GpuPage {} }
                 Component { id: servicesC; ServicesPage {} }
                 Component { id: timersC; TimersPage {} }
                 Component { id: failuresC; FailuresPage {} }

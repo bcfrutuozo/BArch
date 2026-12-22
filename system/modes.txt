@@ -28,6 +28,7 @@
 644 /etc/pam.d/barch-lock
 644 /etc/plymouth/plymouthd.conf
 644 /etc/polkit-1/rules.d/50-barch-agent-snapshot.rules
+644 /etc/polkit-1/rules.d/50-barch-bootstick-sign.rules
 644 /etc/polkit-1/rules.d/50-barch-killswitch.rules
 644 /etc/polkit-1/rules.d/50-barch-net.rules
 644 /etc/smartd.conf
@@ -41,6 +42,7 @@
 644 /etc/systemd/system/barch-agent-snapshot@.service
 644 /etc/systemd/system/barch-backup-root.service
 644 /etc/systemd/system/barch-backup-root.timer
+644 /etc/systemd/system/barch-bootstick-sign@.service
 644 /etc/systemd/system/barch-bt-le.service
 644 /etc/systemd/system/barch-disk-health.service
 644 /etc/systemd/system/barch-disk-health.timer
@@ -67,6 +69,7 @@
 755 /usr/local/bin/archnews
 755 /usr/local/bin/barch-agent-snapshot
 755 /usr/local/bin/barch-backup-root
+755 /usr/local/bin/barch-bootstick-sign
 755 /usr/local/bin/barch-bt-le
 755 /usr/local/bin/barch-disk-health
 755 /usr/local/bin/barch-failure-relay

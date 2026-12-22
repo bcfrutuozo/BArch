@@ -748,13 +748,19 @@ class Daemon:
         if not self.nvidia:
             return []
         try:
-            r = run(["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,power.draw,memory.used,memory.total",
-                     "--format=csv,noheader,nounits"], timeout=8)
-            t, u, p, mu, mt = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+            r = run(["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,power.draw,memory.used,memory.total,"
+                     "clocks.gr,clocks.mem,fan.speed", "--format=csv,noheader,nounits"], timeout=8)
+            t, u, p, mu, mt, cg, cm, fan = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
             rows = [("gpu.temp", float(t)), ("gpu.util", float(u)), ("gpu.power", float(p)),
                     ("gpu.vram_gb", float(mu) / 1024)]
             if float(mt) > 0:
                 rows.append(("gpu.vram_pct", 100.0 * float(mu) / float(mt)))
+            # clocks and fan are optional: "[N/A]" on cards (or drivers) that do not report them
+            for name, v in (("gpu.clock", cg), ("gpu.mem_clock", cm), ("gpu.fan", fan)):
+                try:
+                    rows.append((name, float(v)))
+                except ValueError:
+                    pass
             return rows
         except Exception:  # noqa: BLE001
             return []

@@ -14,7 +14,7 @@ Singleton {
     readonly property string confPath: home + "/.config/barch/backup.conf"
     readonly property string passPath: home + "/.config/barch/backup/password"
     readonly property string statePath: home + "/.local/state/barch/backup/last.json"
-    readonly property string defaultRepo: "/mnt/nasfrutuozo/organization/desktops/bcfrutuozo/restic"
+    readonly property string defaultRepo: "/mnt/NASfrutuozo/organization/desktops/bcfrutuozo/restic"
     readonly property string restoreDir: home + "/Restore"
     readonly property string barch: home + "/.local/bin/barch"
 

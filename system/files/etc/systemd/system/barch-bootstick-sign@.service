@@ -1,0 +1,27 @@
+# Secure Boot half of the boot stick: downloads the newest Arch ISO, verifies it and signs its three boot
+# binaries (latest), or frees /run/barch-bootstick (clean). Started by `barch bootstick update`; polkit lets
+# wheel users start it without a password. It never sees /home: what it signs comes only from the ISO it
+# verified itself.
+[Unit]
+Description=BArch boot stick: verify and sign the Arch ISO (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/barch-bootstick-sign %i
+RuntimeDirectory=barch-bootstick
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h

@@ -45,7 +45,12 @@ disk with status, temperature and usage, the pools, containers down or with an u
 warnings, the days left on each certificate, and the `nas.*` metrics over 24 h, 7 d or 30 d; the
 sidebar counts its problems in red), **Firewalls** (what `barch fw status` knows about omni and chaos, asked every
 minute: WAN latency and loss, interfaces, the IPsec tunnel, the DNSBL check, clients online, what each firewall
-blocked by interface, the DHCP leases by network with a filter, and the `fw.*` metrics over time), **Services** (user and system units with state and enabled state, journal, start /
+blocked by interface, the DHCP leases by network with a filter, and the `fw.*` metrics over time), **GPU**
+(`barch center gpu`: the card live from one `nvidia-smi` that runs only while the page is open, every second:
+load, temperature and its distance to the slowdown point, power against the limit, core and memory clocks, VRAM,
+fan, the PCIe link, NVENC/NVDEC; what is holding the clock back right now (power limit, thermal, power brake),
+the last two minutes charted, VRAM per program, the offsets `barch-gpu` applied, and the `gpu.*` metrics with the
+12V-2x6 cable, total and per wire, over 1 h to 30 d), **Services** (user and system units with state and enabled state, journal, start /
 stop / restart / reset-failed / enable / disable; system units go through polkit, so the bar's
 agent asks the password), **Timers** (both scopes, next and last run, run the service now),
 **Failures** (the logs `barch failure` saved, grouped by unit: view, Investigate with Claude,

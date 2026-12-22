@@ -13,7 +13,7 @@
 # The steps that need root or the Unraid UI are printed at the end; nothing runs on the server by itself.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
 NAS_URL=${NAS_URL:-http://100.100.0.10:8338}
 dst=$APPDATA/barch-music/pipeline
 old=$APPDATA/beets/pipeline            # where it ran before; config and secrets come from there once
@@ -78,7 +78,7 @@ fi
 # barch-music-init must be owned by root (linuxserver skips custom scripts otherwise) and /config is
 # handed to the container user, so neither can be written from here: when the s6 scripts change they
 # are staged in the temporary share and root installs them from there
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-music-s6}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-music-s6}
 stage_srv=/mnt/user/temporary/barch-music-s6
 seen="$HOME/.cache/barch/music-s6.sha"
 sum=$(cd "$here/deploy" && { echo barch-music; sha256sum custom-cont-init.d/* custom-services.d/*; } | sha256sum | cut -c1-16)

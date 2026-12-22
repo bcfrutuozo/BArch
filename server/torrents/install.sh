@@ -13,7 +13,7 @@
 # the server by itself: the steps that need root or the Unraid UI are printed at the end.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-APPDATA=${APPDATA:-/mnt/nasfrutuozo/appdata}
+APPDATA=${APPDATA:-/mnt/NASfrutuozo/appdata}
 NAS_URL=${NAS_URL:-http://100.100.0.10:8340}
 conf=$HOME/.config/barch/torrents.json
 video=$HOME/.config/barch/video.json
@@ -77,7 +77,7 @@ else
   echo "torrents: not running yet: see the container steps below"
 fi
 
-stage_smb=${STAGE:-/mnt/nasfrutuozo/temporary/barch-torrents-s6}
+stage_smb=${STAGE:-/mnt/NASfrutuozo/temporary/barch-torrents-s6}
 stage_srv=/mnt/user/temporary/barch-torrents-s6
 seen="$HOME/.cache/barch/torrents-s6.sha"
 sum=$(cd "$here/deploy" && sha256sum custom-cont-init.d/* custom-services.d/* | sha256sum | cut -c1-16)

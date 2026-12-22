@@ -2,7 +2,7 @@
 # barch: backup: restic to the NAS (backup/include.txt).
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 
-BACKUP_REPO_DEFAULT=/mnt/nasfrutuozo/organization/desktops/bcfrutuozo/restic
+BACKUP_REPO_DEFAULT=/mnt/NASfrutuozo/organization/desktops/bcfrutuozo/restic
 BACKUP_CONF=${XDG_CONFIG_HOME:-$HOME/.config}/barch/backup.conf      # optional: BACKUP_REPO=<path or restic URL>
 BACKUP_PASS=${XDG_CONFIG_HOME:-$HOME/.config}/barch/backup/password  # never in the repo
 BACKUP_STATE=$STATE/backup                                           # last.json, last.err, vm/*.xml

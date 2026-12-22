@@ -1,0 +1,12 @@
+# Daily: the ISO comes out on the 1st, at an hour that varies, and the stick may be unplugged that day.
+# Every other day is one listing of the mirror and nothing else.
+[Unit]
+Description=BArch boot stick: newest Arch ISO, daily check
+
+[Timer]
+OnCalendar=*-*-* 15:00:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

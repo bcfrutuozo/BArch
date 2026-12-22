@@ -10,3 +10,5 @@
 # data2        /dev/sda5                                    /etc/cryptfs.key
 # swap         /dev/sdx4                                    /dev/urandom            swap,cipher=aes-cbc-essiv:sha256,size=256
 # vol          /dev/sdb7                                    none
+vault  PARTLABEL=barch-vault                       none                                    tpm2-device=auto,headless=true,nofail,x-systemd.device-timeout=10s
+win    PARTUUID=34facc4a-567c-4652-a511-76e519f48922  /mnt/Vault/keys/windows-bitlocker.key  bitlk,read-only,noauto,nofail

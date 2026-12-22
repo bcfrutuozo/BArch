@@ -8,9 +8,11 @@ Chart 1.0 Chart.qml
 ColorButton 1.0 ColorButton.qml
 FailuresPage 1.0 FailuresPage.qml
 FirewallPage 1.0 FirewallPage.qml
+GpuPage 1.0 GpuPage.qml
 HistoryPage 1.0 HistoryPage.qml
 JournalPage 1.0 JournalPage.qml
 LogPanel 1.0 LogPanel.qml
+MetricChart 1.0 MetricChart.qml
 NasPage 1.0 NasPage.qml
 OverviewPage 1.0 OverviewPage.qml
 ServicesPage 1.0 ServicesPage.qml

@@ -9,7 +9,7 @@ language and one in Portuguese, a Portuguese subtitle. Verdict per movie:
            wrong default track (mkvmerge, no re-encode)
   replace  what only another release fixes: no PT-BR or no original audio, not HEVC, not 2160p,
            SDR, starved bitrate. The file goes, Radarr searches again with the BArch 4K profile.
-Radarr comes from ~/.config/barch/video.json; its /movies is /mnt/nasfrutuozo/media/movies here.
+Radarr comes from ~/.config/barch/video.json; its /movies is /mnt/NASfrutuozo/media/movies here.
 
   audit.py            the foreign-audio table (Radarr and Sonarr, from what they know of each file), then
                       the probe of every movie
@@ -22,7 +22,7 @@ import json, re, subprocess, sys, urllib.parse, urllib.request
 from pathlib import Path
 
 MIN_MBPS = 10.0
-REMOTE, LOCAL = "/movies/", "/mnt/nasfrutuozo/media/movies/"
+REMOTE, LOCAL = "/movies/", "/mnt/NASfrutuozo/media/movies/"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from barch_video.langs import ISO  # noqa: E402
 

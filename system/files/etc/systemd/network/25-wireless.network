@@ -13,6 +13,7 @@ MulticastDNS=no
 IgnoreCarrierLoss=3s
 
 [DHCPv4]
+ClientIdentifier=mac
 RouteMetric=600
 UseDomains=yes
 UseNTP=yes

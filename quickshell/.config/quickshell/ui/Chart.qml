@@ -87,7 +87,7 @@ Item {
             ctx.clearRect(0, 0, width, height)
             const b = chart.bounds
             const w = width - chart.padL - chart.padR, h = height - chart.padT - chart.padB
-            ctx.font = "10px '" + Ui.font + "'"
+            ctx.font = "10px '" + Ui.font + "', '" + Ui.monoFont + "'"
             ctx.textBaseline = "middle"
             if (!b || w <= 0 || h <= 0) {
                 ctx.fillStyle = chart.css(Ui.overlay)
