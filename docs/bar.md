@@ -46,7 +46,7 @@ The main pieces:
   mono 24-bit, a pulsing red mic with the time in the bar, click it to stop too; a notification with
   Play / Folder; `barch mic`); weather, with one rain notification a day
   at most, above 80 % for the next hour and a half (from 60 % only a storm cloud beside the temperature);
-  the agenda in the clock's calendar: iCloud (only shown), and the mail server's calendar after
+  the agenda in the clock's calendar: the mail server's calendar, after
   `barch calendar connect` (CalDAV, e.g. `https://mail.example.com/Calendar/Calendar/` on Axigen), brought every
   15 minutes and each time the panel opens; a click on one of its events edits title, date, times and place there or
   deletes it (it asks first), **New event** creates one, and a click on a day of the month above sets the date

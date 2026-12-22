@@ -1,11 +1,11 @@
 // Agenda.qml — próximos compromissos embaixo do calendário do relógio.
 //
-// Lê o calendário local com o khal (o vdirsyncer baixa o iCloud a cada 15 min):
+// Lê o calendário local com o khal (barch-calendar.timer traz o do servidor de e-mail a cada 15 min):
 //   khal list --json … today <days>d   → uma lista JSON por dia, de hoje em diante
 // Mostra os próximos eventos agrupados por dia e diz ao calendário quais dias têm
 // compromisso (hasEvents), para ele marcar com um ponto.
 // open() (the panel opening) also brings the mail server's calendar at once (barch calendar sync), and a click on one of
-// its events edits it here (EventEditor), New event creates one there; iCloud's are only shown.
+// its events edits it here (EventEditor), New event creates one there.
 // Sem khal ou sem eventos, a seção mostra só um aviso discreto.
 
 pragma ComponentBehavior: Bound

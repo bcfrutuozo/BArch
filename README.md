@@ -52,7 +52,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `spotify/` | `~/.local/share/applications/spotify-launcher.desktop` | Spotify launcher without `GDK_SCALE` (it runs under Xwayland and already scales by `Xft.dpi`, so it scaled twice, like Steam) |
 | `whatsapp/` | `~/.local/share/applications/barch-whatsapp.desktop` | WhatsApp in a Brave Origin window, resident in the tray ([docs/apps.md](docs/apps.md#whatsapp)) |
 | `obs/` | `~/.local/share/applications/obs-stream.desktop`, `obs-guitarra.desktop` | OBS launchers: **OBS Stream** (profile "Stream YouTube", scenes "Jogo": screen + BRIO corner, mic, PC audio) and **OBS Guitarra** (BRIO 1080p60, the room through the fifine, HEVC); the profiles and scenes go in the backup, the recordings in `~/Videos/OBS` do not |
-| `calendar/` | `~/.config/khal`, `~/.config/vdirsyncer/config` | iCloud calendar sync (the app password stays out of the repo); the mail server's calendar joins it with `barch calendar connect` |
+| `calendar/` | `~/.config/khal` | khal, which the bar's agenda reads; the mail server's calendar comes with `barch calendar connect` (address and password stay out of the repo) |
 | `audio/` | `~/.config/pipewire`, `~/.config/wireplumber` | PipeWire rates and resampler, onboard output at 32-bit/192 kHz, Bluetooth output-only at AAC ([docs/bar.md](docs/bar.md)), fifine mic as input only |
 | `backup/` | — | `barch backup`: what restic saves to the NAS (`include.txt`, `exclude.txt`), see [docs/backup.md](docs/backup.md) |
 | `finance/` | — | `barch finance import`: C6 Bank statements into Firefly III (data stays in `~/.config/firefly`) |
@@ -128,9 +128,8 @@ cd ~/BArch
    `~/.config/barch/backup/password` (mode 600; not `barch backup init`, the repository exists), pick
    this machine's last snapshot in `barch backup list` (the repository holds every machine's, so
    `latest` may be another one's), `barch backup restore <ID> ~/.ssh ~/.gnupg ~/.config/pia ...`
-   (see [docs/backup.md](docs/backup.md)) and move the files into place. The calendar sync skips
-   itself until the iCloud password is back, then finds the calendars by itself (and new ones once a day;
-   `yes | vdirsyncer discover icloud` for one just created on the iPhone).
+   (see [docs/backup.md](docs/backup.md)) and move the files into place. The calendar comes
+   back with `~/.config/barch/calendar` (or `barch calendar connect`); until then its timer does nothing.
 
 `install.sh` asks which GPU drivers to install (NVIDIA, Intel, AMD, several or none; the default is what
 it detects) and `apply-system.sh` reuses the answer, so a machine without NVIDIA gets none of its
@@ -139,8 +138,8 @@ disk/boot file, so the repo can be tested in a KVM guest without breaking it.
 
 ## Not stored here
 
-SSH/GPG keys, Secure Boot keys, Wi-Fi passwords, SMB credentials, the iCloud app password
-(`~/.config/vdirsyncer/icloud-password`) and anything else secret. `collect-system.sh` skips
+SSH/GPG keys, Secure Boot keys, Wi-Fi passwords, SMB credentials, the calendar password
+(`~/.config/barch/calendar/password`) and anything else secret. `collect-system.sh` skips
 secret-looking files, redacts inline passwords and warns about suspicious lines. Most of these
 are in the encrypted NAS backup instead (see [docs/backup.md](docs/backup.md)); the restic password itself is only in
 Bitwarden and on this machine.

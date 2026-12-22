@@ -23,7 +23,7 @@ The README is the overview; each area has its page in `docs/` (`docs/music.md`, 
 - **Saving = `./scripts/sync.sh "message"`**, never `git commit`/`git push` directly. It refreshes
   the package lists and the `system/` snapshot, scans for secrets, commits and pushes. Do not run
   it without Bruno's go-ahead (it asks for his sudo password).
-- **No secrets in the repo.** App passwords (vdirsyncer, etc.) stay outside. Never add
+- **No secrets in the repo.** Passwords (`~/.config/barch`, etc.) stay outside. Never add
   `~/.claude` contents other than `settings.json`, `CLAUDE.md` and skills that live in this repo.
 - **The repo is public: no domain, public address or hostname of Bruno's** (his domain and its URLs,
   the WAN IPs). They live in `~/.config/barch/*.json`; code and docs use `example.com` placeholders.

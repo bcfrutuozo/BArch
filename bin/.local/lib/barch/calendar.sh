@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# barch: calendar: a second calendar (CalDAV, the mail server's) in the bar's agenda, next to iCloud.
+# barch: calendar: the mail server's calendar (CalDAV) in the bar's agenda.
 # The sync only reads; an edit is one event sent to the server (agent/calendar_event.py).
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 # The address and the user carry the domain, so the whole configuration lives in ~/.config/barch/calendar, not here.

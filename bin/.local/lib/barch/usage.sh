@@ -328,7 +328,7 @@ Media:
                               ~/Recording, a red mic and the time in the bar while it runs
 
 Calendar:
-  calendar connect            a second calendar (CalDAV, the mail server's) in the bar's agenda: asks
+  calendar connect            the mail server's calendar (CalDAV) in the bar's agenda: asks
                               its address, user and password (kept in ~/.config/barch/calendar)
   calendar sync               bring it now (a timer does it every 15 minutes, the bar on opening its calendar)
   calendar event <uid>        one of its events, as JSON

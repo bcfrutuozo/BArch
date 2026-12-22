@@ -22,8 +22,8 @@ Claude Code works on this machine on its own, read-only unless you are in the se
   version mismatch`: the NVIDIA driver was updated and the old module is still loaded (nvidia-cdi-refresh
   fails five times in a row then), which only the reboot fixes. The logs of the last
   day count in the System Center's sidebar and in the Inbox until dismissed (`barch failure dismiss`,
-  the names in `failures/.dismissed`; the log stays for the morning and weekly tasks). `vdirsyncer` skips
-  its run quietly while iCloud cannot be resolved (VPN switching, link down) instead of failing.
+  the names in `failures/.dismissed`; the log stays for the morning and weekly tasks). `barch-calendar`
+  ends quietly while the mail server is out of reach (NAS off, VPN switching) instead of failing.
   `barch metrics summary` and the Center's History count **incidents**, not logs: a unit failing again
   within 30 min of its previous failure is the same incident (`failure_incidents` in `events.py`).
 - **Safety snapshot.** Every Claude session started in `~/BArch` takes a snapper pre snapshot of
