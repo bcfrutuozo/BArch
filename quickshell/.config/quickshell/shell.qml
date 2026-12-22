@@ -193,7 +193,7 @@ ShellRoot {
       }
 
       // Libera o teclado só enquanto há senha de Wi-Fi, busca no clipboard, filtro de região da VPN ou de idioma da voz para digitar
-      WlrLayershell.keyboardFocus: (wifi.wantsKeyboard || clip.wantsKeyboard || control.wantsKeyboard || voice.wantsKeyboard) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: (wifi.wantsKeyboard || clip.wantsKeyboard || control.wantsKeyboard || voice.wantsKeyboard || calendar.wantsKeyboard) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
       // ---- room for each island: none grows into another ----
       // The left keeps the workspaces and 80 px of title, the clock island keeps time, date and weather (the
@@ -404,7 +404,7 @@ ShellRoot {
         }
       }
 
-      // ---- Calendário (somente consulta) ----
+      // ---- Calendário e agenda ----
       CalendarPopup { id: calendar; anchorItem: clockIsland; sysClock: clock }
 
       // Fecha o calendário ao clicar fora dele

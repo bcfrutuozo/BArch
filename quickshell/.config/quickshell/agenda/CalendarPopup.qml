@@ -17,6 +17,8 @@ PopupWindow {
   // the clock island it opens under and the bar's SystemClock (shell.qml)
   required property Item anchorItem
   required property var sysClock
+  // the bar's layer only takes the keyboard while a panel asks for it (shell.qml)
+  readonly property bool wantsKeyboard: visible && agenda.editing
   PanelAnim { win: calendar; hold: agenda.editing }
   // só um painel aberto por vez na barra
   Connections {
