@@ -2,6 +2,9 @@
 [[icloud]]
 path = ~/.local/share/calendars/icloud/*
 type = discover
+[[mail]]
+path = ~/.local/share/calendars/mail/*
+type = discover
 
 [locale]
 timeformat = %H:%M

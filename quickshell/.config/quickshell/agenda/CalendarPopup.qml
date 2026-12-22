@@ -17,7 +17,7 @@ PopupWindow {
   // the clock island it opens under and the bar's SystemClock (shell.qml)
   required property Item anchorItem
   required property var sysClock
-  PanelAnim { win: calendar }
+  PanelAnim { win: calendar; hold: agenda.editing }
   // só um painel aberto por vez na barra
   Connections {
       target: calendar
@@ -49,8 +49,16 @@ PopupWindow {
     calYear = calendar.sysClock.date.getFullYear()
     calMonth = calendar.sysClock.date.getMonth()
   }
+  // the event being edited: its month is the one shown
+  Connections {
+    target: agenda
+    function onPickedDateChanged() {
+      const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(agenda.pickedDate)
+      if (m && +m[2] >= 1 && +m[2] <= 12) { calendar.calYear = +m[3]; calendar.calMonth = +m[2] - 1 }
+    }
+  }
   // Sempre abre no mês atual
-  onVisibleChanged: if (visible) { goToday(); agenda.refresh() }
+  onVisibleChanged: if (visible) { goToday(); agenda.open() }
 
   Rectangle {
     anchors.fill: parent
@@ -119,9 +127,22 @@ PopupWindow {
               && calendar.calMonth === calendar.sysClock.date.getMonth()
               && calendar.calYear === calendar.sysClock.date.getFullYear()
 
+            readonly property date day: new Date(calendar.calYear, calendar.calMonth, offset)
+            readonly property bool picking: agenda.pickedDate !== ""
+
             width: 34; height: 30
             radius: 15
-            color: isToday ? Theme.accent : "transparent"
+            color: isToday ? Theme.accent : picking && dayMouse.containsMouse ? Theme.hover : "transparent"
+            border.width: picking && Qt.formatDate(day, "dd/MM/yyyy") === agenda.pickedDate ? 2 : 0
+            border.color: isToday ? Theme.text : Theme.accent
+            MouseArea {
+              id: dayMouse
+              anchors.fill: parent
+              enabled: cell.picking
+              hoverEnabled: true
+              cursorShape: cell.picking ? Qt.PointingHandCursor : Qt.ArrowCursor
+              onClicked: agenda.pick(cell.day)
+            }
 
             Label {
               anchors.centerIn: parent
@@ -132,7 +153,7 @@ PopupWindow {
                    : (cell.index % 7 === 0 || cell.index % 7 === 6) ? Theme.subtext : Theme.text
               font.bold: cell.isToday
             }
-            // ponto: dia com compromisso (agenda do iCloud via khal)
+            // ponto: dia com compromisso (agenda via khal)
             Rectangle {
               visible: cell.inMonth && agenda.hasEvents(new Date(calendar.calYear, calendar.calMonth, cell.offset))
               width: 4; height: 4; radius: 2

@@ -46,7 +46,13 @@ The main pieces:
   mono 24-bit, a pulsing red mic with the time in the bar, click it to stop too; a notification with
   Play / Folder; `barch mic`); weather, with one rain notification a day
   at most, above 80 % for the next hour and a half (from 60 % only a storm cloud beside the temperature);
-  iCloud agenda in the clock's calendar; quick notes (Super+N); session restore at login.
+  the agenda in the clock's calendar: iCloud (only shown), and the mail server's calendar after
+  `barch calendar connect` (CalDAV, e.g. `https://mail.example.com/Calendar/Calendar/` on Axigen), brought every
+  15 minutes and each time the panel opens; a click on one of its events edits title, date, times and place there or
+  deletes it (it asks first), **New event** creates one, and a click on a day of the month above sets the date
+  (`agent/calendar_event.py`: straight to the server, refused if it changed meanwhile; not with guests, and a repeating
+  one only in title and place). It stops at the first refused password, or fail2ban would ban this desktop;
+  quick notes (Super+N); session restore at login.
 - **Lock screen** (`quickshell/lock/`, Super+L, idle and login): blurred wallpaper per monitor, clock,
   date and weather, notifications that arrived while away, music playing; follows the theme live
   through `~/.local/state/quickshell/theme.json` and shows the scene chosen for it in
@@ -114,7 +120,7 @@ The main pieces:
 - **Updates:** pending packages, unread Arch news (also enforced by a pacman hook) and the kernel.
   Checked once a day at noon (a minute after login when the PC was off then; an hour later again when there is no
   network), after Update All and with the panel's refresh button; the result is in `~/.local/state/barch/updates.json`.
-- **Volume on screen** (`audio/VolumeOsd.qml`): a pill near the bottom of every monitor (icon, level,
+- **Volume on screen** (`audio/VolumeOsd.qml`): a small bar, with the corners of the one on top, near the bottom of every monitor (icon, level,
   percentage) for 1.4 s whenever the default output's volume or mute changes, and "Microphone muted / on"
   for the mic key. It watches PipeWire, not the keys, so the keyboard's roller, a voice command and a
   headset's own buttons show it too; click-through and above fullscreen windows, so it shows in games.

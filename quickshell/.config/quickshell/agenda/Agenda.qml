@@ -4,6 +4,8 @@
 //   khal list --json … today <days>d   → uma lista JSON por dia, de hoje em diante
 // Mostra os próximos eventos agrupados por dia e diz ao calendário quais dias têm
 // compromisso (hasEvents), para ele marcar com um ponto.
+// open() (the panel opening) also brings the mail server's calendar at once (barch calendar sync), and a click on one of
+// its events edits it here (EventEditor), New event creates one there; iCloud's are only shown.
 // Sem khal ou sem eventos, a seção mostra só um aviso discreto.
 
 pragma ComponentBehavior: Bound
@@ -18,16 +20,43 @@ ColumnLayout {
 
     property int days: 30            // quantos dias à frente
     property int maxEvents: 6        // quantos eventos listar
-    property var events: []          // [{ day: Date, title, time, allDay, location, calendar }]
+    property var events: []          // [{ day: Date, title, time, allDay, location, uid, editable }]
     property var marked: ({})        // "aaaa-mm-dd" → true
     property bool loaded: false
     property bool available: true
+    property bool editing: false
+    property bool connected: false   // the mail server's calendar (barch calendar connect)
+    // the date in the editor, "dd/mm/yyyy": the month above marks it, and a click on a day changes it
+    readonly property string pickedDate: editing ? editor.pickedDate : ""
+    function pick(d) { editor.pick(d) }
 
     spacing: 6
 
     function key(d) { return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate() }
     function hasEvents(d) { return marked[key(d)] === true }
     function refresh() { if (!proc.running) proc.running = true }
+
+    function open() {
+        editing = false
+        refresh()
+        sync.running = true
+    }
+    function edit(uid) {
+        editing = true
+        editor.open(uid)
+    }
+
+    function create() {
+        editing = true
+        editor.create()
+    }
+
+    // fails at once where no such calendar is connected
+    Process {
+        id: sync
+        command: [Quickshell.env("HOME") + "/.local/bin/barch", "calendar", "sync"]
+        onExited: code => { if (code === 0) root.refresh() }
+    }
 
     function isTrue(v) { return v === true || v === "True" || v === "true" || v === "1" }
 
@@ -43,13 +72,18 @@ ColumnLayout {
         id: proc
         command: ["sh", "-c", 'command -v khal >/dev/null || { echo MISSING; exit; }; '
             + 'khal list --json title --json start-time --json end-time --json all-day '
-            + '--json calendar --json location today "$1"d 2>/dev/null', "sh", String(root.days)]
+            + '--json uid --json location today "$1"d 2>/dev/null; '
+            + '[ -e ~/.config/barch/calendar/config ] && echo connected; '
+            // the mail server's events, by the names vdirsyncer gives their files: <uid>.ics
+            + 'cd ~/.local/share/calendars/mail/Calendar 2>/dev/null && ls | sed -n "s/^/uid:/; s/\\.ics$//p"', "sh", String(root.days)]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (text.trim() === "MISSING") { root.available = false; root.loaded = true; return }
                 root.available = true
                 const start = new Date(); start.setHours(0, 0, 0, 0)
                 const evs = [], marks = {}
+                root.connected = text.split("\n").includes("connected")
+                const mail = new Set(text.split("\n").filter(l => l.startsWith("uid:")).map(l => l.slice(4)))
                 const lines = text.split("\n").filter(l => l.trim().startsWith("["))
                 for (let i = 0; i < lines.length; i++) {
                     let list = []
@@ -65,7 +99,8 @@ ColumnLayout {
                             time: allDay || st === "" ? "All day" : (en !== "" ? st + " – " + en : st),
                             allDay: allDay,
                             location: e.location || "",
-                            calendar: e.calendar || ""
+                            uid: e.uid || "",
+                            editable: mail.has(e.uid)
                         })
                     }
                 }
@@ -87,7 +122,7 @@ ColumnLayout {
     }
 
     Text {
-        visible: root.loaded && (!root.available || root.events.length === 0)
+        visible: !root.editing && root.loaded && (!root.available || root.events.length === 0)
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         text: !root.available ? "Install khal to see your events" : "No events in the next " + root.days + " days"
@@ -97,7 +132,7 @@ ColumnLayout {
     }
 
     Repeater {
-        model: root.shownEvents
+        model: root.editing ? [] : root.shownEvents
 
         ColumnLayout {
             id: ev
@@ -121,6 +156,8 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
+                HoverHandler { id: over; enabled: ev.modelData.editable; cursorShape: Qt.PointingHandCursor }
+                TapHandler { enabled: ev.modelData.editable; onTapped: root.edit(ev.modelData.uid) }
                 Rectangle {
                     Layout.alignment: Qt.AlignTop
                     Layout.topMargin: 5
@@ -144,7 +181,7 @@ ColumnLayout {
                         Text {
                             Layout.fillWidth: true
                             text: ev.modelData.title
-                            color: Theme.text
+                            color: over.hovered ? Theme.accent : Theme.text
                             font.family: Theme.font
                             font.pixelSize: Theme.fontSize - 1
                             elide: Text.ElideRight
@@ -165,10 +202,46 @@ ColumnLayout {
     }
 
     Text {
-        visible: root.events.length > root.maxEvents
+        visible: !root.editing && root.events.length > root.maxEvents
         text: "+" + (root.events.length - root.maxEvents) + " more"
         color: Theme.subtext
         font.family: Theme.font
         font.pixelSize: Theme.fontSize - 3
+    }
+
+    Rectangle {
+        visible: root.connected && !root.editing
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        implicitHeight: 28
+        radius: Theme.buttonRadius
+        color: newMouse.containsMouse ? Theme.hover : "transparent"
+        border.width: 1
+        border.color: Theme.border
+        Text {
+            anchors.centerIn: parent
+            text: "+  New event"
+            color: Theme.fg
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize - 1
+        }
+        MouseArea {
+            id: newMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.create()
+        }
+    }
+
+    EventEditor {
+        id: editor
+        visible: root.editing
+        Layout.fillWidth: true
+        onClosed: saved => {
+            root.editing = false
+            if (saved) root.refresh()
+            else sync.running = true          // a refusal may be a change made elsewhere
+        }
     }
 }

@@ -75,6 +75,8 @@ source "$LIB/record.sh"
 source "$LIB/backup.sh"
 # shellcheck source=../lib/barch/finance.sh
 source "$LIB/finance.sh"
+# shellcheck source=../lib/barch/calendar.sh
+source "$LIB/calendar.sh"
 # shellcheck source=../lib/barch/bootstick.sh
 source "$LIB/bootstick.sh"
 
@@ -144,6 +146,7 @@ case $cmd in
   mic) cmd_mic "$@" ;;
   backup) cmd_backup "$@" ;;
   finance) cmd_finance "$@" ;;
+  calendar) cmd_calendar "$@" ;;
   bootstick) cmd_bootstick "$@" ;;
   help | -h | --help) usage ;;
   *) usage_error "unknown command '$cmd'" ;;

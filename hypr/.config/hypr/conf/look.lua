@@ -108,8 +108,12 @@ hl.config({
 -- Misc
 hl.config({
     misc = {
-        force_default_wallpaper = -1,    -- 0 ou 1 desativa os wallpapers de mascote
-        disable_hyprland_logo   = false, -- true desativa o logo/fundo padrão
+        -- Nada do Hyprland atrás do nosso wallpaper (a barra é quem o desenha): ao entrar, até ela abrir, e ao sair,
+        -- depois que ela fecha, a tela fica preta. O tema também manda preto (background_color em Theme.qml)
+        force_default_wallpaper  = 0,
+        disable_hyprland_logo    = true,
+        disable_splash_rendering = true,
+        background_color         = "rgba(000000ff)",
         font_family = "SF Pro Display",
         -- Se o programa de bloqueio morrer, a sessão continua travada (tela vermelha) e isto
         -- permite subir outro bloqueio no lugar: scripts/lock.sh inicia o lock de novo (Super+Ctrl+Alt+L)

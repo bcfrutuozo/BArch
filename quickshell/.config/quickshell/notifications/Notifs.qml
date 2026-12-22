@@ -169,10 +169,45 @@ Singleton {
                 const saved = JSON.parse(text())
                 root.list = saved.map(s => root.makeEntry(s)).concat(root.list)
             } catch (e) {}
+            root.adoptAll()
         }
+        onLoadFailed: root.adoptAll()
     }
 
     // ---------- servidor ----------
+    function entryFor(n) {
+        return root.makeEntry({
+            notif: n, nid: n.id, appName: n.appName, appIcon: n.appIcon, desktopEntry: n.desktopEntry,
+            summary: n.summary, body: n.body, image: n.image,
+            critical: n.urgency === NotificationUrgency.Critical,
+            low: n.urgency === NotificationUrgency.Low,
+            expireTimeout: n.expireTimeout, time: Date.now()
+        })
+    }
+    function follow(n, e) {
+        // o app pode atualizar a notificação (ex.: progresso, nova mensagem na mesma conversa)
+        n.summaryChanged.connect(() => { e.summary = root.asPhone({ appName: n.appName, summary: n.summary }).summary; root.save() })
+        n.bodyChanged.connect(() => { e.body = root.withoutSite(n.body); root.save() })
+        n.imageChanged.connect(() => e.image = n.image.includes("phone-symbolic") ? "" : n.image)
+        // quando o app (ou um clique) fecha a notificação, a cópia fica no histórico
+        n.closed.connect(() => { e.notif = null; e.image = ""; root.hidePopup(e) })
+    }
+    // The notifications still open when the bar reloaded, handed over by the server: each goes back to its entry of the
+    // history (saved in the file, its actions work again). A transient one has none and has had its time.
+    property var carried: []
+    property bool restored: false            // the history file was read
+    function adoptAll() {
+        restored = true
+        const all = carried
+        carried = []
+        for (const n of all) {
+            const e = entryFor(n)
+            if (n.transient && !isPhone(e)) { n.dismiss(); continue }
+            const old = list.find(x => !x.notif && x.appName === e.appName && x.summary === e.summary && x.body === e.body)
+            if (old) { old.notif = n; old.nid = n.id; old.image = e.image } else list = list.concat([e])
+            follow(n, old || e)
+        }
+    }
     NotificationServer {
         id: server
         keepOnReload: true
@@ -187,21 +222,15 @@ Singleton {
 
         onNotification: n => {
             n.tracked = true
+            // the bar only reloaded: it was shown already, no balloon and no sound again
+            if (n.lastGeneration) {
+                root.carried = root.carried.concat([n])
+                if (root.restored) root.adoptAll()
+                return
+            }
 
-            const e = root.makeEntry({
-                notif: n, nid: n.id, appName: n.appName, appIcon: n.appIcon, desktopEntry: n.desktopEntry,
-                summary: n.summary, body: n.body, image: n.image,
-                critical: n.urgency === NotificationUrgency.Critical,
-                low: n.urgency === NotificationUrgency.Low,
-                expireTimeout: n.expireTimeout, time: Date.now()
-            })
-
-            // o app pode atualizar a notificação (ex.: progresso, nova mensagem na mesma conversa)
-            n.summaryChanged.connect(() => { e.summary = root.asPhone({ appName: n.appName, summary: n.summary }).summary; root.save() })
-            n.bodyChanged.connect(() => { e.body = root.withoutSite(n.body); root.save() })
-            n.imageChanged.connect(() => e.image = n.image.includes("phone-symbolic") ? "" : n.image)
-            // quando o app (ou um clique) fecha a notificação, a cópia fica no histórico
-            n.closed.connect(() => { e.notif = null; e.image = ""; root.hidePopup(e) })
+            const e = root.entryFor(n)
+            root.follow(n, e)
 
             // as dos apps do iPhone vêm "transient", mas são mensagens como as outras: ficam no histórico
             root.post(e, n.transient && !root.isPhone(e), n.hints || {})
@@ -251,6 +280,8 @@ Singleton {
     function hidePopup(e) {
         if (popups.indexOf(e) >= 0) console.log("[notifs] hide popup:", e.summary)
         if (popups.indexOf(e) >= 0) popups = popups.filter(p => p !== e)
+        // not in the history: nothing else would ever close it, and it would come back when the bar reloads
+        if (e.notif && list.indexOf(e) < 0) e.notif.expire()
     }
 
     // remove do histórico (× na central)

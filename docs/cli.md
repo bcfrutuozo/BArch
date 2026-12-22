@@ -65,6 +65,7 @@ barch failure <unit> [--system]    # what OnFailure= calls: log + notification (
 barch failure list [<unit>] · dismiss|delete [<unit>|all]   # the saved logs: seen (kept, no longer counted) or removed
 barch snapshot list                # safety snapshot pairs of the agent sessions
 barch aur review                   # verdict on the pending AUR updates
+barch calendar connect|sync|event|edit|new|delete   # the mail server's calendar (CalDAV) in the bar's agenda, next to iCloud (see bar.md)
 barch finance import [--dry-run]   # C6 Bank statements → Firefly (see finance.md)
 barch player [browse] [albums|artists|tracks|genres|queue|favorites|recent|lyrics|stats|viz|eq|settings]   # the Player (see player.md)
 barch player play|pause|toggle|next|prev|stop|status · volume <0-100|±n> · seek <s|±s> · like · shuffle [on|off] · repeat [off|all|one]

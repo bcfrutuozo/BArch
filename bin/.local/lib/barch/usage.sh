@@ -327,6 +327,17 @@ Media:
                               record the microphone (Super+R): 48 kHz mono 24-bit WAV in
                               ~/Recording, a red mic and the time in the bar while it runs
 
+Calendar:
+  calendar connect            a second calendar (CalDAV, the mail server's) in the bar's agenda: asks
+                              its address, user and password (kept in ~/.config/barch/calendar)
+  calendar sync               bring it now (a timer does it every 15 minutes, the bar on opening its calendar)
+  calendar event <uid>        one of its events, as JSON
+  calendar edit <uid> [--title=T] [--date=DD/MM/YYYY] [--start=HH:MM] [--end=HH:MM] [--place=P]
+                              change it on the server (the iPhone and the webmail follow)
+  calendar new --title=T --date=DD/MM/YYYY [--start=HH:MM] [--end=HH:MM] [--place=P]
+                              create one: all day without --start, one hour without --end
+  calendar delete <uid>       delete it on the server, at once (the bar's button asks first)
+
 Finance:
   finance import [--dry-run] [--keep] [--yes] [--dir DIR] [--seed]
                               consolidate the C6 Bank files in ~/.config/firefly/learning (CSV,

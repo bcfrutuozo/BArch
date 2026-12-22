@@ -1,7 +1,7 @@
 // Wallpaper.qml — o papel de parede de cada monitor, desenhado pelo bar numa camada "background"
 // do layer-shell (no lugar do hyprpaper, aposentado em 2026-10-28). Segue o modo claro/escuro
 // do tema (Wallpapers.path) com um crossfade: a imagem nova carrega atrás, em segundo plano, e
-// só então aparece por cima da antiga. Sem arquivo, fica a cor de fundo do tema.
+// só então aparece por cima da antiga. A primeira sai do preto; sem arquivo, fica o preto.
 
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -24,7 +24,7 @@ Scope {
             WlrLayershell.namespace: "barch-wallpaper"
             exclusionMode: ExclusionMode.Ignore
             anchors { top: true; bottom: true; left: true; right: true }
-            color: Theme.base
+            color: shown ? Theme.base : "black"      // until the first image: the session opens from black (look.lua)
 
             readonly property string file: Wallpapers.path(modelData)
             property Item shown: null           // a imagem visível

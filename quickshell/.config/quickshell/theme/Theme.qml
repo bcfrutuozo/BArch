@@ -645,7 +645,7 @@ Singleton {
         // cantos das janelas iguais aos painéis da barra
         "  { decoration = { rounding = " + windowRadius + " } },",
         // fundo visível quando não há papel de parede
-        "  { misc = { background_color = " + q(rgba(base)) + " } },",
+        "  { misc = { background_color = " + q(rgba("#000000")) + " } },",     // seen only without the bar: login, logout
         "}) do pcall(hl.config, t) end"
     ].join(" ")
 

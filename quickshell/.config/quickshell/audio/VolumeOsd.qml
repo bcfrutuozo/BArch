@@ -1,4 +1,4 @@
-// VolumeOsd.qml — a pill on every monitor (wherever the eyes are) whenever the default output's volume or mute
+// VolumeOsd.qml — a small bar on every monitor (wherever the eyes are) whenever the default output's volume or mute
 // changes (media keys, the keyboard's roller, a voice command, the headset's own buttons), or
 // the microphone is muted / unmuted. It watches PipeWire, not the keys, so it shows the value
 // that was really set, whoever set it.
@@ -43,7 +43,7 @@ Scope {
     onMutedChanged: flash("out")
     onMicMutedChanged: flash("mic")
 
-    property string kind: "out"          // what the pill is showing: "out" | "mic"
+    property string kind: "out"          // what it is showing: "out" | "mic"
     property bool shown: false
     property bool mapped: false          // the surfaces exist: from the first change until the fade-out is over
 
@@ -91,7 +91,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
+                radius: Theme.islandRadius       // the bar's corners, with the panels' border
                 color: Theme.base
                 border.color: Theme.popupBorder
                 border.width: Theme.popupBorderWidth
@@ -121,13 +121,13 @@ Scope {
                         visible: root.kind === "out"
                         Layout.fillWidth: true
                         implicitHeight: 6
-                        radius: 3
+                        radius: 2
                         color: Theme.surface
 
                         Rectangle {
                             width: parent.width * Math.max(0, Math.min(1, root.level))
                             height: parent.height
-                            radius: 3
+                            radius: 2
                             color: root.muted ? Theme.overlay : Theme.accent
                             Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 120 } }

@@ -88,6 +88,10 @@ menus and classic windows keep Windows' own light or dark: recoloring them would
 
 ## Wallpapers
 
+The bar draws them, so on the way in (until it is up) and on the way out (once it is gone) there is none: Hyprland's own
+wallpapers, logo and splash are off (`misc` in `hypr/conf/look.lua`) and the screen is black, from which the first image
+fades in.
+
 **Wallpapers** on every monitor (a background layer, no hyprpaper), drawn by
 `tools/make_wallpapers.py` in the colors of every palette of the theme: it reads the palettes
 from `theme/palettes.json` and derives sky, light, water, trees and so on from their ten tones, so

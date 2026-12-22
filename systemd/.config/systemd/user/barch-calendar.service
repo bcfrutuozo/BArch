@@ -1,0 +1,12 @@
+# The mail server's calendar into the bar's agenda (barch calendar, docs/bar.md). Nothing to do until
+# `barch calendar connect`, nor after a refused password (reported once, never tried again by itself).
+[Unit]
+Description=BArch calendar: the mail server's events
+ConditionPathExists=%h/.config/barch/calendar/config
+ConditionPathExists=!%h/.config/barch/calendar/refused
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/barch calendar sync
+SuccessExitStatus=75
+TimeoutStartSec=3min
