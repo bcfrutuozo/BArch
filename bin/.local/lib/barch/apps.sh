@@ -6,6 +6,15 @@ cmd_center() { app_open center BARCH_CENTER_PAGE "${1:-}"; }
 cmd_packages() { app_open packages BARCH_PACKAGES_PAGE "${1:-}"; }
 cmd_mixer() { app_open mixer BARCH_MIXER_PAGE "${1:-}"; }
 
+# control [page] · control build · control sync: BArch Control (control/, C++), built in place
+cmd_control() {
+  local exe=$REPO/control/build/linux/barch-control
+  if [[ ${1:-} == build ]]; then bash "$REPO/control/build-linux.sh"; return; fi
+  if [[ ${1:-} == sync ]]; then "$REPO/control/build/linux/barch-lightsd" --sync; return; fi
+  [[ -x $exe ]] || die 1 "BArch Control is not built: barch control build"
+  setsid -f uwsm app -- "$exe" ${1:+--page "$1"} >/dev/null 2>&1
+}
+
 # clip [file] · clip info <file> · clip export <file> [edit...]: the video editor (quickshell/clip) and
 # its ffmpeg side (clip.py, shared with the window). A running window gets the file over IPC.
 CLIP_PY=$HOME/.config/quickshell/clip/clip.py

@@ -22,9 +22,9 @@
 #endif
 
 namespace {
+#ifdef Q_OS_WIN
 constexpr auto kRunKey = R"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)";
 
-#ifdef Q_OS_WIN
 // barch-lightsd runs elevated, which the memory's SMBus (PawnIO) needs: a task at this user's logon, at the highest
 // level, that the user may start without being asked again. Registering it asks once (UAC).
 constexpr auto kTask = "BArch Lights";
@@ -109,18 +109,10 @@ Lights::Lights(QObject *parent) : QObject(parent) {
     m_mouseAge.setInterval(60000);
     connect(&m_mouseAge, &QTimer::timeout, this, &Lights::loadMouse);
     m_mouseAge.start();
-    if (direct() && m_control) startService();
+    if (m_control) startService();
 }
 
 Lights::~Lights() { flush(); }
-
-bool Lights::direct() const {
-#ifdef Q_OS_WIN
-    return true;
-#else
-    return false;
-#endif
-}
 
 bool Lights::running() const {
 #ifdef Q_OS_WIN
@@ -128,7 +120,7 @@ bool Lights::running() const {
     if (h) CloseHandle(h);
     return h != nullptr || GetLastError() == ERROR_ACCESS_DENIED;          // an elevated service's: there, not ours to open
 #else
-    return true;
+    return lightsettings::lockHeld();
 #endif
 }
 
@@ -158,13 +150,13 @@ void Lights::load() {
     m_effect = o["effect"].toString("static") == "rainbow" ? QStringLiteral("rainbow") : QStringLiteral("static");
     m_speed = qBound(1, o["speed"].toInt(1), 5);
     m_peripherals = qBound(0, o["peripherals"].toInt(100), 100);
-    m_control = direct() ? o["control"].toBool(false) : true;
+    m_control = o["control"].toBool(false);
     emit changed();
 }
 
 void Lights::set(const QString &key, const QJsonValue &v, bool now) {
     m_pending[key] = v;
-    if (direct()) m_pending["base"] = baseColor();
+    m_pending["base"] = baseColor();
     emit changed();
     if (now) flush();
     else if (!m_flush.isActive()) m_flush.start();
@@ -184,20 +176,22 @@ void Lights::setPalette(const QVariantMap &p) {
     if (p == m_palette) return;
     m_palette = p;
     emit changed();
-    if (direct() && m_control && lightsettings::read()["base"].toString() != baseColor()) {
+    if (m_control && lightsettings::read()["base"].toString() != baseColor()) {
         m_pending["base"] = baseColor();
         flush();
     }
 }
 
 void Lights::setControl(bool v) {
-    if (v == m_control || !direct()) return;
+    if (v == m_control) return;
     m_control = v;
     set("control", v, true);
     if (v) {
         startService();
     } else {          // the service gives the devices back and leaves when it reads the file
+#ifdef Q_OS_WIN
         QSettings(kRunKey, QSettings::NativeFormat).remove("BArchLights");
+#endif
         m_check.start();
     }
 }
@@ -205,18 +199,20 @@ void Lights::setControl(bool v) {
 // now, and at every logon (the task starts it then; off, it leaves at once). Without the task, declined, it runs
 // from the Run key, not elevated: everything but the memory
 void Lights::startService() {
-    if (!direct()) return;
-    const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/barch-lightsd.exe");
 #ifdef Q_OS_WIN
+    const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/barch-lightsd.exe");
     if (taskReady(exe) || registerTask(exe)) {
         QSettings(kRunKey, QSettings::NativeFormat).remove("BArchLights");
         if (!running() && schtasks({"/run", "/tn", kTask}) != 0) qWarning() << "lights: could not start the task" << kTask;
         m_check.start();
         return;
     }
-#endif
     QSettings(kRunKey, QSettings::NativeFormat).setValue("BArchLights", QString('"' + exe + '"'));
     if (!running() && !QProcess::startDetached(exe, {})) qWarning() << "lights: could not start" << exe;
+#else
+    // enabled for good (packages/user-services.txt): it leaves by itself while the control is off
+    if (!running() && !QProcess::startDetached("systemctl", {"--user", "restart", "barch-lightsd.service"})) qWarning() << "lights: could not start barch-lightsd.service";
+#endif
     m_check.start();
 }
 

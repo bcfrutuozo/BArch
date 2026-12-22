@@ -7,6 +7,7 @@
 #include "mousestate.h"
 #include "msi.h"
 #include "nzxt.h"
+#include "settingsync.h"
 #include "smbus.h"
 
 #include <QCoreApplication>
@@ -110,6 +111,8 @@ std::vector<uint8_t> items(const QJsonObject &cfg) {
 }  // namespace
 
 void Painter::screen(const QJsonObject &cfg) {
+    if (leaving) return;
+    screenMute = false;
     try {
         const auto dev = dashboard::open();
         if (!dev) return;
@@ -135,6 +138,7 @@ void Painter::screen(const QJsonObject &cfg) {
         }
     } catch (const std::exception &e) {
         qWarning() << "screen:" << e.what();
+        screenMute = true;
         emit failed();
     }
 }
@@ -142,14 +146,17 @@ void Painter::screen(const QJsonObject &cfg) {
 void Painter::feedScreen() {
     if (!m_load) m_load = std::make_unique<SysLoad>();
     const auto usage = m_load->sample();
-    try {
+    if (!leaving && !screenMute) try {
         if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::feed(usage));
     } catch (const std::exception &e) {
-        qWarning() << "screen:" << e.what();
+        qWarning() << "screen:" << e.what() << "(left alone until it is plugged in again, the machine wakes or something new is sent)";
+        screenMute = true;
     }
+    feeding = false;
 }
 
 void Painter::screenTime(bool hours24) {
+    if (leaving || screenMute) return;
     try {
         if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::clockTime(hours24, localSeconds()));
     } catch (const std::exception &e) {
@@ -158,6 +165,7 @@ void Painter::screenTime(bool hours24) {
 }
 
 void Painter::screenClock(int style, bool hours24) {
+    if (screenMute) return;
     try {
         if (const auto dev = dashboard::open()) dashboard::send(*dev, dashboard::clock(style, hours24, localSeconds()));
     } catch (const std::exception &e) {
@@ -183,6 +191,26 @@ void Painter::check() {
     if (!mousestate::due(m_mouseState, now)) return;
     if (mousestate::write(now)) m_mouseState = now;
     else qWarning() << "lights: could not write" << mousestate::path();
+}
+
+// the paint queued behind it puts the color back
+void Painter::flash(effect::Rgb c, int times) {
+    try {
+        const auto keyboard = nzxt::open();
+        auto mouse = corsair::open();
+        const auto show = [&](effect::Rgb v) {
+            if (keyboard) nzxt::paint(*keyboard, {v.r, v.g, v.b});
+            if (mouse && mouse->mouse) corsair::paint(*mouse, {v.r, v.g, v.b});
+        };
+        for (int i = 0; i < times; i++) {
+            show(c);
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            show({});
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    } catch (const std::exception &e) {
+        qWarning() << "lights: flash:" << e.what();
+    }
 }
 
 // the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used,
@@ -216,7 +244,9 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     connect(&m_alive, &QTimer::timeout, m_painter, &Painter::check);
     m_screenFeed.setInterval(1000);
     m_screenFeed.setTimerType(Qt::CoarseTimer);
-    connect(&m_screenFeed, &QTimer::timeout, m_painter, &Painter::feedScreen);
+    connect(&m_screenFeed, &QTimer::timeout, this, [this] {
+        if (!m_painter->screenMute && !m_painter->feeding.exchange(true)) QMetaObject::invokeMethod(m_painter, &Painter::feedScreen);
+    });
     m_screenClock.setInterval(60000);
     connect(&m_screenClock, &QTimer::timeout, this, [this] {
         QMetaObject::invokeMethod(m_painter, [p = m_painter, h = m_screen.value_or(QJsonObject())["hours24"].toBool(true)] { p->screenTime(h); });
@@ -232,6 +262,7 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     connect(&m_mouse, &DeviceKeys::failed, this, &LightsService::retry);
     connect(&m_mouse, &DeviceKeys::connection, this, &LightsService::devicesChanged);
 
+    settingsync::run();          // what was changed on the other system, before anything is read
     watch();
     loadKeys();
     if (lightsettings::read()["control"].toBool()) {
@@ -251,7 +282,7 @@ LightsService::~LightsService() {
 
 // the files are replaced when written, which ends their watch: the folders' say so
 void LightsService::watch() {
-    for (const QString &p : {lightsettings::path(), themePath(), bindsettings::path(), dashboardsettings::path()}) {
+    for (const QString &p : QStringList{themePath()} + settingsync::files(QDir::homePath())) {
         const QFileInfo f(p);
         if (QFileInfo::exists(f.absolutePath()) && !m_watcher.directories().contains(f.absolutePath())) m_watcher.addPath(f.absolutePath());
         if (f.exists() && !m_watcher.files().contains(f.absoluteFilePath())) m_watcher.addPath(f.absoluteFilePath());
@@ -259,21 +290,18 @@ void LightsService::watch() {
 }
 
 void LightsService::follow() {
+    settingsync::run();
     const QJsonObject o = lightsettings::read();
     if (o.isEmpty()) return;          // half written, or gone: nothing to follow
     if (!o["control"].toBool()) {
-        m_alive.stop();
-        m_screenFeed.stop();
-        m_screenClock.stop();
-        m_mouse.end();
-        ++m_painter->wanted;
-        QMetaObject::invokeMethod(m_painter, &Painter::release, Qt::BlockingQueuedConnection);
+        leave();
         QCoreApplication::quit();
         return;
     }
     const bool tell = loadKeys();
     if (tell || target() != m_shown) apply(tell);
     applyScreen();
+    flash(lightsettings::readJson(lightsettings::flashPath()));
 }
 
 // only when what it shows changed (or the screen was away): every command is a few USB reports, never a file but
@@ -301,6 +329,29 @@ void LightsService::farewell() {
     const int style = cfg["clock"].toInt(0);
     const bool hours24 = cfg["hours24"].toBool(true);
     QMetaObject::invokeMethod(m_painter, [p = m_painter, style, hours24] { p->screenClock(style, hours24); }, Qt::BlockingQueuedConnection);
+}
+
+void LightsService::leave() {
+    m_alive.stop();
+    m_screenFeed.stop();
+    m_screenClock.stop();
+    m_again.stop();
+    m_mouse.end();
+    m_painter->leaving = true;
+    ++m_painter->wanted;
+    QMetaObject::invokeMethod(m_painter, &Painter::release, Qt::BlockingQueuedConnection);
+}
+
+// rgb-flash.json, `barch rgb flash`: {color, times, at}. An old one is not played
+void LightsService::flash(const QJsonObject &o) {
+    const double at = o["at"].toDouble();
+    if (at <= m_flashed || static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000 - at > 5) return;
+    m_flashed = at;
+    uint rgb = 0;
+    if (!parse(o["color"].toString(), rgb)) return;
+    const effect::Rgb c{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
+    QMetaObject::invokeMethod(m_painter, [p = m_painter, c, times = qBound(1, o["times"].toInt(3), 20)] { p->flash(c, times); });
+    apply(false);
 }
 
 void LightsService::retry() {

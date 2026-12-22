@@ -65,6 +65,10 @@ steps_linux() {
   if touched '^agent/.*\.py$'; then systemctl --user try-restart barch-events.service || rc=1; fi
   if touched '^packages/|^scripts/lib\.sh$|^install\.sh$'; then warn "Packages or links changed: ./install.sh"; fi
   if touched '^system/'; then warn "System files changed: ./scripts/apply-system.sh"; fi
+  if touched '^control/(src|qml|CMake|build-linux)|^quickshell/\.config/quickshell/(ui|torrents|music|video|center)/' && [[ -d control/build/linux ]]; then
+    step "Building BArch Control"
+    bash control/build-linux.sh || { warn "BArch Control was not built: barch control build"; rc=1; }
+  fi
   if touched '^control/src/gpu/' && [[ -x /usr/local/bin/barch-gpu ]]; then warn "barch-gpu changed: control/install-gpu.sh"; fi
   if touched '^quickshell/\.config/quickshell/lock/'; then warn "The lock screen changed: hypr/scripts/lock.sh --relaunch, while unlocked"; fi
   return "$rc"

@@ -2,8 +2,9 @@
 // fan hub, the ASUS graphics card and the G.Skill memory in the color of rgb.json, and the mouse's bound buttons
 // (keyengine.h). It sleeps until a file or the theme changes, one of those buttons is pressed, a device is plugged in,
 // the mouse wakes up or the machine does; every ten seconds it asks the mouse whether it is still ours, and its
-// battery (mousestate.h). The memory needs Administrator (PawnIO): BArch Control starts it through the "BArch Lights"
-// task, which runs it elevated.
+// battery (mousestate.h). On Windows the memory needs Administrator (PawnIO): BArch Control starts it through the
+// "BArch Lights" task, which runs it elevated; on Linux it is barch-lightsd.service, the devices opened by udev's
+// 70-barch-control.rules.
 #pragma once
 #include "corsair.h"
 #include "effect.h"
@@ -26,10 +27,14 @@ class Painter : public QObject {
     Q_OBJECT
 public:
     std::atomic<quint64> wanted = 0;          // the newest job: an older one gives up
+    std::atomic<bool> leaving = false;        // what is queued is dropped: the devices are about to be given back
+    std::atomic<bool> feeding = false;        // a reading is on its way to the screen: a slow one is not queued behind
+    std::atomic<bool> screenMute = false;     // it stopped taking commands (each waits seconds): left alone until it comes back or is told something new
     std::atomic<uint32_t> bound = 0;          // the mouse's buttons that are ours besides the side ones (corsair::software)
     void paint(quint64 job, effect::Look look, bool full);
     void check();
     void release();
+    void flash(effect::Rgb c, int times);          // the keyboard and the mouse, then the caller paints again
     // the board's screen: what dashboard.json asks for (a video only when it differs from the one sent), and its data
     void screen(const QJsonObject &cfg);
     void feedScreen();
@@ -60,6 +65,8 @@ public:
     // stale use is left on it through the firmware, the boot loader or the other system; back to what dashboard.json
     // asks for when the service starts again or the machine wakes (devicesChanged)
     void farewell();
+    void leave();          // the mouse back on its own profile: the service ends, or gives the devices back
+    void flash(const QJsonObject &o);
 
 private:
     void watch();
@@ -84,4 +91,5 @@ private:
     int m_retries = 0;
     effect::Look m_shown;
     QJsonObject m_binds;
+    double m_flashed = 0;          // the last flash asked for that was played
 };

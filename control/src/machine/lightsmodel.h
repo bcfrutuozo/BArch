@@ -1,5 +1,5 @@
 // The lights' panel for QML. It only edits rgb.json (lightsettings.h): what paints is a service that follows
-// the file, barch-lightsd on Windows (started here, and at logon), barch-rgb.service through ckb-next on Linux.
+// the file, barch-lightsd (on Windows started here, and at logon; on Linux barch-lightsd.service).
 #pragma once
 #include <QFileSystemWatcher>
 #include <QJsonObject>
@@ -13,7 +13,6 @@ class Lights : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(bool direct READ direct CONSTANT)                          // the service is ours (Windows)
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(bool control READ control NOTIFY changed)                  // off: the devices keep their own profile
     Q_PROPERTY(bool on READ on NOTIFY changed)
@@ -29,7 +28,6 @@ public:
     explicit Lights(QObject *parent = nullptr);
     ~Lights() override;
 
-    bool direct() const;
     bool running() const;
     bool control() const { return m_control; }
     bool on() const { return m_on; }

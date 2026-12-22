@@ -1,6 +1,8 @@
 // BArch Control: one window that controls the machine, on Linux and Windows. Drawn with Vulkan on both.
 //
 //   barch-control [--page torrents/overview] [--grab file.png]    --grab: draw, save a picture, quit
+#include "settingsync.h"
+
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
@@ -13,6 +15,12 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QTimer>
+
+// what was changed on the other system, and what is changed here, also while barch-lightsd is off (settingsync.h)
+struct Synced {
+    Synced() { settingsync::run(); }
+    ~Synced() { settingsync::run(); }
+};
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -48,6 +56,7 @@ int main(int argc, char *argv[]) {
     args.addOption({"grab", "Draw the window, save it as a picture and quit.", "file"});
     args.process(app);
 
+    const Synced synced;          // before the engine, so it ends after it: the models write what is pending as they go
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.setInitialProperties({{"startPage", args.value("page")}});

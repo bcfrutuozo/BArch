@@ -52,16 +52,14 @@ ColumnLayout {
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: "Control"
-                subtitle: Lights.direct ? "nothing is written to the devices' memory: unplugged or powered off, they forget it"
-                                        : "barch-rgb.service paints, through ckb-next, and follows what is set here"
+                subtitle: "nothing is written to the devices' memory: unplugged or powered off, they forget it"
                 Line {
-                    visible: Lights.direct
                     label: "Control the lights"
                     hint: "Off, the mouse shows its own profile again; the keyboard keeps the last color until unplugged or its own lighting keys (Fn) are used, and the board, fans, graphics card and memory until the PC is powered off. On, the mouse's side buttons do what Keys and buttons says: nothing, until bound; its wheel click and DPI button do so once bound."
                     UiSwitch { checked: Lights.control; onToggled: v => Lights.setControl(v) }
                 }
                 RowLayout {
-                    visible: Lights.direct && Lights.control
+                    visible: Lights.control
                     spacing: 8
                     Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: Lights.running ? Ui.green : Ui.red }
                     Text {

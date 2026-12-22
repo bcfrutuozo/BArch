@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <poll.h>
+#include <sys/eventfd.h>
 #include <linux/hidraw.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -111,14 +112,73 @@ private:
     int m_fd;
 };
 
-int openRaw(const std::string &path) {
-    const int fd = ::open(path.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+int openRaw(const std::string &path, int mode = O_RDWR) {
+    const int fd = ::open(path.c_str(), mode | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         if (errno == EACCES) throw Error("no permission to open " + path + " (its udev rule is missing)");
         throw Error(path + ": " + std::strerror(errno));
     }
     return fd;
 }
+
+// whether the device numbers its reports: hidraw hands the number over only then (Windows always, 0 when there is none)
+bool numbers(int fd) {
+    int size = 0;
+    hidraw_report_descriptor d{};
+    if (::ioctl(fd, HIDIOCGRDESCSIZE, &size) < 0) return false;
+    d.size = static_cast<uint32_t>(size);
+    if (::ioctl(fd, HIDIOCGRDESC, &d) < 0) return false;
+    for (uint32_t i = 0; i < d.size;) {          // short items: two bits of length, then the data
+        if ((d.value[i] & 0xFC) == 0x84) return true;          // Report ID
+        const uint32_t n = d.value[i] & 3;
+        i += 1 + (n == 3 ? 4 : n);
+    }
+    return false;
+}
+
+class HidRawListener final : public Listener {
+public:
+    explicit HidRawListener(const std::string &path) : m_fd(openRaw(path, O_RDONLY)), m_stop(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
+        if (m_stop < 0) {
+            ::close(m_fd);
+            throw Error(std::strerror(errno));
+        }
+        m_numbered = numbers(m_fd);
+    }
+    ~HidRawListener() override {
+        ::close(m_fd);
+        ::close(m_stop);
+    }
+    HidRawListener(const HidRawListener &) = delete;
+    HidRawListener &operator=(const HidRawListener &) = delete;
+
+    std::optional<std::vector<uint8_t>> next() override {
+        for (;;) {
+            std::array<pollfd, 2> p{{{m_stop, POLLIN, 0}, {m_fd, POLLIN, 0}}};
+            if (::poll(p.data(), p.size(), -1) < 0) {
+                if (errno == EINTR) continue;
+                throw Error(std::strerror(errno));
+            }
+            if (p[0].revents) return std::nullopt;
+            std::vector<uint8_t> buf(kReport + 1);
+            const ssize_t n = ::read(m_fd, buf.data(), buf.size());          // unplugged: EIO, or nothing at all
+            if (n < 0 && (errno == EAGAIN || errno == EINTR) && !(p[1].revents & (POLLERR | POLLHUP))) continue;
+            if (n <= 0) throw Error(n < 0 ? std::strerror(errno) : "the device is gone");
+            buf.resize(static_cast<size_t>(n));
+            if (!m_numbered) buf.insert(buf.begin(), 0);
+            return buf;
+        }
+    }
+
+    void stop() override {
+        const uint64_t one = 1;
+        [[maybe_unused]] const ssize_t n = ::write(m_stop, &one, sizeof one);
+    }
+
+private:
+    int m_fd, m_stop;
+    bool m_numbered = false;
+};
 
 }  // namespace
 
@@ -140,7 +200,6 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
 std::unique_ptr<Device> open(const std::string &path, bool numbered) { return std::make_unique<HidRaw>(openRaw(path), numbered); }
 std::unique_ptr<Features> features(const std::string &path) { return std::make_unique<HidRawFeatures>(openRaw(path)); }
 
-// the lights are barch-rgb.service's there, its key included
-std::unique_ptr<Listener> listen(const std::string &) { return nullptr; }
+std::unique_ptr<Listener> listen(const std::string &path) { return std::make_unique<HidRawListener>(path); }
 
 }  // namespace hid

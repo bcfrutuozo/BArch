@@ -2,13 +2,17 @@
 
 #include "bindsettings.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QHash>
 #include <QSet>
 
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(Q_OS_LINUX)
+#include "programs_linux.h"
 #endif
 
 namespace {
@@ -19,6 +23,10 @@ QString labelOf(const keynames::Key &k) {
 #ifdef Q_OS_WIN
     const UINT c = MapVirtualKeyW(MapVirtualKeyW(k.scan, MAPVK_VSC_TO_VK_EX), MAPVK_VK_TO_CHAR) & 0x7FFFFFFF;          // the high bit: a dead key
     if (c > 32) return QString(QChar(static_cast<char16_t>(c))).toUpper();
+#else
+    static const QHash<QByteArrayView, QString> us{{"minus", "-"}, {"equal", "="}, {"grave", "`"}, {"lbrace", "["}, {"rbrace", "]"}, {"colon", ";"},
+                                                   {"quote", "'"}, {"bslash", "\\"}, {"bslash_iso", "\\ (ISO)"}, {"comma", ","}, {"dot", "."}, {"slash", "/"}};
+    if (const auto it = us.find(k.name); it != us.end()) return *it;
 #endif
     return QString::fromUtf8(k.name).toUpper();
 }
@@ -153,7 +161,11 @@ QString KeyBinds::describe(const QVariantMap &action) const {
 }
 
 QString KeyBinds::keyOfScan(uint scan) const {
+#ifdef Q_OS_WIN
     const int k = keynames::fromScan(static_cast<uint16_t>((scan & 0x100 ? 0xE000 : 0) | (scan & 0xFF)));
+#else
+    const int k = keynames::fromEvdev(static_cast<int>(scan) - 8);          // xkb's, eight over the kernel's
+#endif
     return k < 0 ? QString() : QString::fromUtf8(keynames::all()[static_cast<size_t>(k)].name);
 }
 
@@ -200,6 +212,11 @@ QStringList KeyBinds::openPrograms() const {
         CloseHandle(h);
         return TRUE;
     }, reinterpret_cast<LPARAM>(&found));
+#elif defined(Q_OS_LINUX)
+    const QJsonArray windows = programs::hyprland("clients").array();
+    for (const auto &w : windows)
+        if (const qint64 pid = w.toObject()["pid"].toInteger(); pid != QCoreApplication::applicationPid())
+            if (const QString name = programs::ofPid(pid); !name.isEmpty()) found.insert(name);
 #endif
     QStringList out(found.begin(), found.end());
     out.sort();

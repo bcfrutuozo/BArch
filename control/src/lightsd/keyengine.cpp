@@ -2,6 +2,7 @@
 
 #include <QDebug>
 
+#ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -116,7 +117,13 @@ QString foreground() {
     return ok ? QFileInfo(QString::fromWCharArray(path, static_cast<qsizetype>(n))).fileName().toLower() : QString();
 }
 
+using SystemSink = WinSink;
+void hurry() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); }          // a game keeps the processor busy
+
 }  // namespace
+#else
+#include "keyout_linux.h"
+#endif
 
 // ---------------------------------------------------------------- the engine
 
@@ -145,8 +152,8 @@ void KeyEngine::key(int button, bool down) {
 }
 
 void KeyEngine::run() {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);          // a game keeps the processor busy
-    WinSink sink;
+    hurry();
+    SystemSink sink;
     binds::Player player(sink);
     // bound in one program only, elsewhere the wheel still clicks
     const int wheel = corsair::button("mouse3");

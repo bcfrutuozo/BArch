@@ -25,6 +25,8 @@ barch clip export <file> [--crop W:H:X:Y] [--rotate 90|180|270] [--flip h|v|hv] 
 barch hdr on|off|status            barch sdr <nits>|status
 barch monitor side on|off|status   barch caffeine on|off|status
 barch nightlight on|off|status     barch dnd on|off|status
+barch hud on|off|toggle|status     # MangoHud in games (Ctrl+Alt+P, the Control Center's Game HUD)
+barch peek on|off|status           # the bar in front of everything, a fullscreen game included (tapping Super twice)
 barch anon on [region]|off|toggle|status   # Anonymous Mode: VPN + kill switch + Mullvad Browser as default + hostname out of DHCP
 barch vpn on [region]|off|toggle|status|regions|region <id>|auto
 barch gamepad [status]|rumble [address]|disconnect [address]   # Bluetooth gamepads: battery, vibrate (which one is it), disconnect
@@ -33,7 +35,8 @@ barch health dismiss check|backup|cleanup   # hide that alert until it happens a
 barch tray [list] | order <key>... | reset | arrange [on|off]   # the right island's icons (tray apps and widgets) in the order kept; arrange: drag them
 barch inbox [--refresh]            # what waits for a decision: music/video review, library, books, failures, health, agents
 barch claude [--refresh]           # the Claude plan's usage: 5-hour session, week, Fable share, resets, plan, agents' spend
-barch rgb [status]|apply|on|off|color <tone|#hex>|brightness <0-100>|flash [tone] [n]   # keyboard and mouse lighting (see theme.md)
+barch control [page] | build | sync       # BArch Control: lights, the board's screen, the mouse's buttons... (machine/lighting, machine/screen, machine/keys)
+barch rgb [status]|apply|on|off|control on|off|color <tone|#hex>|brightness <0-100>|effect static|rainbow|flash [tone] [n]   # the machine's lights (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
 barch voice on|off|toggle|status   # always-on voice control (see voice.md); pause|resume keep the service
 barch voice match "abre o terminal"  # which command a sentence hits, running nothing · test "..." runs it
@@ -49,7 +52,7 @@ barch events status|log [n] [--filter x] [--since 7d]   # the daemon and what ha
 barch metrics list|series <metric> [--since 24h]|summary   # metrics.db: temperatures, load, boots, failures, Claude cost
 barch nas status [--no-certs]|setup   # the NAS now, through Unraid's API: array, disks, pools, containers, Unraid's warnings, certificates
 barch disk status                  # the local disks: SMART (temperature, wear, spare, media errors, self-test), btrfs counters, last scrub
-barch mouse status                 # the Scimitar's battery over USB (Linux; on Windows barch-lightsd reads it): receiver, cable, asleep
+barch mouse status                 # the Scimitar's battery over USB (through barch-lightsd while it runs): receiver, cable, asleep
 barch psu status|watch [seconds]   # the MSI power supply over USB: power, efficiency, temperature, each 12V-2x6 wire (see machine.md)
 barch repo status|update           # BArch against GitHub: what is new there or only here; fast-forward to it (see agent.md)
 barch fw status|clients|blocked [site] [n]|setup   # the pfSense firewalls through their REST API: gateways, IPsec, DNSBL, leases, blocks (see nas.md)

@@ -20,6 +20,8 @@ struct Key {
 std::span<const Key> all();
 int find(std::string_view name);      // an index of all(), by name or alias; -1
 int fromScan(uint16_t scan);
+int evdev(const Key &k);              // Linux's code for it (input-event-codes.h), a mouse button's too; 0: the wheel
+int fromEvdev(int code);              // -1
 bool modifier(int key);
 
 }  // namespace keynames

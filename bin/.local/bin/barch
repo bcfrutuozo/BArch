@@ -98,6 +98,7 @@ case $cmd in
   wallpaper) cmd_wallpaper "$@" ;;
   hypr) cmd_hypr "$@" ;;
   center) cmd_center "$@" ;;
+  control) cmd_control "$@" ;;
   packages) cmd_packages "$@" ;;
   mixer) cmd_mixer "$@" ;;
   clip) cmd_clip "$@" ;;
@@ -105,6 +106,8 @@ case $cmd in
   sdr) cmd_sdr "$@" ;;
   monitor) cmd_monitor "$@" ;;
   caffeine) cmd_caffeine "$@" ;;
+  peek) cmd_peek "$@" ;;
+  hud) cmd_hud "$@" ;;
   nightlight | night-light) cmd_nightlight "$@" ;;
   dnd) cmd_dnd "$@" ;;
   anon) cmd_anon "$@" ;;

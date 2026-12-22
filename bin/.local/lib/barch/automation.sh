@@ -123,7 +123,7 @@ cmd_psu() {
   esac
 }
 
-# mouse status: agent/mouse.py reads the Scimitar's battery over USB (Linux, read only) and writes mouse.json
+# mouse status: the Scimitar's battery (agent/mouse.py): from the mouse, or from barch-lightsd while it holds it
 cmd_mouse() {
   local sub=${1:-status}
   (($#)) && shift
@@ -149,7 +149,7 @@ cmd_fw() {
   esac
 }
 
-# rgb: agent/rgb.py drives ckb-next-daemon's pipes (text, or JSON with --json)
+# rgb: agent/rgb.py edits rgb.json, which barch-lightsd follows (text, or JSON with --json)
 cmd_rgb() {
   need python3
   if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/rgb.py" "$@" --json | jq .; return "${PIPESTATUS[0]}"

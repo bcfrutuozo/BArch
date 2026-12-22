@@ -17,37 +17,56 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   cable), the MSI board with what hangs on its headers and the MSI EZ120 fan hub (`msi.*`: feature reports; the hub
   also hands the fans' speed to the board, the BIOS's curve), the ASUS TUF RTX 5090 and the G.Skill Trident Z5 RGB
   sticks (`ene.*`, ENE controllers over `smbus.*`: NvAPI's I2C for the card, PawnIO's SmbusPIIX4 module for the
-  memory), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`). On Windows
+  memory), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`).
   `src/lightsd/` (`barch-lightsd`, no window) follows it, with only commands the devices forget when unplugged or powered
   off (`allowed()`, `writeAllowed()`: nothing is ever saved to them; the keyboard keeps the last frame, having no known
-  way back to its own lighting). It runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
+  way back to its own lighting). On Windows it runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
   Administrator), which BArch Control registers once, asking UAC; declined, it runs from the Run key without the memory.
   `build-windows.bat` fetches `SmbusPIIX4.bin` (PawnIO.Modules 0.2.12, its hash checked) next to it. On Linux
-  `barch-rgb.service` still speaks to the previous Corsair pair through ckb-next (`smbus_linux.cpp` is still empty).
+  it is the user service `barch-lightsd.service` (`main_linux.cpp`: SIGTERM and logind's sleep instead of the window
+  messages, the kernel's uevents for what is plugged in), with no root: udev opens the hidraw nodes, the two I2C buses
+  (`smbus_linux.cpp`, i2c-dev) and uinput (`70-barch-control.rules`). A file `rgb-flash.json` next to `rgb.json` makes
+  the keyboard and the mouse blink (`barch rgb flash`).
   The board's own screen, the Dynamic Dashboard III (Board screen page, `screenmodel.*`; `dashboard.*` for the protocol,
   read from MSI Center's API and checked on the board): what it shows is drafted and drawn in the page, composed from
   MSI's own pictures kept outside the repo in `~/.local/share/barch/dashboard-previews`, and only Send writes
   `~/.local/state/barch/dashboard.json` (`dashboardsettings.h`), which `barch-lightsd` follows. Monitoring is up to five
   pages of six items under a header the firmware draws by itself (CPU core and chipset A, not choosable); temperatures,
-  fans and voltages the screen reads itself, CPU, GPU and RAM use are this PC's (`lightsd/sysload.*`: GetSystemTimes,
-  NVML, GlobalMemoryStatusEx) once a second: no sensor knows them, the firmware draws whatever number it is given (its
-  last four digits). Before Windows shuts down, restarts, logs off or sleeps the service turns it to its own clock
-  (WM_ENDSESSION, PBT_APMSUSPEND), so the firmware, the boot loader and the other system show the time and nothing
-  stale; back to the monitoring when it starts or the machine wakes. Modes and data live in the screen's RAM: with no
+  fans and voltages the screen reads itself, CPU, GPU and RAM use are this PC's (`lightsd/sysload.*`: GetSystemTimes and
+  GlobalMemoryStatusEx, or /proc; NVML) once a second: no sensor knows them, the firmware draws whatever number it is given (its
+  last four digits). Before the system shuts down, restarts, logs off or sleeps the service turns it to its own clock
+  (WM_ENDSESSION, PBT_APMSUSPEND; SIGTERM, PrepareForSleep), so the firmware, the boot loader and the other system show the time and nothing
+  stale (a screen that stops taking commands is left alone until something new is sent, it is plugged in again or the
+  machine wakes); back to the monitoring when it starts or the machine wakes. Modes and data live in the screen's RAM: with no
   power at all it comes back on its factory layout (checked), never written. A video or image of yours is converted by
   ffmpeg (H.264 baseline, 400x864, up to a minute) and uploaded once, when sent; saving or deleting its files,
   resetting it, its settings files and its firmware are refused (`dashboard::allowed()`).
-  And what the mouse's bindable buttons do (Keys and buttons; Windows only): the twelve side buttons, the wheel's click
+  And what the mouse's bindable buttons do (Keys and buttons): the twelve side buttons, the wheel's click
   and the DPI button (`corsair::kButtons`), each a shortcut, a macro, a text or something to open, everywhere or while
   one program is in front. The page (`bindsmodel.*`) only writes `~/.config/barch/keys.json` (`bindsettings.h`; key
   names are ckb-next's, positions and not letters: `keynames.cpp`); `barch-lightsd` plays it (`lightsd/keyengine.*`,
   `binds.*`). In software mode the side buttons give nothing by themselves, and the wheel's click and the DPI button
   neither once bound (the wheel still clicks where it is bound only for another program), which is why the lights and
-  the binds are one switch. They go in with SendInput, not elevated: a program running as administrator does not get them.
+  the binds are one switch. On Windows they go in with SendInput, not elevated: a program
+  running as administrator does not get them. On Linux (`keyout_linux.h`), through a keyboard and a pointer of our own in
+  uinput, a text through `wtype` and what is opened through `uwsm app`; the program in front is Hyprland's
+  (`programs_linux.h`), a Wine game under its `.exe`, and `x.exe` and `x` are one program, so one `keys.json` serves both.
   The page also shows the mouse's battery (both systems): `barch-lightsd` reads it along with its ten-second check and
   writes `~/.local/state/barch/mouse.json` (`mousestate.h`, covered by `tests/test_mousestate.cpp`; written when it
   changes and every five minutes, so a reading older than fifteen means the service stopped); on Linux `agent/mouse.py`
-  (`barch mouse status`, run by the bar's mouse widget) writes the same file.
+  (`barch mouse status`, run by the bar's mouse widget) reads that file while the service runs and asks the mouse itself,
+  writing the same file, while it does not.
+- `src/machine/settingsync.*`: one set of settings for both systems: `keys.json`, `dashboard.json` (with its video and
+  MSI's preview pictures), `rgb.json`, `flavors.json`, `wallpaper.json`, and the pipelines' `music.json`, `video.json` and
+  `torrents.json`. They meet in `BArch/settings` on the games' disk, which Windows and Linux both see (`/games` here):
+  never in the repo, which is public. That disk is not encrypted, so every file there is (`sealed.*`: AES-256-GCM, OpenSSL
+  or CNG); the key is `~/.config/barch/settings.key` on each system's own encrypted disk, made the first time from the
+  collector's token both have. If one system says it cannot open the files, copy that file over from the other. Synced by
+  `barch-lightsd` as it starts and at every change, by BArch Control as it opens and closes, and on Linux by
+  `barch-settings.service` at login and logout (`barch control sync` by hand), so a change is there when the other system
+  starts; a change on both sides keeps the newest and leaves the other as `.bak`. Without the folder nothing is synced.
+  Keys only Linux uses (the firewalls, the NAS, ...) are not in it. What a button opens is a path of one system only.
+  `tests/test_settingsync.cpp`.
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
@@ -125,10 +144,10 @@ A new section: its `barch_section()`, an entry in `sections` in `Main.qml` and i
 
 ## Build
 
-Linux: `qt6-base qt6-declarative qt6-shadertools cmake ninja`, then
+Linux: `qt6-base qt6-declarative qt6-shadertools openssl cmake ninja`, then
 
 ```bash
-cmake --preset linux && cmake --build --preset linux    # build/linux/barch-control
+./build-linux.sh    # build/linux/barch-control and barch-lightsd (restarted if running); also `barch control build`
 ```
 
 Windows: Visual Studio with C++ and Qt 6.10.3 (msvc2022_64) in `C:\Qt`, then `build-windows.bat`:

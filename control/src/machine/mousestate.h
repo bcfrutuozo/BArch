@@ -1,5 +1,5 @@
 // The Scimitar's battery as the program holding the mouse last read it: ~/.local/state/barch/mouse.json, written by
-// barch-lightsd on Windows (every ten seconds it asks the mouse anyway) and by agent/mouse.py on Linux (the same keys),
+// barch-lightsd (every ten seconds it asks the mouse anyway) and, on Linux while it is off, by agent/mouse.py (the same keys),
 // read by BArch Control, barch-inbox and the bar's mouse widget. {"link": "receiver"|"cable"|"asleep"|"none",
 // "battery": percent or -1, "at": seconds since the epoch}. Covered by tests/test_mousestate.cpp.
 #pragma once

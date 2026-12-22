@@ -127,6 +127,10 @@ reusing the widget's own functions.
   ingest folder (ebooks, `/mnt/user/media/books`) or Audiobookshelf (`/mnt/user/media/audiobooks`). The Unraid
   templates in `templates/` are the configuration; keys go in the Unraid form, never in them. The Books app
   (`quickshell/books/`, `barch books`) talks only to Shelfmark's API (`books.py`, key in `~/.config/barch/books.json`).
+- **BArch Control** (`control/`, `barch control`, its README): C++/Qt, one program for Linux and Windows; build with
+  `control/build-linux.sh`, `ctest` in `control/build/linux`. `barch-lightsd` (user service) lights the machine, feeds the
+  board's screen and plays the mouse's buttons from `rgb.json`, `dashboard.json` and `keys.json`: pages and `barch rgb` only
+  write those files. The settings shared with Windows go sealed through `/games/BArch/settings` (`settingsync.*`): never plain there. Never add a device command that saves to flash (`allowed()`, `writeAllowed()`).
 - **NAS kernel module** (`server/unraid/`): the `i2c-nct6793` build script for OpenRGB on the NAS
   (`docs/nas.md`). It runs on the NAS, never here; the package is per Unraid kernel.
 - **Theme:** `quickshell/.config/quickshell/theme/palettes.json` holds the palettes (ten tones

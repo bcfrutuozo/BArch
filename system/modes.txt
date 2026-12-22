@@ -18,6 +18,7 @@
 644 /etc/mkinitcpio.conf
 644 /etc/modprobe.d/kvm.conf
 644 /etc/modprobe.d/nvidia.conf
+644 /etc/modules-load.d/barch-i2c.conf
 644 /etc/modules-load.d/ntsync.conf
 644 /etc/nftables.conf
 644 /etc/pacman.conf
@@ -62,6 +63,7 @@
 644 /etc/systemd/system/systemd-networkd-wait-online.service.d/any.conf
 644 /etc/systemd/system/systemd-vconsole-setup.service.d/retry.conf
 644 /etc/systemd/zram-generator.conf
+644 /etc/udev/rules.d/70-barch-control.rules
 644 /etc/udev/rules.d/70-barch-psu.rules
 644 /etc/udev/rules.d/90-barch-bt-le.rules
 644 /etc/vconsole.conf

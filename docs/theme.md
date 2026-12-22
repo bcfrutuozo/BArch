@@ -53,15 +53,17 @@ brightness of their own (Keyboard and mouse): the color's tone as bright as they
 machine (#000011) still shows on them. No effect is played from this PC: a synced breathing
 or wave cost up to a sixth of a core, the memory's SMBus most of it. Nothing is saved to any of them: powered off, they show their own profile until the service
 paints them again. The memory is reached through PawnIO, which needs Administrator, so the service runs as the
-elevated task "BArch Lights" (`control/README.md`). `barch-rgb info` (Windows) lists what answers.
+elevated task "BArch Lights" (`control/README.md`). On Linux it is the user service `barch-lightsd.service`,
+with the devices opened by udev (`70-barch-control.rules` in `system/`), no root. `barch-rgb info` (`control/build/`) lists what answers.
 The board's own screen (the Dynamic Dashboard III) is BArch Control's Board screen page: monitoring (here CPU and DDR
 voltage, CPU fan, CPU, GPU and RAM use under the firmware's own CPU core and chipset header), one of its clocks or
 animations, or a video of yours, previewed in the page and sent only when asked. It shows its clock from shutdown until
-Windows feeds it again, and after a full power loss its factory layout until then (`control/README.md`).
-On Linux `barch-rgb.service` (`agent/rgb.py`) still speaks to the previous Corsair pair through `ckb-next-daemon`,
-which knows neither of these: until it is ported to the same protocols (`control/src/machine/nzxt.*`, `corsair.*`)
-the new pair shows its own lighting there, and the mouse's side buttons type their factory keys. `barch rgb color green`
-(a tone of the palette or a hex), `brightness`, `on|off`; `barch rgb flash red 4` blinks and goes
+the service feeds it again, and after a full power loss its factory layout until then (`control/README.md`).
+BArch Control is the same on both systems (`barch control`, or the launcher), and so are its files: `rgb.json` and
+`dashboard.json` in `~/.local/state/barch`, `keys.json` in `~/.config/barch`, the same on both through
+`/games/BArch/settings`, encrypted (`control/README.md`, `settingsync.*`). From the terminal (`agent/rgb.py`, which
+only writes `rgb.json`): `barch rgb control on|off`, `color green` (a tone of the palette or a hex), `brightness`,
+`effect static|rainbow`, `on|off`; `barch rgb flash red 4` blinks the keyboard and the mouse and goes
 back, which the `vpn-dropped` rule does. Changing the pinned palette of the mode in use
 repaints the bar, the borders, the lock and the open GTK apps at once; terminals, Neovim and Qt
 apps already open keep their colors until reopened. `theme-auto` switches the Hyprland theme,

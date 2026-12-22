@@ -206,6 +206,9 @@ hl.bind("Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | wl-copy]]), { descript
 hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | satty --filename - --copy-command wl-copy --early-exit]]), { description = "Screenshots|Region in Editor" })
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd([[grim ~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png]]), { description = "Screenshots|Full Screen to File" })
 
+-- MangoHud nos jogos: o mesmo botão Game HUD do Control Center (Ctrl+Alt+P, como no RivaTuner do Windows)
+hl.bind("CTRL + ALT + P", hl.dsp.exec_cmd("qs ipc call control gameHudToggle"), { description = "System|Game HUD (MangoHud) On / Off" })
+
 -- Replay (estilo ShadowPlay)
 hl.bind("ALT + F10", hl.dsp.exec_cmd("qs ipc call replay save || systemctl --user kill --kill-whom=main -s SIGUSR1 gsr-replay"), { description = "Replay|Save Last 30 Seconds" })
 hl.bind("SUPER + ALT + R", hl.dsp.exec_cmd("qs ipc call replay toggle"), { description = "Replay|Turn Replay On / Off" })

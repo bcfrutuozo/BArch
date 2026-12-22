@@ -1,5 +1,5 @@
 // The Corsair Scimitar's battery in the bar while the mouse answers (through its receiver, or on its cable, charging),
-// the same place and look as the gamepads. `barch mouse status --json` (agent/mouse.py, hidraw, read only) every two
+// the same place and look as the gamepads. `barch mouse status --json` (agent/mouse.py: hidraw, read only, or what barch-lightsd read) every two
 // minutes; it also writes ~/.local/state/barch/mouse.json, which BArch Control's Keys page shows. A notification at
 // 20 % and at 10 %, each once per discharge (the rules of control/src/machine/mousestate.h, barch-inbox's on Windows).
 // Left click: read it now.

@@ -45,7 +45,7 @@ ColumnLayout {
         kind = ""
     }
 
-    Component.onCompleted: KeyBinds.listening = Lights.direct
+    Component.onCompleted: KeyBinds.listening = true
     Component.onDestruction: KeyBinds.listening = false
     // the wheel reports only while it is bound: until then, its click on the page
     PointHandler {
@@ -168,14 +168,14 @@ ColumnLayout {
             width: parent.width
             spacing: 12
 
-            // the battery as the lights service (Windows) or barch mouse (Linux) last read it
+            // the battery as the lights service last read it (on Linux barch mouse status too, for the bar)
             Card {
                 id: battery
                 readonly property var m: Lights.mouse
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: "Scimitar battery"
                 subtitle: battery.m.known ? (battery.m.link === "cable" ? "on its cable, charging (it tells its level only on the receiver)" : "through the receiver") + (battery.m.low ? ": plug its cable in" : "")
-                    : battery.m.text === "not read lately" ? (Lights.direct ? "read by the lights service, which is not running" : "read by the bar's mouse widget (barch mouse status)")
+                    : battery.m.text === "not read lately" ? "read by the lights service, which is not running"
                     : battery.m.text
                 headerItems: Text {
                     visible: battery.m.known && battery.m.link !== "cable"          // on the cable it always says 100 %
@@ -199,13 +199,7 @@ ColumnLayout {
             }
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
-                visible: !Lights.direct
-                title: "On Windows only, for now"
-                subtitle: "On Linux the mouse keeps its own profile for now: the side buttons type their factory keys."
-            }
-            Card {
-                Layout.margins: 12; Layout.bottomMargin: 0
-                visible: Lights.direct && !(Lights.control && Lights.running)
+                visible: !(Lights.control && Lights.running)
                 title: "The keys are not ours"
                 subtitle: "The lights service plays the binds too: it takes the mouse out of its own profile, lights included."
                 RowLayout {
@@ -217,7 +211,6 @@ ColumnLayout {
             }
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
-                visible: Lights.direct
                 title: "Where"
                 subtitle: page.app === "" ? "everywhere, where a program has nothing of its own" : "only while " + page.app + " is in front; a key left alone does what it does everywhere"
                 Flow {
@@ -259,7 +252,6 @@ ColumnLayout {
             GridLayout {
                 Layout.fillWidth: true
                 Layout.margins: 12; Layout.topMargin: 0
-                visible: Lights.direct
                 columns: width > 900 ? 2 : 1
                 columnSpacing: 12
                 rowSpacing: 12
@@ -373,7 +365,7 @@ ColumnLayout {
                 UiCombo { Layout.fillWidth: true; entries: KeyBinds.keys; value: ke.main; onPicked: v => ke.put(ke.on.filter(x => x !== v), v) }
                 Recorder { onKeysDone: k => page.save({ do: "keys", keys: k }) }
             }
-            Note { text: "Held while the button is, and repeats like a key. What Windows keeps for itself (Win+L, Ctrl+Alt+Del) cannot be recorded; Print Screen, the media keys and the mouse are in the list." }
+            Note { text: "Held while the button is, and repeats like a key. " + (Qt.platform.os === "windows" ? "What Windows keeps for itself (Win+L, Ctrl+Alt+Del)" : "What Hyprland keeps for itself (its binds, most of Super)") + " cannot be recorded, pick it in the list; Print Screen, the media keys and the mouse are in the list." }
         }
     }
     Component {

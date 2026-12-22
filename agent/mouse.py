@@ -2,19 +2,20 @@
 """agent/mouse.py: the Corsair Scimitar Elite Wireless SE's battery over USB (Linux), read only.
 
     barch mouse status [--json]   how it is plugged in (receiver, cable, asleep, none) and its battery
-                                  (on Windows: what barch-lightsd last wrote, the device is its own)
+                                  (while barch-lightsd runs, and on Windows: what it last wrote,
+                                  the device is its own)
 
-Each reading is also written to ~/.local/state/barch/mouse.json, the file barch-lightsd writes on Windows
+Each reading is also written to ~/.local/state/barch/mouse.json, the file barch-lightsd writes
 (control/src/machine/mousestate.h, the same keys): BArch Control's Keys page reads it on both systems.
 The bar's mouse widget (quickshell/mouse) runs `barch mouse status --json` every two minutes and warns at
 20 % and 10 %.
 
-Protocol: Corsair's "Bragi" (control/src/machine/corsair.cpp, the Windows side, which also lights the mouse
-and plays its buttons): 64-byte reports on the vendor collection FF42:0001 of the Slipstream receiver
+Protocol: Corsair's "Bragi" (control/src/machine/corsair.cpp, which also lights the mouse and plays
+its buttons): 64-byte reports on the vendor collection FF42:0001 of the Slipstream receiver
 (1b1c:2b00) or of the mouse on its cable (1b1c:2b22). `<address> 02 <property> 00` reads a property; the
 reply is `<address & 7> 02 <error> <value...>`. Only reads are here (request() refuses anything else): which
 of the receiver's places the mouse holds (0x36) and the battery in tenths of a percent (0x0F).
-The udev rule (system/files/etc/udev/rules.d/70-barch-mouse.rules) opens the device to the user of the
+The udev rule (system/files/etc/udev/rules.d/70-barch-control.rules) opens the device to the user of the
 session. `usage()`, `hid_id()`, `paired()`, `battery()` and `state()` are pure and covered by
 agent/tests/test_mouse.py.
 """
@@ -36,7 +37,8 @@ REPLY_S = 0.5
 RECEIVER_ADDRESS = 0x08
 GET = 0x02
 PAIRED, BATTERY = 0x36, 0x0F
-STALE_S = 15 * 60                         # older, on Windows: barch-lightsd is not running (mousestate.h's kStale)
+STALE_S = 15 * 60                         # older: barch-lightsd is not running (mousestate.h's kStale)
+LOCK = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "barch-lightsd.lock"          # lightsettings.h: held while it runs
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "barch/mouse.json"
 
 
@@ -134,7 +136,7 @@ def read() -> dict:
     try:
         fd = os.open(path, os.O_RDWR | os.O_CLOEXEC)
     except PermissionError:
-        raise MouseError(f"no permission on {path}: the udev rule 70-barch-mouse.rules is not installed") from None
+        raise MouseError(f"no permission on {path}: the udev rule 70-barch-control.rules is not installed") from None
     except OSError as e:
         raise MouseError(f"{path}: {e.strerror}") from None
     try:
@@ -146,6 +148,19 @@ def read() -> dict:
         return state("receiver", battery(request(fd, address, BATTERY)))
     finally:
         os.close(fd)
+
+
+def lightsd() -> bool:
+    """Whether barch-lightsd holds the mouse (Linux): two programs asking it would read each other's replies."""
+    import fcntl          # not on Windows
+    try:
+        with open(LOCK, "rb") as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def save(s: dict):
@@ -171,13 +186,13 @@ def main(argv: list[str]) -> int:
     if (args[0] if args else "status") != "status":
         print(__doc__, file=sys.stderr)
         return 2
-    if sys.platform != "linux":          # Windows: barch-lightsd holds the mouse and writes the file; only read it
+    if sys.platform != "linux" or lightsd():          # it holds the mouse and writes the file; only read it
         try:
             s = json.loads(STATE.read_text())
         except (OSError, ValueError):
             s = None
         if not s or time.time() - s.get("at", 0) >= STALE_S:
-            e = "not read lately: barch-lightsd reads it on Windows, and it is not running"
+            e = "not read lately by barch-lightsd, which holds the mouse"
             print(json.dumps({"ok": False, "error": e}) if as_json else f"mouse: {e}", file=sys.stdout if as_json else sys.stderr)
             return 1
         print(json.dumps({"ok": True, **s}) if as_json else text(s))

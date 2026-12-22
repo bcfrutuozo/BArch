@@ -64,7 +64,7 @@ int battery(Link &l);             // percent
 int batteryTenths(Link &l);       // as the mouse says it: tenths of a percent, -1 when short
 void hardware(Link &l);           // back to its own profile, the receiver too
 
-// the events of the receiver or the cable (with the report number first); nullptr: not plugged in, or Linux
+// the events of the receiver or the cable (with the report number first); nullptr: not plugged in
 std::unique_ptr<hid::Listener> listen();
 std::optional<uint32_t> buttons(std::span<const uint8_t> event);      // the buttons held, a bit each
 bool connection(std::span<const uint8_t> event);                     // the mouse came or went

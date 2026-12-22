@@ -99,7 +99,7 @@ ColumnLayout {
                     }
                     Line {
                         label: "Brightness"
-                        UiSlider { implicitWidth: 220; from: 0; to: 100; step: 5; value: page.d.brightness; onMoved: v => BoardScreen.set("brightness", v) }
+                        UiSlider { implicitWidth: page.width < 760 ? 110 : 220; from: 0; to: 100; step: 5; value: page.d.brightness; onMoved: v => BoardScreen.set("brightness", v) }
                         Text { Layout.preferredWidth: 44; horizontalAlignment: Text.AlignRight; text: page.d.brightness + " %"; color: Ui.subtext; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
                     }
                 }
@@ -246,13 +246,16 @@ ColumnLayout {
         // the screen as it will look, and Send
         Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Ui.surface }
         ColumnLayout {
-            Layout.preferredWidth: 340
+            Layout.preferredWidth: preview.implicitWidth + 40
             Layout.fillHeight: true
             Layout.margins: 16
             spacing: 10
             Text { text: "Preview"; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize; font.bold: true }
             Rectangle {
-                Layout.preferredWidth: 300; Layout.preferredHeight: 648
+                id: preview
+                // narrower with the window (tiled beside others), so the choices keep their room
+                implicitWidth: Math.max(150, Math.min(300, page.width - 560))
+                Layout.preferredWidth: implicitWidth; Layout.preferredHeight: implicitWidth * 2.16
                 Layout.alignment: Qt.AlignHCenter
                 radius: 10
                 color: "black"

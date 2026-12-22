@@ -1,0 +1,17 @@
+# BArch Control (control/, barch-lightsd) and `barch mouse`: the devices they light and read, for the user of the local
+# session, without root. Before 73-seat-late.rules, which is what makes uaccess work. Whoever can open a device can also
+# write to it; the programs send only commands the devices forget when unplugged or powered off.
+# Corsair Scimitar Elite Wireless SE: the Slipstream receiver, the cable
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="2b00", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="2b22", TAG+="uaccess"
+# NZXT Function 2 keyboard
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1e71", ATTRS{idProduct}=="2130", TAG+="uaccess"
+# MSI: the board's lights, the EZ120 fan hub, the board's screen (Dynamic Dashboard III)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="0076", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="1f1e", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="84df", TAG+="uaccess"
+# the memory's and the graphics card's lights: only those two buses
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus PIIX4 adapter port 0*", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", ATTR{name}=="NVIDIA i2c adapter 1 *", TAG+="uaccess"
+# the keys and clicks the mouse's bound buttons give
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

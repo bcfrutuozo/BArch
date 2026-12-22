@@ -155,6 +155,10 @@ step "Vulkan format fix (games)"
 # NVIDIA (HDR in DOOM Eternal); loads only with BARCH_VK_FORMAT_FIX=1, set by the launchers in games/
 if bash "$REPO/tools/vk-format-fix/build.sh" >/dev/null; then ok "layer built into ~/.local/lib/barch"; else warn "couldn't build the Vulkan format fix (tools/vk-format-fix/build.sh)"; fi
 
+step "BArch Control"
+# control/: the window (barch control) and barch-lightsd, the lights and the mouse's buttons
+if bash "$REPO/control/build-linux.sh" >/dev/null; then ok "built into control/build/linux"; else warn "couldn't build BArch Control (barch control build)"; fi
+
 step "Voice control (barch-voice)"
 # whisper.cpp + model, piper + the pt_BR voice (quickshell/voice/setup.sh); the daemon runs
 # without them and says so in the bar, so a missing piece is not fatal here

@@ -63,6 +63,6 @@ std::optional<Found> find(uint16_t vendor, std::span<const uint16_t> products, u
 // numbered: the device numbers its reports, and the report number is the first of the 64 bytes written and read
 std::unique_ptr<Device> open(const std::string &path, bool numbered = false);
 std::unique_ptr<Features> features(const std::string &path);
-std::unique_ptr<Listener> listen(const std::string &path);      // Windows only
+std::unique_ptr<Listener> listen(const std::string &path);
 
 }  // namespace hid

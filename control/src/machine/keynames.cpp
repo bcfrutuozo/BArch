@@ -69,6 +69,52 @@ int fromScan(uint16_t scan) {
     return -1;
 }
 
+// Linux numbers the plain set 1 keys as set 1 does, up to F12; the rest by hand
+int evdev(const Key &k) {
+    if (k.kind == Button) return 0x110 + (k.scan == 2 ? 1 : k.scan == 3 ? 2 : k.scan == 4 ? 3 : k.scan == 5 ? 4 : 0);          // BTN_LEFT, RIGHT, MIDDLE, SIDE, EXTRA
+    if (k.kind == Wheel) return 0;
+    if (std::string_view(k.name) == "pause") return 119;          // its scan is Num Lock's without the prefix
+    if (k.scan <= 0x58) return k.scan;
+    if (k.scan >= 0x64 && k.scan <= 0x6E) return 183 + (k.scan - 0x64);          // F13 .. F23
+    switch (k.scan) {
+    case 0x73: return 89;           // Ro
+    case 0x76: return 194;          // F24
+    case 0xE010: return 165;        // previous track
+    case 0xE019: return 163;        // next track
+    case 0xE01C: return 96;         // Num Enter
+    case 0xE01D: return 97;         // right Ctrl
+    case 0xE020: return 113;        // mute
+    case 0xE022: return 164;        // play / pause
+    case 0xE024: return 166;        // stop
+    case 0xE02E: return 114;        // volume down
+    case 0xE030: return 115;        // volume up
+    case 0xE035: return 98;         // Num /
+    case 0xE037: return 99;         // Print Screen
+    case 0xE038: return 100;        // AltGr
+    case 0xE045: return 69;         // Num Lock
+    case 0xE047: return 102;        // Home
+    case 0xE048: return 103;        // Up
+    case 0xE049: return 104;        // Page Up
+    case 0xE04B: return 105;        // Left
+    case 0xE04D: return 106;        // Right
+    case 0xE04F: return 107;        // End
+    case 0xE050: return 108;        // Down
+    case 0xE051: return 109;        // Page Down
+    case 0xE052: return 110;        // Insert
+    case 0xE053: return 111;        // Delete
+    case 0xE05B: return 125;        // left Super
+    case 0xE05C: return 126;        // right Super
+    case 0xE05D: return 127;        // Menu
+    default: return 0;
+    }
+}
+
+int fromEvdev(int code) {
+    for (size_t i = 0; code > 0 && i < kKeys.size(); i++)
+        if (evdev(kKeys[i]) == code) return static_cast<int>(i);
+    return -1;
+}
+
 bool modifier(int key) { return key >= 0 && key < kModifiers; }
 
 }  // namespace keynames

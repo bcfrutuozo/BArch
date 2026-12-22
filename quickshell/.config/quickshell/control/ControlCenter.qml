@@ -232,7 +232,7 @@ Item {
         return {
             ok: true, hdr: hdrOn, sdrWhite: sdrWhite, sdrMin: sdrMin, sdrMax: sdrMax, side: sideOn,
             caffeine: caffeine, nightLight: nightLight, nightTemp: nightTemp, hasHyprsunset: hasHyprsunset,
-            mainOutput: mainOutput, sideOutput: sideOutput
+            mainOutput: mainOutput, sideOutput: sideOutput, gameHud: Theme.gameHud
         }
     }
     function closePanel() { Popups.hide(popup) }      // for the pickers (ThemePicker.qml...)
@@ -259,6 +259,8 @@ Item {
             root.caffeine = on
             return JSON.stringify(root.snapshot())
         }
+        function gameHud(on: bool): string { Theme.setGameHud(on); return JSON.stringify(root.snapshot()) }
+        function gameHudToggle(): string { return this.gameHud(!Theme.gameHud) }     // Ctrl+Alt+P
         function nightLight(on: bool): string {
             if (!root.hasHyprsunset) return root.fail("hyprsunset is not installed")
             if (on !== root.nightLight) root.setNight(on)

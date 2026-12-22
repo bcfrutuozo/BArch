@@ -56,6 +56,8 @@ Desktop (through the bar):
   sdr <nits>|status           SDR brightness inside HDR
   monitor side on|off|status  side monitor (DPMS)
   caffeine on|off|status      keep the screen from idling, locking and suspending
+  hud on|off|toggle|status    MangoHud in games (Ctrl+Alt+P, the Control Center's Game HUD)
+  peek on|off|status          the bar in front of everything, a fullscreen game included (tapping Super twice)
   nightlight on|off|status    night light (hyprsunset)
   dnd on|off|status           Do Not Disturb
   anon on [region]|off|toggle|status
@@ -252,8 +254,13 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               barch-events samples the same (fw.* rules: down, reboot, gateway, tunnel, new device)
   fw clients [site]           the DHCP leases by interface, who is online · fw blocked [site] [n]: the last blocks
   fw setup                    how to make the read-only API users and keys, and what ~/.config/barch/pfsense.json holds
-  rgb [status]|apply|on|off   the Corsair keyboard and mouse in the theme's color (agent/rgb.py, ckb-next;
-                              barch-rgb.service repaints on theme changes and after a resume)
+  control [page]              BArch Control (control/): lights, the board's screen, the mouse's buttons, power supply...
+                              pages as machine/lighting, machine/screen, machine/keys · control build: compile it
+                              control sync: the settings shared with Windows, now (sealed in /games/BArch/settings)
+  rgb [status]|apply|on|off   the machine's lights in the theme's color, as BArch Control's Lighting page sets them
+                              (agent/rgb.py writes rgb.json, barch-lightsd.service paints)
+  rgb control on|off          whether the lights, the board's screen and the mouse's buttons are ours
+  rgb effect static|rainbow   the machine's effect (keyboard and mouse hold the color)
   rgb color <tone|#hex>       a palette tone (accent, green, red...) or a fixed color
   rgb brightness <0-100>      rgb flash [tone|#hex] [times]   blink, then back (for rules)
   drop [status]               BArch Drop (agent/drop.py, barch-drop.service): files and links from the iPhone over

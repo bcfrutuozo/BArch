@@ -19,7 +19,8 @@ cd "$REPO" || exit 1
 fail=0
 problem() { warn "$*"; fail=1; }
 # tracked and untracked files, minus the ignored ones (generated theme files, caches)
-files() { git ls-files -co --exclude-standard -z -- "$@"; }
+# a file deleted and not committed yet is still in the index: skipped
+files() { git ls-files -co --exclude-standard -z -- "$@" | while IFS= read -r -d '' f; do [[ ! -e $f && ! -L $f ]] || printf '%s\0' "$f"; done; }
 
 # a Python test suite. On Windows a test module that cannot even be imported there, for a module only Linux has
 # (fcntl, os.getuid, time.tzset...) or only the NAS's containers have (numpy), is reported and not failed; a test

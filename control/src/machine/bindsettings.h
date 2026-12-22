@@ -91,10 +91,16 @@ inline bool bound(const Config &c, int button) {
     return c.keys.contains(button);
 }
 
+// "discord.exe" and "discord" are one program: the same keys.json serves both systems
+inline bool sameProgram(const QString &a, const QString &b) {
+    const auto bare = [](const QString &s) { return s.endsWith(QLatin1String(".exe")) ? s.chopped(4) : s; };
+    return bare(a) == bare(b);
+}
+
 // what a key does with `exe` (lower case) in front; nullptr: nothing
 inline ActionPtr lookup(const Config &c, int button, const QString &exe) {
     for (const App &a : c.apps)
-        if (a.exe == exe)
+        if (sameProgram(a.exe, exe))
             if (const auto it = a.keys.find(button); it != a.keys.end()) return it->second;
     const auto it = c.keys.find(button);
     return it != c.keys.end() ? it->second : nullptr;

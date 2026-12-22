@@ -2,7 +2,7 @@
 // RGB controller at 0x67) and the memory's (AMD PIIX4 port 0, the Trident Z5 RGB sticks at 0x70-0x77).
 // Windows: the card through NvAPI's I2C (port 1, where the RGB controllers are), the memory through PawnIO with its
 // signed SmbusPIIX4 module next to the program (build-windows.bat fetches it), which only opens as Administrator.
-// Linux: not yet (smbus_linux.cpp): /dev/i2c-* of the nvidia and i2c-piix4 adapters, with i2c-dev.
+// Linux (smbus_linux.cpp): /dev/i2c-* of the nvidia and i2c-piix4 adapters, no root needed.
 #pragma once
 #include <cstdint>
 #include <memory>

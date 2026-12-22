@@ -1,0 +1,17 @@
+# The lights of the whole machine (keyboard, mouse, board, fans, graphics card, memory), the board's screen and the
+# mouse's bound buttons (control/src/lightsd), as BArch Control sets them. While "Control the lights" is off it leaves
+# at once; turning it on there (or `barch rgb control on`) starts it. Built by control/build-linux.sh.
+[Unit]
+Description=BArch lights: the machine's lights, the board's screen and the mouse's buttons
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathExists=%h/BArch/control/build/linux/barch-lightsd
+
+[Service]
+ExecStart=%h/BArch/control/build/linux/barch-lightsd
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=graphical-session.target

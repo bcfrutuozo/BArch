@@ -1,0 +1,18 @@
+# The settings shared with Windows, through the sealed copy on the games' disk (control/src/machine/settingsync.h):
+# brought at login, before the lights read them, and what changed here sent at logout, whether or not barch-lightsd runs.
+[Unit]
+Description=BArch settings shared with Windows
+PartOf=graphical-session.target
+After=graphical-session.target
+Before=barch-lightsd.service
+ConditionPathExists=%h/BArch/control/build/linux/barch-lightsd
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/BArch/control/build/linux/barch-lightsd --sync
+ExecStop=%h/BArch/control/build/linux/barch-lightsd --sync
+TimeoutSec=60
+
+[Install]
+WantedBy=graphical-session.target

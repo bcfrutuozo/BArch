@@ -548,7 +548,7 @@ Singleton {
         const H = x => hx(x)
         return [
             "# Gerado automaticamente pelo Theme.qml do Quickshell (" + darkFlavor + "). Não edite.",
-            "# Mostrar/esconder: botão Game HUD no Control Center.",
+            "# Mostrar/esconder: botão Game HUD no Control Center ou Ctrl+Alt+P.",
             "legacy_layout=false",
             gameHud ? "" : "no_display",
             // Steam e Battle.net exportam MANGOHUD=1 para tudo que abrem; estes não são jogos

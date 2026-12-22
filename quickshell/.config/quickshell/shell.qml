@@ -45,6 +45,7 @@ import "minimize"
 import "pin"
 import "session"
 import "corner"
+import "peek"
 import "notes"
 import "privacy"
 import "notifications"
@@ -68,6 +69,8 @@ ShellRoot {
   Overview {}
   HotCorner {}
   QuickNotes {}
+  // Super tapped twice: the bar in front of everything, with the focus (barch peek)
+  Peek { id: peek; barScreens: bars.names; barHeight: Theme.islandHeight + Theme.gap }
   // restaurar a sessão: o singleton só existe se alguém o usar, então é "tocado" aqui
   readonly property bool sessionReady: Session.ready
 
@@ -171,6 +174,21 @@ ShellRoot {
       anchors { top: true; left: true; right: true }
       implicitHeight: Theme.islandHeight + Theme.gap
       color: "transparent"
+
+      // Overlay shows over fullscreen windows (peek/Peek.qml). Under one the bar gets no frames, so it would never
+      // commit the new layer: there the surface is mapped again, already in it. Going back needs no such thing.
+      WlrLayershell.layer: WlrLayer.Top
+      Connections {
+        target: peek
+        function onShownChanged() {
+          const ws = Hyprland.monitorFor(bar.screen)?.activeWorkspace
+          const covered = peek.shown && ws && ws.hasFullscreen
+          if (!peek.shown && Popups.current) Popups.current.visible = false
+          if (covered) bar.visible = false
+          bar.WlrLayershell.layer = peek.shown ? WlrLayer.Overlay : WlrLayer.Top
+          if (covered) bar.visible = true
+        }
+      }
 
       // Libera o teclado só enquanto há senha de Wi-Fi, busca no clipboard, filtro de região da VPN ou de idioma da voz para digitar
       WlrLayershell.keyboardFocus: (wifi.wantsKeyboard || clip.wantsKeyboard || control.wantsKeyboard || voice.wantsKeyboard) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None

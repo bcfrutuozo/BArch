@@ -138,6 +138,16 @@ cmd_monitor() {
 
 cmd_caffeine() { toggle control caffeine "${1:-}" '"caffeine: \(.caffeine | '"$onoff_text"')"'; }
 
+# the bar in front of everything with the focus, until a click below it (quickshell/peek/Peek.qml)
+cmd_peek() { toggle peek set "${1:-}" '"bar in front: \(.peek | '"$onoff_text"')"'; }
+
+# MangoHud in the games that loaded it (the Control Center's Game HUD)
+cmd_hud() {
+  local text='"game HUD: \(.gameHud | '"$onoff_text"')"'
+  if [[ ${1:-} == toggle ]]; then ipc control gameHudToggle; show "$OUT" "$text"
+  else toggle control gameHud "${1:-}" "$text"; fi
+}
+
 cmd_nightlight() {
   local text='if .hasHyprsunset | not then "night light: hyprsunset not installed"
               else "night light: \(.nightLight | '"$onoff_text"')" + (if .nightLight then " (\(.nightTemp) K)" else "" end) end'
