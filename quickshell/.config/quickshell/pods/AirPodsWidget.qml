@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import "Model.js" as Model
 import "../theme"
 
@@ -22,7 +23,7 @@ Item {
     // ---- Tema: troque pelos valores da sua UI ----
     property color fg: Theme.fg
     property color dim: Theme.dim
-    property color accent: Theme.good
+    property color accent: Theme.accent
     property color bg: Theme.bg
     property color border: Theme.border
     property string fontFamily: Theme.font
@@ -98,10 +99,13 @@ Item {
 
         Layout.fillWidth: true
         implicitHeight: 30
+        implicitWidth: line.implicitWidth + 16
         radius: 6
         color: hover.containsMouse ? root.border : "transparent"
 
         RowLayout {
+            id: line
+            spacing: 16
             anchors.fill: parent
             anchors.leftMargin: 8
             anchors.rightMargin: 8
@@ -164,9 +168,15 @@ Item {
         anchor.rect.height: 1
         anchor.edges: Edges.Top | Edges.Left
         anchor.gravity: Edges.Bottom | Edges.Left
-        implicitWidth: 300
+        implicitWidth: Math.max(360, body.implicitWidth + 24)          // the longest line whole (Ear Detection)
         implicitHeight: body.implicitHeight + 24
         color: "transparent"
+
+        HyprlandFocusGrab {
+            windows: [popup]
+            active: popup.visible
+            onCleared: Popups.hide(popup)
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -262,6 +272,7 @@ Item {
                     color: Theme.crit
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1          // wraps: it does not widen the panel
                 }
             }
         }

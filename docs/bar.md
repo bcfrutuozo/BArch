@@ -69,6 +69,8 @@ The main pieces:
   need a secret at startup are held until then with `keyring-wait` (Nextcloud: drop-in in `systemd/`)
   instead of asking for the keyring password at every login.
   To look at it without locking: `lock/preview.sh` (a normal window with its own Shell ID).
+- **Panels** (`theme/Popups.qml`, `theme/PanelAnim.qml`): one open at a time; a click outside closes it, and so do ten
+  seconds without using it (pointer over it and not still, or typing in it), so none is left open.
 - **Claude usage** (`quickshell/claude/`, `barch claude`): the plan's limits as Claude Code's `/usage` shows
   them, read the same way (the OAuth usage endpoint with the login's token in `~/.claude/.credentials.json`;
   `usage.py` never prints the token and never refreshes it, Claude Code does that when it runs). In the bar: the

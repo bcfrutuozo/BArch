@@ -9,6 +9,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Bluetooth
 import "../theme"
@@ -186,6 +187,12 @@ Item {
         implicitWidth: 300
         implicitHeight: body.implicitHeight + 24
         color: "transparent"
+
+        HyprlandFocusGrab {
+            windows: [popup]
+            active: popup.visible
+            onCleared: Popups.hide(popup)
+        }
 
         Rectangle {
             anchors.fill: parent
