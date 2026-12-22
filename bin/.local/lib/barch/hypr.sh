@@ -11,13 +11,12 @@ hypr_write() { local tmp; tmp=$(mktemp "$HYPR_SETTINGS.XXXXXX") && jq . >"$tmp" 
 hypr_desc() { hyprctl -j descriptions 2>/dev/null | jq -e --arg n "$1" '.[] | select(.name == $n)' 2>/dev/null; }
 hypr_report() { hyprctl eval 'BArch.settings.report()' 2>&1 | sed 's/^error: //'; }
 
+# hypr_edit [page|section of the options]: the Hyprland section of BArch Control
 hypr_edit() {
-  local cfg=$HOME/.config/quickshell/hypr
-  if qs -p "$cfg" ipc show >/dev/null 2>&1; then
-    qs -p "$cfg" ipc call app open "${1:-}" >/dev/null
-    return
-  fi
-  BARCH_HYPR_PAGE=${1:-} setsid -f uwsm app -- qs -p "$cfg" >/dev/null 2>&1
+  case ${1:-} in
+    "" | options | monitors | binds | animations | rules | devices | startup | idle | nightlight | files) control_open "hypr${1:+/$1}" ;;
+    *) control_open "hypr/options/$1" ;;             # a section of the options (general, decoration...)
+  esac
 }
 
 cmd_hypr() {

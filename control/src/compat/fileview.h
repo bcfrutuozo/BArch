@@ -1,4 +1,4 @@
-// Quickshell.Io's FileView, the reading half: a text file, re-read when it changes on disk.
+// Quickshell.Io's FileView: a text file, re-read when it changes on disk, and written whole.
 #pragma once
 #include <QFileSystemWatcher>
 #include <QObject>
@@ -24,6 +24,7 @@ public:
 
     Q_INVOKABLE QString text();
     Q_INVOKABLE void reload();
+    Q_INVOKABLE void setText(const QString &text);
 
     void classBegin() override {}
     void componentComplete() override;
@@ -34,6 +35,8 @@ signals:
     void fileChanged();
     void loaded();
     void loadFailed(int error);
+    void saved();
+    void saveFailed(int error);
 
 private:
     void watchPaths();

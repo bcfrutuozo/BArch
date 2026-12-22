@@ -82,17 +82,22 @@ reusing the widget's own functions.
   `aur-ignore.txt` to exclude something. User services go in `packages/user-services.txt`.
 - **Hyprland config is Lua** (0.57, `hl.*` API, stubs in `/usr/share/hypr/stubs/hl.meta.lua`).
   There is no `hyprctl keyword`: live changes go through `hyprctl eval` + `hl.config{}`. The
-  Hyprland Settings app (`quickshell/hypr/`, `barch hypr`) never edits `conf/*.lua`: it writes
+  Hyprland section of BArch Control (`quickshell/hypr/`, `barch hypr`) never edits `conf/*.lua`: it writes
   `hypr/.config/hypr/settings.json`, applied by `conf/settings.lua` on top of the files
   (`BArch.settings.apply`). To change an option for Bruno, prefer `barch hypr set <opt> <value>`
   over editing the Lua by hand when it is a one-off; hand-written files stay the base.
-- **Apps with their own window** (`quickshell/hypr`, `center`, `backup`, `packages`, `mixer`,
-  `music`, `player`, `books`, `video`, `torrents`, `palette`) run as `qs -p <dir>` and cannot import outside their folder: the shared controls live
-  in `quickshell/ui/` and are symlinked into each app (`ln -s ../ui/X.qml`), and every component
-  must be listed in the app's `qmldir`. Closing the window quits the process; `barch hypr|center|
-  packages|mixer`, `barch backup browse`, `barch music|books|video|torrents browse`, `barch player` start a new one. In their shell commands resolve the repo
-  with `readlink -f` (`Quickshell.shellDir/../../../..` only works physically, the shell dir is a
-  symlink). `hypridle.conf` and `hyprsunset.conf` are edited by the Hyprland app's Idle and Night
+- **BArch Control's sections** (`quickshell/center` (System, and House's NAS and firewalls), `hypr`, `packages`, `backup`, `books`,
+  `music`, `video`, `torrents`) have no window of their own: their pages and `Store.qml` are compiled into `control/`
+  (`barch_section()` in its `CMakeLists.txt`), so an edit shows only after `barch control build`. `barch hypr|center|packages`,
+  `barch backup|music|books|video|torrents browse` open their section (`control_open`). A Store asks only while `active`,
+  and finds the repo in `Quickshell.env("BARCH_REPO")`. Only the Quickshell types in `control/src/compat` exist there. To look
+  at a page: `QT_QPA_PLATFORM=offscreen control/build/linux/barch-control --page system/gpu --grab out.png`.
+- **Apps with their own window** (`quickshell/mixer`, `player`, `clip`, `palette`) run as `qs -p <dir>` and cannot import
+  outside their folder: the shared controls live in `quickshell/ui/` and are symlinked into each app (and into each section
+  above, for qmllint; `ln -s ../ui/X.qml`), and every component must be listed in the folder's `qmldir`. Closing the window
+  quits the process; `barch mixer|player|clip` start a new one. In their shell commands resolve the repo
+  with `readlink -f` (`Quickshell.shellDir/../../../..` only works physically, the shell dir is a symlink).
+  `hypridle.conf` and `hyprsunset.conf` are edited by the Hyprland section's Idle and Night
   light pages (hyprlang parser in `hypr/hypr.js`, comments kept).
 - **Voice control** (`quickshell/voice/`): `voice.py` is the daemon, `commands.json` the intents in
   Portuguese (regex on normalized text: lower case, no accents); `languages.json` the other languages
@@ -115,9 +120,9 @@ reusing the widget's own functions.
 - **Torrent statistics** (`server/torrents/`): its own container on the NAS (`barch-torrents`, port 8340), read only
   towards qBittorrent: `store.py` is the SQLite schema and every query (change it only with `tests/` passing; a
   schema change must migrate `data/torrents.db`, the history cannot be rebuilt), `service.py` the sampler and the
-  API, which the Torrents app (`quickshell/torrents`, `barch torrents`) reads. Never store an announce URL, only
+  API, which Control's Torrents section (`quickshell/torrents`, `barch torrents`) reads. Never store an announce URL, only
   its host (a private tracker's carries the passkey). `quickshell/ui/Chart.qml` (lines) and `Bars.qml` are shared
-  with the System Center.
+  with the System section.
 - **Collector** (`server/collector/`): its own container on the NAS (`barch-collector`, port 8341), the history of the
   NAS and the firewalls and of what each PC pushes (Windows and Linux under one name). `store.py` is the SQLite schema
   and every query (change it only with `tests/` passing; a schema change must migrate `data/collector.db`, it cannot be
@@ -125,7 +130,7 @@ reusing the widget's own functions.
   Everything it keeps expires; a refused firewall key waits its hour in the database, across restarts.
 - **Books** (`server/books/`): no Readarr. Shelfmark (requests) -> qBittorrent/slskd/NZBGet -> Calibre-Web-Automated's
   ingest folder (ebooks, `/mnt/user/media/books`) or Audiobookshelf (`/mnt/user/media/audiobooks`). The Unraid
-  templates in `templates/` are the configuration; keys go in the Unraid form, never in them. The Books app
+  templates in `templates/` are the configuration; keys go in the Unraid form, never in them. Control's Books section
   (`quickshell/books/`, `barch books`) talks only to Shelfmark's API (`books.py`, key in `~/.config/barch/books.json`).
 - **BArch Control** (`control/`, `barch control`, its README): C++/Qt, one program for Linux and Windows; build with
   `control/build-linux.sh`, `ctest` in `control/build/linux`. `barch-lightsd` (user service) lights the machine, feeds the

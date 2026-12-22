@@ -54,7 +54,7 @@ Item {
 
     Process {
         id: smi
-        running: true
+        running: Store.active && !restart.running
         command: ["nvidia-smi", "--query-gpu=" + page.fields.join(","), "--format=csv,noheader,nounits", "-lms", "1000"]
         stdout: SplitParser {
             onRead: line => {
@@ -75,7 +75,7 @@ Item {
         // the driver went away (an update, a resume): try again
         onExited: { page.live = false; restart.start() }
     }
-    Timer { id: restart; interval: 5000; onTriggered: smi.running = true }
+    Timer { id: restart; interval: 5000 }
 
     function refreshStatic() {
         Store.run(["nvidia-smi", "--query-gpu=name,vbios_version,driver_version", "--format=csv,noheader"], out => {
@@ -110,7 +110,7 @@ Item {
             page.procs = Object.values(by).sort((a, b) => b.fb - a.fb)
         })
     }
-    Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: page.refreshProcs() }
+    Timer { interval: 3000; running: Store.active; repeat: true; triggeredOnStart: true; onTriggered: page.refreshProcs() }
     Component.onCompleted: refreshStatic()
 
     // which of the PSU's two 12V-2x6 outputs the GPU hangs on (agent/psu.py samples only those with current)

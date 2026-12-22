@@ -4,6 +4,7 @@
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 
 FileView::FileView(QObject *parent) : QObject(parent) {
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &FileView::onDiskEvent);
@@ -58,6 +59,22 @@ void FileView::reload() {
     }
     m_text = QString::fromUtf8(f.readAll());
     emit loaded();
+}
+
+// replaced in one go; through a link the file it points to is (the configurations are links into the repo)
+void FileView::setText(const QString &text) {
+    const QFileInfo info(m_path);
+    QSaveFile f(info.isSymLink() ? info.canonicalFilePath() : m_path);
+    const QByteArray bytes = text.toUtf8();
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
+        qWarning().noquote() << "FileView:" << m_path << f.errorString();
+        emit saveFailed(static_cast<int>(f.error()));
+        return;
+    }
+    m_text = text;
+    m_read = true;
+    watchPaths();          // the watch died with the old file; this change is ours
+    emit saved();
 }
 
 // the file and its folder: writers replace the file (the watch dies with the old one), and it may

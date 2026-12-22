@@ -36,8 +36,8 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 
 | Folder | Goes to | What it is |
 |---|---|---|
-| `hypr/` | `~/.config/hypr` | Hyprland (Lua, split in `conf/`), hypridle, `scripts/lock.sh` (locks; starts and supervises the resident lock process); `settings.json` is what the Hyprland Settings app saved ([docs/apps.md](docs/apps.md#hyprland-settings)) |
-| `quickshell/` | `~/.config/quickshell` | The bar and everything around it (below and [docs/bar.md](docs/bar.md)); `theme/palettes.json` + `theme/Theme.qml` are the central theme, `palette/` the palette editor, `hypr/` the Hyprland Settings app, `center/` the System Center, `backup/`, `packages/`, `mixer/`, `music/`, `player/` (the music player), `books/`, `video/`, `torrents/` and `clip/` (the video editor) the other apps, `voice/` the voice control daemon, `ui/` the controls they all share (linked into each) |
+| `hypr/` | `~/.config/hypr` | Hyprland (Lua, split in `conf/`), hypridle, `scripts/lock.sh` (locks; starts and supervises the resident lock process); `settings.json` is what BArch Control's Hyprland section saved ([docs/apps.md](docs/apps.md#hyprland-settings)) |
+| `quickshell/` | `~/.config/quickshell` | The bar and everything around it (below and [docs/bar.md](docs/bar.md)); `theme/palettes.json` + `theme/Theme.qml` are the central theme, `palette/` the palette editor, `mixer/`, `player/` (the music player) and `clip/` (the video editor) the apps with their own window, `hypr/`, `center/`, `backup/`, `packages/`, `music/`, `books/`, `video/` and `torrents/` the pages of BArch Control's sections (`control/`), `voice/` the voice control daemon, `ui/` the controls they all share (linked into each) |
 | `foot/` | `~/.config/foot`, `~/.config/xdg-terminals.list` | Terminal; also the one `xdg-terminal-exec` picks for `Terminal=true` apps (Thunar opening a `.txt` in nvim), else it picked cmux, which ignores `-e` |
 | `ghostty/` | `~/.config/ghostty/config.ghostty` | Ghostty config as cmux reads it (it embeds libghostty): Ctrl+C copies a selection (^C without one), Ctrl+V pastes, Ctrl+Shift+C/V send the originals, like foot |
 | `nvim/` | `~/.config/nvim` | Neovim for C#/Avalonia and C++ (LSP, debug, build/run/test) |
@@ -59,7 +59,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `agent/` | — | Scheduled agent tasks (`tasks/`), the reactive rules (`rules.json`) and their daemon (`events.py`), the NAS health collector (`nas.py`), the iPhone receiver (`drop.py`), the failure ignore list and the upstream watch list; used by `barch` |
 | `server/` | NAS | `music/`: the music pipeline (its own container, `barch-music`), downloads to `/music` in the library's style with a review queue (`barch music`, see [docs/music.md](docs/music.md)) and the catalog of `/music` the Player reads (`catalog.py`); `unraid/`: the SMBus driver OpenRGB needs there, built per Unraid kernel (see [docs/nas.md](docs/nas.md)); `books/`: the book stack's Unraid templates (Shelfmark requests, Calibre-Web-Automated for ebooks, Audiobookshelf), its README; `video/`: what Radarr and Sonarr accept (2160p HEVC HDR, a 1080p profile for what never came out in 4K, Recyclarr) and the pipeline that muxes the PT-BR dub from another release into each movie and episode, subtitles shifted along (`barch video`, its README); `torrents/`: qBittorrent's counters sampled every five minutes into SQLite (its own container, `barch-torrents`), so ratio, upload and download have a history (`barch torrents`, its README); `qbrouter/`: one qBittorrent address for Shelfmark that sends torrents of trackers banning VPNs (SAPIbr) to a second client without VPN and the rest to the PIA one, and stops any of those found in the VPN client (`barch-qbrouter`, its README); `collector/`: the history of the NAS, the firewalls and what each PC sends about itself, whichever system it runs (`barch-collector`, its README); `lgtv/`: the daily User Script that keeps the LG TV's Developer Mode (YouTube without ads) alive (see [docs/nas.md](docs/nas.md)) |
 | `tools/` | — | Generators: wallpapers (`make_wallpapers.py`, twenty-three scenes in the colors of each palette), Limine theme (`limine-theme.py`); `vk-format-fix/`, the Vulkan layer that keeps HDR games' red and blue in place on NVIDIA ([docs/machine.md](docs/machine.md)) |
-| `control/` | — | BArch Control (`barch control`), the window that runs the same on Windows and Linux, `barch-lightsd` (the machine's lights, the board's screen and the mouse's buttons on both), and the Windows-only pieces: the theme tray, the report daemon and the dictation (`dictation/`, Win+D); its README |
+| `control/` | — | BArch Control (`barch control`), the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media, the same on Windows (without this Arch's sections) and Linux, `barch-lightsd` (the machine's lights, the board's screen and the mouse's buttons on both), and the Windows-only pieces: the theme tray, the report daemon and the dictation (`dictation/`, Win+D); its README |
 | `docs/` | — | One page per area (below): what the README used to hold in full |
 | `system/` | `/etc`, `/boot`, `/usr/local/bin` | Snapshot of system files (copied, never linked); list in `SYSTEM_FILES` |
 | `packages/` | — | Explicitly installed packages (`pacman.txt`, `aur.txt`, `aur-ignore.txt`) |
@@ -77,11 +77,11 @@ window tools (minimize, pin, tabbed groups, zoom), the Control Center, the notif
 history and DND, the lock screen, the Claude plan's usage, the Inbox of what waits for a decision,
 system health, the volume OSD and the smaller widgets (system monitor, disks, VMs, AirPods, media).
 
-Around it, apps with their own window and services, each with its page:
+Around it, BArch Control, the few tools with their own window and services, each with its page:
 
 | Page | What |
 |---|---|
-| [docs/apps.md](docs/apps.md) | Hyprland Settings (every option of the installed version), System Center, Packages, Audio Mixer, Clip (video editor), BArch Drop (files from the iPhone) |
+| [docs/apps.md](docs/apps.md) | BArch Control, the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media; Audio Mixer, Clip (video editor), BArch Drop (files from the iPhone) |
 | [docs/network.md](docs/network.md) | systemd-networkd, iwd and systemd-resolved (no NetworkManager), NTP from the pfSense, the root helper of the VPN |
 | [docs/privacy.md](docs/privacy.md) | Anonymous Mode, the nftables firewall and kill switch, the PIA VPN |
 | [docs/theme.md](docs/theme.md) | Palettes, the palette editor, what is generated from them, RGB lighting, the wallpapers |

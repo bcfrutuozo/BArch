@@ -41,7 +41,7 @@ cmd_music() {
   (($#)) && shift
   need curl; need jq
   case $sub in
-    browse) app_open music BARCH_MUSIC_PAGE "${1:-}" ;;
+    browse) control_open "music${1:+/$1}" ;;
     status)
       music_api GET /api/status
       show "$OUT" '"music pipeline: " + ((.counts | to_entries | map(select(.value > 0) | "\(.value) \(.key)") | join(", ")) | if . == "" then "idle, nothing queued" else . end) + (if .running != "" then " · working on \(.running)" else "" end) + (if ((.missing // []) | length) > 0 then "\nMISSING in the container: " + (.missing | join(", ")) + " (custom-cont-init.d not run?)" else "" end)' ;;

@@ -12,7 +12,10 @@ Singleton {
     id: store
 
     readonly property string home: Quickshell.env("HOME")
-    property string repo: ""              // ~/BArch, resolved physically (the shell dir is reached through a symlink)
+    readonly property string repo: Quickshell.env("BARCH_REPO")
+    // false while BArch Control does not show it: nothing is asked then
+    property bool active: false
+    onActiveChanged: if (active && !ready) refreshAll()          // once; Refresh asks again
     readonly property string barch: home + "/.local/bin/barch"
 
     property var packages: ({})          // name -> { name, version, description, size, sizeText, date, reason, requiredBy, dependsOn, url, groups, foreign }
@@ -125,7 +128,6 @@ Singleton {
         })
     }
     function refreshAll() { refreshPackages(); refreshLists(); refreshUpdates(); refreshHistory() }
-    Component.onCompleted: run(["readlink", "-f", Quickshell.shellDir + "/../../../.."], out => { repo = out.trim(); refreshAll() })
 
     // ---------- details ----------
     function showDetails(name) {

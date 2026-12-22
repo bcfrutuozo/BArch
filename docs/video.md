@@ -1,8 +1,8 @@
 # Video
 
-Radarr, Sonarr and the PT-BR dub pipeline (`server/video`, its README) through the Video app.
+Radarr, Sonarr and the PT-BR dub pipeline (`server/video`, its README) through BArch Control's Video section.
 
-**Video** (`quickshell/video/`, "Video" in the launcher, `barch video browse [search|movies|series|downloads|dub]`):
+**Video** (pages in `quickshell/video/`, "Video" in the launcher, `barch video browse [search|movies|series|downloads|dub]`):
 Radarr, Sonarr and the PT-BR pipeline (`server/video`) through `video.py` next to it (keys in
 `~/.config/barch/video.json`, the same as `barch video`). **Search**: TMDB/TVDB lookups through Radarr and
 Sonarr, and Add with a profile: *auto* adds it with BArch 4K, looks at the 2160p releases that fit and
@@ -23,8 +23,7 @@ episodes and the history; Retry / Skip / Unskip; **Find the dub**: a Prowlarr se
 "Add anyway"), a release by magnet/URL, and **Fix with Agent** (`barch video fix <id> ["hint"]`, prompt
 `quickshell/video/job-fix.md`): Claude finds the Brazilian title and the editions, searches the indexers
 with better queries, queues the right donor and reports; the pipeline downloads and muxes afterwards.
-`qs ipc call app select movie|series|dub <id>` opens one.
 
-On Windows the same pages are BArch Control's **Video** section (`control/`): they run the repo's `video.py`
+On Windows the pages run the repo's `video.py`
 with Python from winget and need `%USERPROFILE%\.config\barch\video.json` copied from Linux; Fix with Agent
 runs the repo's `barch` in Git Bash, with this machine's Claude Code.

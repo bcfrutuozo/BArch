@@ -1,14 +1,26 @@
 # The desktop apps
 
-The Quickshell apps with their own window (`qs -p <dir>`, closing the window quits the process) and the smaller services next to them. Music, Player, Books, Video, Torrents and Backup Browser have their own pages.
+The windows of this desktop and the smaller services next to them.
+
+**BArch Control** (`control/`, `barch control [section[/page]]`, "BArch Control" in the launcher) is the one window for
+everything that is a system: System, Hyprland, Machine (power supply, lights, the board's screen, the mouse's buttons),
+Look (theme, wallpaper), Packages, Backup, House (NAS, firewalls), Torrents, Music, Video and Books. Until 2026-12-22 most
+of these were Quickshell apps with a window each; their names in the launcher, their `barch` commands and the voice
+commands still work and open their section. There is one window: a second call brings it to the front on the page asked
+for. A section reads nothing while it is not on the screen. System, Hyprland, Packages and Backup exist only on Linux.
+The pages still live in `quickshell/<app>/` and are compiled into the program: after changing one, `barch control build`.
+Music, Books, Video, Torrents and Backup have their own pages here; the program itself is in `control/README.md`.
+
+What stays apart, being tools and not systems: Audio Mixer and Clip (below), the [Player](player.md) and the
+[palette editor](theme.md), Quickshell windows (`qs -p <dir>`, closing the window quits the process).
 
 ## Hyprland Settings
 
-**Hyprland Settings** (`quickshell/hypr/`, its own Quickshell window: "Hyprland Settings" in the
-launcher, `barch hypr [page]`): every config option of the Hyprland version installed, read from
+**Hyprland Settings** (BArch Control's Hyprland section, pages in `quickshell/hypr/`: "Hyprland Settings" in the
+launcher, `barch hypr edit [page]`): every config option of the Hyprland version installed, read from
 `hyprctl descriptions` (name, description, default, current value, range, enum) and typed with
 the Lua stubs Hyprland ships (`/usr/share/hypr/stubs/hl.meta.lua`), so nothing is hardcoded
-and a new release shows its new options by itself. Sections in a sidebar, search across all of
+and a new release shows its new options by itself. Sections in a list, search across all of
 them, and each option gets the control its type asks for: switch, slider + field, enum,
 color (hex + hue/saturation/lightness/alpha popup), gradient (stops + angle), gaps (one or four
 values), vec2, text with the choices the description lists. Every row says where the value
@@ -37,13 +49,13 @@ the app follows the file while open.
 
 ## System Center
 
-**System Center** (`quickshell/center/`, own window: "System Center" in the launcher, `barch center [page]`):
+**System Center** (BArch Control's System section, pages in `quickshell/center/`: "System Center" in the launcher, `barch center [page]`):
 the agent infrastructure and systemd in one place. **Overview** (the bar's health check with a
 Check now, failed units, failures in the last day, the latest report of every agent task, the
-next timers), **NAS** (what `barch nas status` knows, asked every minute: array, parity check, every
+next timers), **NAS** (in the House section, `barch center nas`; what the collector on the NAS last read, asked every minute: array, parity check, every
 disk with status, temperature and usage, the pools, containers down or with an update, Unraid's unread
-warnings, the days left on each certificate, and the `nas.*` metrics over 24 h, 7 d or 30 d; the
-sidebar counts its problems in red), **Firewalls** (what `barch fw status` knows about omni and chaos, asked every
+warnings, the days left on each certificate, and the `nas.*` metrics over 24 h, 7 d or 30 d),
+**Firewalls** (House too, `barch center firewalls`; what the collector knows about omni and chaos, asked every
 minute: WAN latency and loss, interfaces, the IPsec tunnel, the DNSBL check, clients online, what each firewall
 blocked by interface, the DHCP leases by network with a filter, and the `fw.*` metrics over time), **GPU**
 (`barch center gpu`: the card live from one `nvidia-smi` that runs only while the page is open, every second:
@@ -60,7 +72,7 @@ count, **Delete all** (click twice) removes them; the ignore list `agent/failure
 its timer, last result, Run now, the report in a side panel, Continue the session, history of
 reports; a report that asks for attention counts in the sidebar until its **Dismiss**, or the
 Overview's and this page's **Dismiss all**: the report stays, the task's next run starts clean), **Automation** (the rules of `agent/rules.json` with a switch each, Run now, when
-each fired last, and the event log of `barch-events`, see [Automation](agent.md#automation)), **History**
+each fired last, and the event log of `barch-events`, see [Automation](agent.md#automation)), **Metrics** (`barch center history`)
 (the machine over time from `metrics.db`: boot time, failures per week, what Claude cost,
 temperatures, load, GPU power, network latency, disk, any metric, in 1 h to 30 d ranges; a chart spans
 the whole range and its lines stop where the sampling stopped, a night asleep is a hole, not a straight line),
@@ -71,7 +83,7 @@ and `barch --json …` and refreshes every 30 s.
 
 ## Packages
 
-**Packages** (`quickshell/packages/`, "Packages" in the launcher, `barch packages`): what pacman
+**Packages** (BArch Control's Packages section, pages in `quickshell/packages/`, "Packages" in the launcher, `barch packages`): what pacman
 knows. **Installed**: explicit, AUR, orphans or everything, with description, size, install date,
 details and file list on the right; remove (`pkexec pacman -Rns`, with the list of what would go
 first; polkit asks the password), mark as explicit / dependency, install through paru in a

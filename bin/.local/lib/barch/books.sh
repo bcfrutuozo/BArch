@@ -54,7 +54,7 @@ cmd_books() {
   local sub=${1:-status}
   (($#)) && shift
   case $sub in
-    browse) app_open books BARCH_BOOKS_PAGE "${1:-}" ;;
+    browse) control_open "books${1:+/$1}" ;;
     status)
       books_py status
       show "$OUT" '"shelfmark: " + (if .requests.error then .requests.error else "\(.requests.pending) pending of \(.requests.total) requests" end) + " · \(.active) in the queue"' ;;

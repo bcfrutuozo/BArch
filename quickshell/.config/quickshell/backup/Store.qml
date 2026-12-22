@@ -18,6 +18,10 @@ Singleton {
     readonly property string restoreDir: home + "/Restore"
     readonly property string barch: home + "/.local/bin/barch"
 
+    // false while BArch Control does not show it: nothing is asked then
+    property bool active: false
+    onActiveChanged: if (active) { if (ready) refreshStatus(); else refreshAll() }
+
     property string repo: defaultRepo
     property var last: ({})
     property string nextRun: ""
@@ -97,7 +101,6 @@ Singleton {
         })
     }
     function refreshAll() { refreshStatus(); refreshSnapshots() }
-    Component.onCompleted: refreshAll()
 
     function loadStats(id) {
         if (stats[id]) return

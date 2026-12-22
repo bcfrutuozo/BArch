@@ -18,7 +18,7 @@ qt_add_qml_module(compat_core
     URI Quickshell
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell"
-    SOURCES src/compat/quickshell.h src/compat/quickshell.cpp)
+    SOURCES src/compat/platformcommand.h src/compat/platformcommand.cpp src/compat/quickshell.h src/compat/quickshell.cpp)
 target_link_libraries(compat_core PUBLIC Qt6::Core Qt6::Gui Qt6::Qml)
 target_include_directories(compat_core PUBLIC src/compat)
 
@@ -28,8 +28,17 @@ qt_add_qml_module(compat_io
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell/Io"
     SOURCES src/compat/fileview.h src/compat/fileview.cpp src/compat/process.h src/compat/process.cpp)
-target_link_libraries(compat_io PUBLIC Qt6::Core Qt6::Qml)
+target_link_libraries(compat_io PUBLIC Qt6::Core Qt6::Qml PRIVATE compat_core)
 target_include_directories(compat_io PUBLIC src/compat)
+
+qt_add_library(compat_hyprland STATIC)
+qt_add_qml_module(compat_hyprland
+    URI Quickshell.Hyprland
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell/Hyprland"
+    SOURCES src/compat/hyprland.h src/compat/hyprland.cpp)
+target_link_libraries(compat_hyprland PUBLIC Qt6::Core Qt6::Network Qt6::Qml)
+target_include_directories(compat_hyprland PUBLIC src/compat)
 
 # ---- the machine itself: the power supply (no Qt in the protocol, so the tests and the tool need none)
 add_library(machine_core STATIC src/machine/binds.cpp src/machine/binds.h src/machine/corsair.cpp src/machine/corsair.h src/machine/nzxt.cpp src/machine/nzxt.h src/machine/msi.cpp src/machine/msi.h src/machine/dashboard.cpp src/machine/dashboard.h src/machine/ene.cpp src/machine/ene.h src/machine/smbus.h src/machine/keynames.cpp src/machine/keynames.h src/machine/psu.cpp src/machine/psu.h src/machine/hid.h)
@@ -191,7 +200,7 @@ function(barch_section target uri dir)
     # Qt's generators want the files under the build's own tree: mirrored there, again when one changes
     foreach(f IN LISTS sources)
         get_filename_component(name "${f}" NAME)
-        set(out "${CMAKE_CURRENT_BINARY_DIR}/sections/${dir}/${name}")
+        set(out "${CMAKE_CURRENT_BINARY_DIR}/sections/${target}/${name}")
         configure_file("${f}" "${out}" COPYONLY)
         list(APPEND files "${out}")
     endforeach()
@@ -236,6 +245,31 @@ barch_section(section_house BArch.House center
     PAGES FirewallPage.qml NasPage.qml
     LOCAL qml/house/HistoryPage.qml qml/house/Store.qml)
 
+barch_section(section_books BArch.Books books
+    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
+    PAGES Cover.qml DownloadsPage.qml RequestsPage.qml SearchPage.qml ShelfPage.qml Store.qml)
+
+# this Arch: its sections are not in the sidebar on Windows (Main.qml), nor built there
+set(linux_sections)
+if(NOT WIN32)
+    set(all_ui Badge.qml Card.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiNumber.qml UiSlider.qml UiSwitch.qml)
+    barch_section(section_system BArch.System center
+        UI    ${all_ui} Chart.qml
+        PAGES AgentPage.qml AutomationPage.qml FailuresPage.qml GpuPage.qml HistoryPage.qml JournalPage.qml LogPanel.qml MetricChart.qml OverviewPage.qml ServicesPage.qml SnapshotsPage.qml Store.qml TimersPage.qml)
+    barch_section(section_hypr BArch.Hypr hypr
+        UI    ${all_ui}
+        PAGES AnimationsPage.qml BindsPage.qml DevicesPage.qml FilesPage.qml hypr.js IdlePage.qml MonitorsPage.qml OptionRow.qml OptionsPage.qml RulesPage.qml StartupPage.qml Store.qml SunsetPage.qml)
+    barch_section(section_packages BArch.Packages packages
+        UI    ${all_ui}
+        PAGES HistoryPage.qml InstalledPage.qml Store.qml UpdatesPage.qml)
+    barch_section(section_backup BArch.Backup backup
+        UI    ${all_ui}
+        PAGES BrowsePage.qml SnapshotsPage.qml StatusPage.qml Store.qml)
+    foreach(s IN ITEMS system hypr packages backup)
+        list(APPEND linux_sections section_${s} section_${s}plugin)
+    endforeach()
+endif()
+
 # ---- the app
 qt_add_executable(barch-control WIN32 src/main.cpp)
 qt_add_qml_module(barch-control
@@ -243,10 +277,10 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/HouseSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/linux/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    settings_sync compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
+    settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
 # SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.

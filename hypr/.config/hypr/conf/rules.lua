@@ -124,29 +124,13 @@ hl.window_rule({
     size   = "1120 720",
 })
 
--- Hyprland Settings (quickshell/hypr, `barch hypr`) e BArch Center (quickshell/center,
--- `barch center`): flutuando e centralizados.
+-- BArch Control (control/, `barch control`): o sistema, o Hyprland, a máquina, os pacotes, o NAS, as mídias
 hl.window_rule({
-    name  = "hyprland-settings",
-    match = { title = "^BArch Hyprland$" },
+    name  = "barch-control",
+    match = { class = "^barch-control$" },
     float  = true,
     center = true,
-    size   = "1280 820",
-})
-hl.window_rule({
-    name  = "barch-center",
-    match = { title = "^BArch Center$" },
-    float  = true,
-    center = true,
-    size   = "1320 840",
-})
--- BArch Torrents (quickshell/torrents, `barch torrents browse`): gráficos lado a lado pedem largura
-hl.window_rule({
-    name  = "barch-torrents",
-    match = { title = "^BArch Torrents$" },
-    float  = true,
-    center = true,
-    size   = "1360 880",
+    size   = "1400 900",
 })
 -- BArch Player (quickshell/player, `barch player`): grade de capas e a barra de reprodução
 hl.window_rule({
@@ -164,10 +148,10 @@ hl.window_rule({
     center = true,
     size   = "1360 900",
 })
--- os outros apps do BArch (backup, pacotes, mixer, música): mesmo tratamento
+-- BArch Mixer (quickshell/mixer, `barch mixer`)
 hl.window_rule({
-    name  = "barch-apps",
-    match = { title = "^BArch (Backup|Packages|Mixer|Music)$" },
+    name  = "barch-mixer",
+    match = { title = "^BArch Mixer$" },
     float  = true,
     center = true,
     size   = "1240 800",

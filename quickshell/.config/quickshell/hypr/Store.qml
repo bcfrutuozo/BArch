@@ -22,6 +22,10 @@ Singleton {
     readonly property string settingsPath: hyprDir + "/settings.json"
     readonly property string stubPath: "/usr/share/hypr/stubs/hl.meta.lua"
 
+    // false while BArch Control does not show it: nothing is asked then
+    property bool active: false
+    onActiveChanged: if (active) { if (!ready) stubProc.running = true; refreshAll() }
+
     // ---------- data ----------
     property var settings: ({})
     property var stubTypes: ({})
@@ -157,11 +161,11 @@ Singleton {
         filesProc.running = true
         settingsFile.reload()
     }
-    Component.onCompleted: { stubProc.running = true; refreshAll() }
 
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (!store.active) return
             if (event.name === "configreloaded") { store.busy = false; store.refreshAll(); store.say("reloaded") }
             else if (event.name === "monitoradded" || event.name === "monitorremoved") monProc.running = true
         }

@@ -96,6 +96,7 @@ Item {
                                 anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6
                                 spacing: 10
                                 ColumnLayout {
+                                    Layout.fillWidth: false
                                     Layout.preferredWidth: 260
                                     spacing: 1
                                     RowLayout {

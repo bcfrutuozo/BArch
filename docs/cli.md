@@ -13,11 +13,11 @@ barch theme from-image <image> [--id ID] [--label NAME] [--dark|--light]   # a p
 barch theme delete|export <palette>
 barch wallpaper list|status        barch wallpaper <scene> [--lock|--desktop]   # both by default
 barch wallpaper render [<palette>|all]   # the scenes in a palette's colors (automatic when pinned)
-barch hypr [edit] [<page>]         # Hyprland Settings (every option of the installed version, monitors, binds…)
+barch hypr [edit] [<page>]         # Control's Hyprland section (every option of the installed version, monitors, binds…)
 barch hypr get|set|reset|list|status [<option>] [<value>]   # the same file from a shell (see apps.md)
-barch center [<page>]              # System Center: the NAS, services, timers, failures, agent, snapshots, journal (barch center nas)
-barch backup browse [<page>]       # Backup Browser: snapshots, files, restore into ~/Restore
-barch packages [<page>]            # Packages: installed, orphans, updates, pacnew, repo lists, history
+barch center [<page>]              # Control's System section: GPU, services, timers, failures, agent, snapshots, journal (nas, firewalls: its House section)
+barch backup browse [<page>]       # Control's Backup section: snapshots, files, restore into ~/Restore
+barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
 barch clip [<file>]                # Clip: crop, turn, mirror and trim a video, preview it, save it (see apps.md)
 barch clip info <file>             # size as displayed, fps, codec, HDR, rotation, audio
@@ -35,7 +35,7 @@ barch health dismiss check|backup|cleanup   # hide that alert until it happens a
 barch tray [list] | order <key>... | reset | arrange [on|off]   # the right island's icons (tray apps and widgets) in the order kept; arrange: drag them
 barch inbox [--refresh]            # what waits for a decision: music/video review, library, books, failures, health, agents
 barch claude [--refresh]           # the Claude plan's usage: 5-hour session, week, Fable share, resets, plan, agents' spend
-barch control [page] | build | sync       # BArch Control: lights, the board's screen, the mouse's buttons... (machine/lighting, machine/screen, machine/keys)
+barch control [page] | build | sync       # BArch Control on a section or page (machine/lighting, system/gpu, house/nas, books...); one window, brought to the front
 barch rgb [status]|apply|on|off|control on|off|color <tone|#hex>|brightness <0-100>|effect static|rainbow|flash [tone] [n]   # the machine's lights (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
 barch whatsapp [show]|hide|toggle|status|quit   # WhatsApp in a Brave window, resident in the tray (see apps.md)
@@ -94,9 +94,9 @@ barch music seeds [days] [--live]|check   # seeding until ratio 3 / 90 days (mus
 barch music lidarr-queue|lidarr-queue-remove <ids>|all|lidarr-commands|lidarr-cancel <id>   # what Lidarr is downloading and running
 barch music lidarr-enforce         # the library's rule on every artist now: BArch profile, every album without a file monitored (hourly by itself)
 barch music lidarr-artist-set all|<ids> --new-albums all|new|none [--monitored on|off]   # what happens to an album that shows up later
-barch books browse [search|shelf|requests|rejected|downloads]   # the Books app (see books.md)
-barch video browse [search|movies|series|downloads|dub]   # the Video app: add, checklist, releases, queue, dub
-barch torrents browse [overview|sources|torrents]   # the Torrents app: qBittorrent's ratio, upload and download over time
+barch books browse [search|shelf|requests|rejected|downloads]   # Control's Books section (see books.md)
+barch video browse [search|movies|series|downloads|dub]   # Control's Video section: add, checklist, releases, queue, dub
+barch torrents browse [overview|sources|torrents]   # Control's Torrents section: qBittorrent's ratio, upload and download over time
 barch torrents status|summary [range]|sources [indexer|category|tracker] [range]|top [range] [n]   # the same numbers in a shell (range: 24h, 7d, 30d, 1y, all)
 barch torrents sample|restart|install   # read qBittorrent now · restart the service · copy it to the NAS (server/torrents)
 barch books search <query> · shelf · want|unwant <id> · sync   # Hardcover through Shelfmark, Want to Read

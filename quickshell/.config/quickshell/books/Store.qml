@@ -10,7 +10,10 @@ import Quickshell.Io
 Singleton {
     id: store
 
-    readonly property string script: Quickshell.shellDir + "/books.py"
+    readonly property string script: Quickshell.env("BARCH_REPO") + "/quickshell/.config/quickshell/books/books.py"
+    // false while BArch Control does not show it: nothing is asked then
+    property bool active: false
+    onActiveChanged: if (active) refresh()
 
     property var status: ({ requests: {}, active: 0, queue: 0 })
     property bool reachable: true
@@ -219,6 +222,5 @@ Singleton {
 
     // every 2 s while something downloads (the progress bars), every 10 s otherwise
     readonly property bool downloading: downloads.some(d => ["downloading", "resolving", "locating", "queued", "processing"].indexOf(d.bucket) !== -1)
-    Timer { interval: store.downloading ? 2000 : 10000; running: true; repeat: true; onTriggered: { store.books(["status"], d => store.status = d, true); store.loadDownloads() } }
-    Component.onCompleted: refresh()
+    Timer { interval: store.downloading ? 2000 : 10000; running: store.active; repeat: true; onTriggered: { store.books(["status"], d => store.status = d, true); store.loadDownloads() } }
 }

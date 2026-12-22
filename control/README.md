@@ -1,13 +1,16 @@
 # BArch Control
 
 One window that controls the machine, the same on Linux and Windows: C++ and Qt Quick, always drawn
-with Vulkan (no fallback to another API). Each area is a section in the sidebar; Torrents is the first, then
-Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonarr, the PT-BR dub).
+with Vulkan (no fallback to another API). Each area is a section in the sidebar, which opens to its pages: System,
+Hyprland, Machine, Look, Packages, Backup, House, Torrents, Music, Video, Books. The first two, Packages and Backup are
+about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows. What each one does is in `docs/`.
 
-- `src/main.cpp`: the window, Vulkan, fonts. `--page torrents/sources` opens a page, `--grab file.png`
-  draws the window, saves it and quits.
+- `src/main.cpp`: the window, Vulkan, fonts. `--page torrents/sources` opens a page (`section/page`, and `hypr/options/input`
+  one of the options' sections), `--grab file.png` draws the window, saves it and quits (`QT_QPA_PLATFORM=offscreen` for
+  no window at all). One instance: a second start hands its page to the open window (`QLocalServer`) and quits.
 - `src/compat/`: the few Quickshell types the shared pages use (`Singleton`, `Quickshell.env`,
-  `Quickshell.clipboardText`, `FileView`, `Process`, `StdioCollector`), only as much of each as they need. On Windows
+  `Quickshell.clipboardText`, `Quickshell.execDetached`, `FileView`, `Process`, `StdioCollector`, `SplitParser`,
+  Hyprland's `rawEvent`), only as much of each as they need. On Windows
   `Process` maps the Linux commands the Stores run (`platformCommand`): `sh` to Git for Windows' bash (never
   System32's, WSL's), `python3` to `python -X utf8` (UTF-8 output, which `-I` would not take from `PYTHONUTF8`), and `~/.local/bin/barch` to the repo's `barch` run by that bash.
 - `src/machine/`: the power supply over USB (`psu.*`, `agent/psu.py` in C++: read only, its requests are a closed
@@ -70,7 +73,7 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   Keys only Linux uses (the firewalls, the NAS, ...) are not in it. What a button opens is a path of one system only.
   `tests/test_settingsync.cpp`.
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
-  `~/.config/barch/collector.json`). The first two pages are the System Center's; `Store.qml` gives them the same names.
+  `~/.config/barch/collector.json`). The first two pages are in `quickshell/center`; `Store.qml` gives them the same names.
 - `src/reportd/` (`barch-reportd`, Windows, no window, at logon while turned on in History): the power supply every five
   seconds and the graphics card every second (`gpusample.*`, NVML: `gpu.clock`, `gpu.mem_clock`, `gpu.power`, `gpu.temp`,
   `gpu.util`, `gpu.vram_pct`, `gpu.pstate`, the names of `agent/events.py` on Linux; `gpu.errors`, the nvlddmkm errors and
@@ -138,11 +141,15 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
 - `qml/`: the sidebar and what surrounds a section's pages.
 - The pages, `Store.qml` and the shared controls are the ones in `../quickshell`, not copies:
-  `barch_section()` in `CMakeLists.txt` builds a QML module out of an app's files. A change there
-  reaches the Quickshell app and this one. Such files stay clear of Hyprland and Wayland types and
-  of names Qt 6.10 reserves (`long` as a parameter).
+  `barch_section()` in `CMakeLists.txt` builds a QML module out of an app's files. These folders
+  have no window of their own any more (`qmldir` and the links to `ui/` stay for qmllint): a change shows after a build.
+  Files of sections Windows has too stay clear of Hyprland and Wayland types and of names Qt 6.10 reserves (`long` as a parameter).
 
-A new section: its `barch_section()`, an entry in `sections` in `Main.qml` and its component.
+A new section: its `barch_section()` (inside `if(NOT WIN32)` when it is this Arch's), an entry in `allSections` in
+`Main.qml` with its pages (`linux: true` for the same reason), its component (`qml/`, `qml/linux/`) with `page`, `title`,
+`navigate()` and, for the counts in the sidebar, `marks`, and its folder in the build patterns of `scripts/update.sh`. A
+Store asks only while its `active` is true, bound by the component to the window being visible; the repo is
+`Quickshell.env("BARCH_REPO")`.
 
 ## Build
 

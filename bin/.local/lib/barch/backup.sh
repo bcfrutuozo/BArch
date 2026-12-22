@@ -199,7 +199,7 @@ cmd_backup() {
       for a in "${paths[@]}"; do [[ $a == /* ]] || a="$HOME/$a"; inc+=(--include "$a"); done
       restic restore "$snap" --target "$target" "${inc[@]}" && echo "restored into $target (paths keep their full names below it)"
       ;;
-    browse) app_open backup BARCH_BACKUP_PAGE "${1:-}" ;;
+    browse) control_open "backup${1:+/$1}" ;;
     *) usage_error "backup init|run [--prune]|check [--full|--read-data <subset>]|status|list|restore [SNAPSHOT] <path>... [--target DIR]|browse [<page>]" ;;
   esac
 }

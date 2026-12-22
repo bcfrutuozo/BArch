@@ -48,7 +48,7 @@ Not covered: the VM disk images.
 
 ## Backup Browser
 
-**Backup Browser** (`quickshell/backup/`, "Backup Browser" in the launcher, `barch backup browse`):
+**Backup Browser** (BArch Control's Backup section, pages in `quickshell/backup/`, "Backup Browser" in the launcher, `barch backup browse`):
 the restic repository on the NAS. Status of the last run (files, data added, snapshot, next
 timer), every snapshot with its summary (size on demand), and **Browse & restore**: the files
 of a snapshot as a tree listed on demand (`restic ls` per folder), a search (`restic find`),

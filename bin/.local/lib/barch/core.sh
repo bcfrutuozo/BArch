@@ -119,5 +119,12 @@ app_open() {
   env "$var=$page" setsid -f uwsm app -- qs -p "$cfg" >/dev/null 2>&1
 }
 
+# control_open <section[/page[/sub]]>: BArch Control on that page (control/, C++); a running window comes to the front
+control_open() {
+  local exe=$REPO/control/build/linux/barch-control
+  [[ -x $exe ]] || die 1 "BArch Control is not built: barch control build"
+  setsid -f uwsm app -- "$exe" ${1:+--page "$1"} >/dev/null 2>&1
+}
+
 # cost_log <source> <usd> [note]: one line per Claude call, read by barch-events (metrics summary)
 cost_log() { [[ -n ${2:-} ]] && echo "$(date +%s) $1 $2 ${3:-}" >>"$STATE/claude-cost.log"; return 0; }

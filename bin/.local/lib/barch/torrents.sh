@@ -23,7 +23,7 @@ cmd_torrents() {
                    elif . >= 1e6 then "\(. / 1e5 | round / 10) MB" else "\(. / 1e3 | round) KB" end;
             def r: if . == null then "—" else (. * 1000 | round / 1000 | tostring) end;'
   case $sub in
-    browse) app_open torrents BARCH_TORRENTS_PAGE "${1:-}" ;;
+    browse) control_open "torrents${1:+/$1}" ;;
     status)
       torrents_api GET /api/status
       show "$OUT" '"torrents: " + (if .samples == 0 then "no sample yet" else "\(.samples) samples since \(.start | strflocaltime("%d/%m/%Y")), every \(.poll_s / 60 | floor) min, last \(.now - .last) s ago" end)

@@ -63,7 +63,7 @@ cmd_video() {
   (($#)) && shift
   need curl; need jq
   case $sub in
-    browse) app_open video BARCH_VIDEO_PAGE "${1:-}"; return ;;
+    browse) control_open "video${1:+/$1}"; return ;;
     status)
       video_api GET /api/status
       show "$OUT" '"video pipeline: " + ((.counts | to_entries | map(select(.value > 0) | "\(.value) \(.key)") | join(", ")) | if . == "" then "no movies yet" else . end) + (if .doing != "" then " · \(.doing)" else "" end) + (if ((.missing // []) | length) > 0 then "\nMISSING in the container: " + (.missing | join(", ")) + " (custom-cont-init.d not run?)" else "" end)' ;;

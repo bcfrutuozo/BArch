@@ -1,10 +1,10 @@
 # Music
 
-The music pipeline on the NAS (`server/music`, its own README for the container) and the Music app that drives it. The Player is in [player.md](player.md).
+The music pipeline on the NAS (`server/music`, its own README for the container) and BArch Control's Music section, which drives it. The Player is in [player.md](player.md).
 
 ## Music app
 
-**Music** (`quickshell/music/`, "Music" in the launcher, `barch music browse [review|albums|covers|library|artists|lidarr]`): the
+**Music** (pages in `quickshell/music/`, "Music" in the launcher, `barch music browse [review|albums|covers|library|artists|lidarr]`): the
 music pipeline on the NAS (see [the pipeline](#the-pipeline)) through its API. **Review**: the queue, and for each album what
 the pipeline found (the download, the problems, the MusicBrainz candidates with why they fit, the
 merge plan for an album already in the library, the proposed files, the log, the cover) and the

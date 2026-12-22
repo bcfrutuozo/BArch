@@ -1,8 +1,8 @@
 # Books
 
-The book stack on the NAS (`server/books`, its README for the containers) through the Books app.
+The book stack on the NAS (`server/books`, its README for the containers) through BArch Control's Books section.
 
-**Books** (`quickshell/books/`, "Books" in the launcher, `barch books browse [search|shelf|requests|rejected|downloads]`):
+**Books** (pages in `quickshell/books/`, "Books" in the launcher, `barch books browse [search|shelf|requests|rejected|downloads]`):
 the book stack on the NAS (`server/books`: Shelfmark, Calibre-Web-Automated, Audiobookshelf) through
 Shelfmark's API (`books.py` next to it, the same calls `barch books` makes; Shelfmark's admin key in
 `~/.config/barch/books.json`, the Hardcover token stays in Shelfmark). **Search**: Hardcover books with

@@ -1,4 +1,4 @@
-// Store.qml — what the Center knows and does: the NAS, systemd units and timers (user and system),
+// Store.qml — what the Center knows and does: systemd units and timers (user and system),
 // the failures `barch failure` saved, the agent tasks and their reports, the safety snapshots,
 // the bar's health check and the journal. Actions run the same commands `barch` and systemctl
 // would; system units go through polkit (the bar's agent asks the password).
@@ -13,9 +13,13 @@ Singleton {
 
     readonly property string home: Quickshell.env("HOME")
     readonly property string state: home + "/.local/state/barch"
-    readonly property string repo: Quickshell.shellDir + "/../../../.."       // quickshell/.config/quickshell/center → BArch
+    readonly property string repo: Quickshell.env("BARCH_REPO")
     readonly property string ignorePath: repo + "/agent/failure-ignore"
     readonly property string barch: home + "/.local/bin/barch"
+
+    // false while BArch Control does not show it: nothing is asked then
+    property bool active: false
+    onActiveChanged: if (active) refreshAll()
 
     // ---------- data ----------
     property var units: ({ user: [], system: [] })          // systemctl list-units
@@ -34,10 +38,6 @@ Singleton {
     property var rules: []
     property var events: []
     property string eventsService: ""
-    // the NAS (agent/nas.py through `barch --json nas status`): the snapshot, when it was asked
-    property var nas: ({})
-    property real nasAt: 0
-    property bool nasBusy: false
     property string status: ""
     property bool statusBad: false
     property bool ready: false
@@ -129,43 +129,6 @@ Singleton {
         run([barch, "--json", "rules", "list"], out => rules = json(out, {}).rules || [])
         run([barch, "--json", "events", "log", "80"], out => events = json(out, {}).events || [])
     }
-    // Anonymous Mode sends everything through the VPN and its DNS: the NAS and the pfSense are out of
-    // reach on purpose, so they are not asked (and not shown as down) while it is on, as barch-events does
-    property bool anon: false
-    function refreshLan(full) {
-        run([barch, "--json", "anon", "status"], out => {
-            anon = json(out, {}).on === true
-            if (!anon) { refreshNas(full); refreshFw() }
-        })
-    }
-    // full: the certificates too (a TLS handshake per endpoint); the minute timer keeps the last ones
-    function refreshNas(full) {
-        if (nasBusy || anon) return
-        nasBusy = true
-        run([barch, "--json", "nas", "status"].concat(full ? [] : ["--no-certs"]), out => {
-            nasBusy = false
-            const d = json(out, null)
-            if (!d) { say("nas: no answer from barch nas status", true); return }
-            if (!d.certs && nas.certs) d.certs = nas.certs
-            nasAt = Date.now()
-            nas = d
-        })
-    }
-    // the firewalls (agent/pfsense.py through `barch --json fw status`): {sites: {omni: {...}, chaos: {...}}}
-    property var fw: ({})
-    property real fwAt: 0
-    property bool fwBusy: false
-    function refreshFw() {
-        if (fwBusy || anon) return
-        fwBusy = true
-        run([barch, "--json", "fw", "status"], (out, err, code) => {
-            fwBusy = false
-            const d = json(out, null)
-            if (!d) { fw = { configured: false, sites: {}, error: String(err || "").trim() || "no answer from barch fw status" }; fwAt = Date.now(); return }
-            fwAt = Date.now()
-            fw = d
-        })
-    }
     function series(metric, since, cb) {
         run([barch, "--json", "metrics", "series", metric, "--since", since, "--points", "240"], out => cb(json(out, {})))
     }
@@ -176,12 +139,10 @@ Singleton {
     }
     function editPath(path) { Quickshell.execDetached(["sh", "-c", 'exec uwsm app -- foot -e "${EDITOR:-nvim}" "$1"', "sh", path]) }
     function refreshAll() {
-        refreshUnits(); refreshHealth(false); refreshAgent(); refreshSnapshots(); refreshFailures(); refreshAutomation(); refreshLan(true)
+        refreshUnits(); refreshHealth(false); refreshAgent(); refreshSnapshots(); refreshFailures(); refreshAutomation()
         ready = true
     }
-    Component.onCompleted: refreshAll()
-    Timer { interval: 30000; running: true; repeat: true; onTriggered: { store.refreshUnits(); store.refreshFailures(); store.refreshAutomation() } }
-    Timer { interval: 60000; running: true; repeat: true; onTriggered: store.refreshLan(false) }
+    Timer { interval: 30000; running: store.active; repeat: true; onTriggered: { store.refreshUnits(); store.refreshFailures(); store.refreshAutomation() } }
 
     // ---------- failure-ignore (a file of the repo) ----------
     FileView {

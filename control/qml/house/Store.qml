@@ -19,7 +19,7 @@ Singleton {
     property int busy: 0
 
     // what the shared pages read
-    readonly property bool anon: false
+    property bool anon: false            // Anonymous Mode (Linux): the NAS is out of reach on purpose
     property var nas: ({})
     property real nasAt: 0               // ms
     readonly property bool nasBusy: busy > 0
@@ -44,6 +44,12 @@ Singleton {
             try { const c = JSON.parse(text()); store.url = (c.url || "").replace(/\/+$/, ""); store.token = c.token || "" } catch (e) {}
             store.refresh()
         }
+    }
+
+    Process {
+        id: anonProc
+        command: [Quickshell.env("HOME") + "/.local/bin/barch", "--json", "anon", "status"]
+        stdout: StdioCollector { onStreamFinished: { try { store.anon = JSON.parse(text).on === true } catch (e) {} } }
     }
 
     // ask("GET", "/api/status", d => ..., () => ...): the second when there is no answer
@@ -76,6 +82,7 @@ Singleton {
 
     function refresh() {
         if (!active || !configured) return
+        if (Qt.platform.os === "linux") anonProc.running = true
         if (page === "nas") loadNas()
         else if (page === "firewalls") loadFw()
         else loadHistory()

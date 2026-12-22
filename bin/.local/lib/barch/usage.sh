@@ -26,18 +26,18 @@ Desktop (through the bar):
   wallpaper render [<palette>|all]
                               draw the scenes in a palette's colors (the bar does it on its own the
                               first time a palette is pinned); default: the palette in use
-  hypr [edit] [<page>]        Hyprland Settings (quickshell/hypr): every option of the installed
+  hypr [edit] [<page>]        BArch Control's Hyprland section: every option of the installed
                               version, monitors, binds, animations, rules, devices, startup; page:
                               a section (general, decoration, input…) or monitors|binds|animations|
-                              rules|devices|startup|files
+                              rules|devices|startup|idle|nightlight|files
   hypr get <option>           an option: current value, default, what the app saved
   hypr set <option> <value>   save it in hypr/settings.json and apply it live (value as JSON:
                               10, true, "dwindle", {"colors":["rgba(ff0000ff)"],"angle":45})
   hypr reset <option>|all     forget it (the files' value is back after the reload this does)
   hypr list|status            what the app saved · version, option count, config errors
-  backup browse [<page>]      BArch Backup (quickshell/backup): status, snapshots, browse a snapshot
+  backup browse [<page>]      BArch Control's Backup section: status, snapshots, browse a snapshot
                               and restore into ~/Restore; page: status|snapshots|browse
-  packages [<page>]           BArch Packages (quickshell/packages): installed (explicit, AUR, orphans),
+  packages [<page>]           BArch Control's Packages section: installed (explicit, AUR, orphans),
                               updates, .pacnew, the repo lists, pacman history; page: installed|updates|history
   mixer [<page>]              BArch Mixer (quickshell/mixer): PipeWire devices, per-app volume and
                               routing, sample rate, Bluetooth codec; page: devices|apps|settings
@@ -48,10 +48,10 @@ Desktop (through the bar):
   clip export <file> [--crop W:H:X:Y] [--rotate 90|180|270] [--flip h|v|hv] [--from T] [--to T]
                      [-o OUT] [--replace]   the same edit without the window (crop measured on the
                               frame as displayed, after the rotation and the flips); NVENC, HDR10 kept
-  center [<page>]             BArch Center (quickshell/center): the NAS (page nas), the firewalls (firewalls), the GPU (gpu), services and timers (user and
+  center [<page>]             BArch Control's System section: the GPU, services and timers (user and
                               system), the failures saved by `barch failure`, the agent tasks
-                              and reports, the safety snapshots, health, journal; page: overview|nas|firewalls|gpu|
-                              services|timers|failures|agent|snapshots|journal
+                              and reports, the safety snapshots, health, journal; page: overview|gpu|services|
+                              timers|failures|agent|automation|history|snapshots|journal (nas|firewalls: House)
   hdr on|off|status           HDR on the main monitor
   sdr <nits>|status           SDR brightness inside HDR
   monitor side on|off|status  side monitor (DPMS)
@@ -100,8 +100,8 @@ Desktop (through the bar):
   voice log                   the daemon's journal
   voice setup [--install]     what is missing (whisper.cpp, model, piper, voice); --install asks paru
   music status|list [state]   the music pipeline on the NAS (server/music): downloads -> /music
-  music browse [<page>]       BArch Music (quickshell/music): the review queue with the resolve inputs
-                              as a form, every album handled (undo), Lidarr [review|albums|covers|lidarr]
+  music browse [<page>]       BArch Control's Music section: the review queue with the resolve inputs
+                              as a form, every album handled (undo), Lidarr [review|albums|covers|library|artists|lidarr]
   music show <id>             one album: problems, MusicBrainz candidates, the proposed tags
   music accept-year [--dry-run] [--older-than DAYS]
                               the review albums whose only problem is a year-only date (nothing on earth has
@@ -152,7 +152,7 @@ Desktop (through the bar):
   music covers ask <Artist/Album> "what is wrong"   Claude looks at the candidates, adapts one or finds
                               another and proposes it (Bruno still decides with apply)
   music restart               restart the pipeline in the container (new code after install)
-  books browse [page]         the Books app: search Hardcover, Want to Read, requests, downloads
+  books browse [page]         BArch Control's Books section: search Hardcover, Want to Read, requests, downloads
   books search <query>        Hardcover books (★ = on Want to Read) · shelf: Want to Read and what
                               Shelfmark did with each · want|unwant <id> · sync (Hardcover Sync now)
   books requests [status]     Shelfmark's requests (pending by default, "all"; rejected: what you said no to,
@@ -161,7 +161,7 @@ Desktop (through the bar):
   books accept <id> [--query Q]   download the best release carrying the title (no author check)
   books reject|reopen|cancel <id> · downloads · install
   books fix <id> ["hint"]     Claude takes a request no source matched and downloads the right release
-  video browse [page]         the Video app: search and add, movies and series with the checklist of each
+  video browse [page]         BArch Control's Video section: search and add, movies and series with the checklist of each
                               file, releases by hand, downloads, the PT-BR dub (search|movies|series|downloads|dub)
   video status|list [state]   the video pipeline on the NAS (server/video): the PT-BR dub muxed into
                               each 4K file Radarr grabs (states: search, waiting, downloading,
@@ -185,7 +185,7 @@ Desktop (through the bar):
   player eq [on|off|toggle|<preset>|band <1-10> <dB>|preamp <dB>]   the equalizer (no argument: its state and the presets)
   player plex [status|sessions]   what the pipeline told Plex about the player (Tautulli reads it), Plex's Now Playing
   player show|hide|quit       the window back · closed with the music on (the bar gets a button) · stop everything
-  torrents browse [page]      the Torrents app: qBittorrent over time (overview|sources|torrents)
+  torrents browse [page]      BArch Control's Torrents section: qBittorrent over time (overview|sources|torrents)
   torrents status             the statistics service on the NAS (server/torrents): samples, last one, errors
   torrents summary [range]    ratio, upload and download: all time, in the range (24h, 7d, 30d, 12w, 1y, all), now
   torrents sources [indexer|category|tracker] [range]   where the traffic comes from, with each one's ratio
@@ -254,8 +254,9 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               barch-events samples the same (fw.* rules: down, reboot, gateway, tunnel, new device)
   fw clients [site]           the DHCP leases by interface, who is online · fw blocked [site] [n]: the last blocks
   fw setup                    how to make the read-only API users and keys, and what ~/.config/barch/pfsense.json holds
-  control [page]              BArch Control (control/): lights, the board's screen, the mouse's buttons, power supply...
-                              pages as machine/lighting, machine/screen, machine/keys · control build: compile it
+  control [page]              BArch Control (control/): this system, Hyprland, the machine's lights and screen, look, packages,
+                              backup, house, torrents, music, video, books; one window, a second call brings it to the front
+                              pages as section/page: machine/lighting, system/gpu, house/nas · control build: compile it
                               control sync: the settings shared with Windows, now (sealed in /games/BArch/settings)
   rgb [status]|apply|on|off   the machine's lights in the theme's color, as BArch Control's Lighting page sets them
                               (agent/rgb.py writes rgb.json, barch-lightsd.service paints)
