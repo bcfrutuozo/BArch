@@ -1,8 +1,9 @@
 // Voice.qml — estado do controle por voz (voice.py, serviço barch-voice.service) para a barra:
-// lê ~/.local/state/barch/voice/state.json, que o daemon reescreve a cada mudança (listening,
-// wake, hearing, processing, thinking, speaking, followup, paused, error, off), e pergunta ao systemd se o
-// serviço está ligado. Liga/desliga o serviço e pausa a escuta (socket do daemon, via voice.py).
-// Usado pelo VoiceWidget (ilha da barra), pelo tile Voice do Control Center e pelo barch (IPC "voice").
+// lê ~/.local/state/barch/voice/state.json, que o daemon reescreve a cada mudança (ready, hearing, processing,
+// thinking, speaking, dictating, transcribing, error, off), e pergunta ao systemd se o serviço está ligado.
+// Super+B grava um comando (`voice.py command`), Super+D um ditado; o que o daemon quer confirmar vem em
+// "confirm" e é a janela VoiceConfirm que responde. Usado pelo VoiceWidget (ilha da barra), pelo tile Voice do
+// Control Center e pelo barch (IPC "voice").
 // O idioma (languages.json: os do whisper, com a voz do Piper de cada um) vem no state.json e é
 // trocado por `voice.py language <code>`. O ditado (Super+D, `voice.py dictate`) tem os estados
 // dictating e transcribing e um idioma próprio: "follow" (o mesmo da voz) ou um código.
@@ -23,8 +24,8 @@ Singleton {
     property bool running: false            // o serviço está ativo
     property bool enabled: false            // o serviço está habilitado (liga com a sessão)
     property string state: "off"            // o que o daemon está fazendo
-    property bool paused: false
-    property string heard: ""               // a última frase entendida (sem o "barch")
+    property var question: null            // { id, text }: something waiting for a yes or a no
+    property string heard: ""               // a última frase entendida
     property string said: ""                // a última resposta falada
     property string error: ""
     property bool whisper: false            // whisper.cpp e o modelo encontrados
@@ -44,7 +45,7 @@ Singleton {
     // o que o daemon diz só vale com o serviço de pé (o state.json fica para trás quando ele morre)
     readonly property string current: running ? state : "off"
     readonly property bool active: running && state !== "off"
-    readonly property bool awake: state === "wake" || state === "hearing" || state === "processing" || state === "thinking" || state === "followup"
+    readonly property bool awake: state === "hearing" || state === "processing" || state === "thinking"
     readonly property bool speaking: state === "speaking"
     readonly property bool dictating: running && (state === "dictating" || state === "transcribing")
     readonly property bool degraded: running && (state === "error" || !whisper)
@@ -52,17 +53,14 @@ Singleton {
     readonly property string label: !running ? "Off"
                                   : state === "error" ? (error || "Error")
                                   : !whisper ? "whisper.cpp missing"
-                                  : paused || state === "paused" ? "Paused"
                                   : state === "dictating" ? "Dictating… (Super+D to end)"
                                   : state === "transcribing" ? "Writing the dictation…"
-                                  : state === "wake" ? "Listening…"
-                                  : state === "followup" ? "Still listening (no \"barch\" needed)"
-                                  : state === "hearing" ? "Hearing…"
+                                  : state === "hearing" ? "Listening… (Super+B to end)"
                                   : state === "processing" ? "Understanding…"
                                   : state === "thinking" ? "Asking Claude…"
                                   : state === "speaking" ? "Speaking"
                                   : state === "starting" ? "Starting…"
-                                  : "Say \"barch\""
+                                  : "Super+B, then say it"
 
     FileView {
         id: stateView
@@ -74,7 +72,7 @@ Singleton {
             try {
                 const s = JSON.parse(text())
                 root.state = s.state || "off"
-                root.paused = s.paused === true
+                root.question = s.confirm || null
                 root.heard = s.heard || ""
                 root.said = s.said || ""
                 root.error = s.error || ""
@@ -136,9 +134,13 @@ Singleton {
     function start() { control(["systemctl", "--user", "start", unit]) }
     function stop() { control(["systemctl", "--user", "stop", unit]) }
     function toggleService() { if (running) stop(); else start() }
-    function pause() { control(["python3", "-I", script, "pause"]) }
-    function resume() { control(["python3", "-I", script, "resume"]) }
-    function togglePause() { if (paused) resume(); else pause() }
+    // through barch: it starts the service when it is stopped
+    function command(action) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/barch", "voice", "command", action || "toggle"]) }
+    function answer(yes) {
+        if (!question) return
+        Quickshell.execDetached(["python3", "-I", script, "confirm", yes ? "yes" : "no", String(question.id)])
+        question = null
+    }
     function say(text) { Quickshell.execDetached(["python3", "-I", script, "say", text]) }
     function setLanguage(code) {
         if (!languages.some(l => l.code === code)) return false
@@ -158,7 +160,7 @@ Singleton {
 
     // ---- IPC (barch voice ...) ----
     function status() {
-        return { ok: true, running: running, enabled: enabled, state: current, paused: paused, heard: heard, said: said,
+        return { ok: true, running: running, enabled: enabled, state: current, question: question, heard: heard, said: said,
                  error: error, whisper: whisper, tts: tts, model: model, label: label,
                  language: language, language_name: languageName, voice_ready: voiceReady, downloading: downloading,
                  dictating: dictating, dictation_language: dictationLanguage, dictation_language_name: dictationName }
@@ -169,8 +171,8 @@ Singleton {
         function on(): string { root.start(); return JSON.stringify(root.status()) }
         function off(): string { root.stop(); return JSON.stringify(root.status()) }
         function toggle(): string { root.toggleService(); return JSON.stringify(root.status()) }
-        function pause(): string { root.pause(); return JSON.stringify(root.status()) }
-        function resume(): string { root.resume(); return JSON.stringify(root.status()) }
+        function command(action: string): string { root.command(action); return JSON.stringify({ ok: true }) }
+        function answer(yes: bool): string { const was = root.question !== null; root.answer(yes); return JSON.stringify({ ok: was }) }
         function language(code: string): string {
             if (!root.setLanguage(code)) return JSON.stringify({ ok: false, error: "unknown language " + code })
             return JSON.stringify(root.status())

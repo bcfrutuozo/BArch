@@ -70,7 +70,7 @@ Singleton {
         }
     }
 
-    function makeEntry(props) { return entryComp.createObject(root, root.asWebApp(props)) }
+    function makeEntry(props) { return entryComp.createObject(root, root.asPhone(root.asWebApp(props))) }
 
     // ---------- apps web com janela própria ----------
     // O navegador assina a notificação ("Brave Origin") e põe o endereço do site na primeira linha do
@@ -94,6 +94,59 @@ Singleton {
                                                 body: withoutSite(props.body) }) : props
     }
     function isWebApp(e) { return webApps.some(a => a.site === e.desktopEntry) }
+
+    // ---------- iPhone (BlueFerry) ----------
+    // Tudo chega assinado "BlueFerry", com o app no título: "📱 App · título", "💬 contato" (SMS e iMessage),
+    // "📞 ligação". Aqui cada uma fica com o nome e o ícone do app do iPhone, como se viesse dele.
+    // desktopEntry "iphone.messages" ou "iphone.app" marca de onde veio (o histórico guarda).
+    // Os ícones são do Papirus pelo caminho (o Qt da barra não usa esse tema); phoneIcons são os de outro nome.
+    readonly property string papirus: "/usr/share/icons/Papirus/64x64/"
+    property var papirusApps: ({})
+    Process {
+        running: true
+        command: ["ls", root.papirus + "apps"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const names = {}
+                for (const f of text.split("\n")) if (f.endsWith(".svg")) names[f.slice(0, -4)] = true
+                root.papirusApps = names
+            }
+        }
+    }
+    readonly property var phoneIcons: ({
+        "mail": "internet-mail", "e-mail": "internet-mail", "calendário": "office-calendar", "calendar": "office-calendar",
+        "relógio": "preferences-system-time",
+        "mapas": "maps", "fotos": "multimedia-photo-viewer", "x": "twitter", "messages": "internet-chat"
+    })
+    function plainTitle(t) {
+        return t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#(x27|39);/g, "'").replace(/&amp;/g, "&")
+    }
+    function phoneIcon(app) {
+        const name = app.toLowerCase()
+        const icon = [phoneIcons[name], name.replace(/\s+/g, "-"), name.split(" ")[0]].find(i => papirusApps[i] === true)
+        return papirus + (icon ? "apps/" + icon : "devices/phone") + ".svg"
+    }
+    function asPhone(props) {
+        if (props.appName !== "BlueFerry") return props
+        const m = /^(📱|💬|📞) ([\s\S]*)$/.exec(props.summary || "")
+        const title = root.plainTitle(m ? m[2] : props.summary || "")
+        let app = "iPhone", summary = title
+        if (m && m[1] === "💬") app = "Messages"
+        else if (m && m[1] === "📞") app = "Phone"
+        else if (m) {
+            const parts = title.split(" · ")
+            app = parts[0]
+            summary = parts.slice(1).join(" · ")
+        }
+        return Object.assign({}, props, {
+            appName: app, summary: summary, appIcon: root.phoneIcon(app),
+            image: (props.image || "").includes("phone-symbolic") ? "" : props.image || "",
+            desktopEntry: app === "Messages" ? "iphone.messages" : "iphone.app"
+        })
+    }
+    function isPhone(e) { return e.desktopEntry.startsWith("iphone.") }
+    // a foto do contato vai redonda no lugar do ícone, e o ícone do app ao lado do nome
+    function isContact(e) { return e.image !== "" && (isWebApp(e) || isPhone(e)) }
 
     function serialize() {
         return JSON.stringify(list.map(e => ({
@@ -144,13 +197,14 @@ Singleton {
             })
 
             // o app pode atualizar a notificação (ex.: progresso, nova mensagem na mesma conversa)
-            n.summaryChanged.connect(() => { e.summary = n.summary; root.save() })
+            n.summaryChanged.connect(() => { e.summary = root.asPhone({ appName: n.appName, summary: n.summary }).summary; root.save() })
             n.bodyChanged.connect(() => { e.body = root.withoutSite(n.body); root.save() })
-            n.imageChanged.connect(() => e.image = n.image)
+            n.imageChanged.connect(() => e.image = n.image.includes("phone-symbolic") ? "" : n.image)
             // quando o app (ou um clique) fecha a notificação, a cópia fica no histórico
             n.closed.connect(() => { e.notif = null; e.image = ""; root.hidePopup(e) })
 
-            root.post(e, n.transient, n.hints || {})
+            // as dos apps do iPhone vêm "transient", mas são mensagens como as outras: ficam no histórico
+            root.post(e, n.transient && !root.isPhone(e), n.hints || {})
 
             // mensagem nova: o ícone do WhatsApp na bandeja muda (barch-whatsapp)
             if (e.desktopEntry === "web.whatsapp.com")
@@ -265,6 +319,11 @@ Singleton {
                 if (acts[i].identifier === "default") { acts[i].invoke(); break }
         }
         hidePopup(e)
+        if (isPhone(e)) {
+            // não há janela do app aqui; uma mensagem antiga (já fechada pelo BlueFerry) abre a lista
+            if (!e.notif && e.desktopEntry === "iphone.messages") Quickshell.execDetached(["uwsm", "app", "--", "blueferry-quickshell"])
+            return
+        }
         focusApp(e)
     }
 
@@ -275,7 +334,7 @@ Singleton {
             return
         }
         action.invoke()
-        focusApp(e)
+        if (!isPhone(e)) focusApp(e)
     }
 
     property string focusKey: ""

@@ -1,7 +1,7 @@
 // ClaudeUsage.qml — o uso do plano do Claude na barra, lido como o /usage do Claude Code lê (claude/usage.py,
-// com o login do Claude Code em ~/.claude/.credentials.json; o token nunca sai do script). Na ilha: o ícone e a
-// porcentagem da janela de cinco horas (amarelo a partir de 70 %, vermelho a partir de 90 %, ou quando qualquer
-// limite chega lá). Clique: o painel com cada limite em barra (sessão, semana, a fatia do modelo do topo, "Fable"
+// com o login do Claude Code em ~/.claude/.credentials.json; o token nunca sai do script). Na ilha: só o ícone,
+// na cor da janela de cinco horas: verde em 0 %, amarelo no meio, vermelho perto do limite (ou quando qualquer
+// outro limite passa de 90 %). Clique: o painel com cada limite em barra (sessão, semana, a fatia do modelo do topo, "Fable"
 // hoje) e quando zera, o plano (Max 5x), de onde vem o uso da semana (Claude Code, chats…), e o que os agentes
 // desta máquina gastaram hoje e na semana (claude-cost.log), por fonte. Atualiza a cada 5 min e ao abrir.
 // IPC "claude" (status em JSON, refresh), usado pelo "barch claude" e pelo barch-events (métricas claude.*).
@@ -35,8 +35,7 @@ Item {
     readonly property int worst: Math.max(0, ...(usage.limits || []).map(l => l.percent || 0))
     readonly property int sessionPct: session ? Math.round(session.percent || 0) : 0
     readonly property color tint: !usage.ok ? Theme.dim
-        : worst >= 90 ? Theme.red : worst >= 70 ? Theme.yellow
-        : (popup.visible || barMouse.containsMouse ? Theme.accent : Theme.dim)
+        : worst >= 90 ? Theme.red : Theme.levelColor(100 - sessionPct)
 
     function glyph(cp) { return String.fromCodePoint(cp) }
     function refresh(force) {
@@ -53,7 +52,7 @@ Item {
         const d = new Date(Date.now() + s * 1000)
         return "resets " + d.toLocaleDateString(Qt.locale("en_US"), "ddd") + " " + d.toLocaleTimeString(Qt.locale("en_US"), "HH:mm")
     }
-    function levelColor(p) { return p >= 90 ? Theme.red : p >= 70 ? Theme.yellow : Theme.accent }
+    function levelColor(p) { return Theme.levelColor(100 - p) }
     function usd(x) { return "US$ " + (x || 0).toFixed(2) }
 
     Process {
@@ -101,14 +100,6 @@ Item {
             font.family: Theme.iconFont
             font.pixelSize: Theme.fontSize + 2
             Behavior on color { ColorAnimation { duration: 200 } }
-        }
-        Text {
-            id: pctText
-            visible: !!root.usage.ok
-            text: root.sessionPct + "%"
-            color: root.worst >= 70 ? root.tint : Theme.fg
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize
         }
     }
 
@@ -182,7 +173,7 @@ Item {
         }
         visible: false
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -202,8 +193,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel

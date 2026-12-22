@@ -168,6 +168,22 @@ cmd_gamepad() {
   show "$OUT" "$text"
 }
 
+# iphone status|reconnect|open: the iPhone through BlueFerry (the bar's phone icon)
+cmd_iphone() {
+  local text='if (.connected or .usb) | not then "iPhone not connected" + (if .service then "" else " (BlueFerry is not running)" end)
+              else "battery\t\(if .battery < 0 then "?" else "\(.battery)%" end)\(if .charging then ", charging" else "" end)",
+                   "messages\t\(if .messages then "connected" else "not connected" end)",
+                   "app notifications\t\(if .notifications then "connected" else "not connected" end)",
+                   "sound\ton the \(.sound)" end'
+  case ${1:-status} in
+    status) ipc iphone status ;;
+    reconnect) ipc iphone reconnect ;;
+    open) need blueferry-quickshell; uwsm app -- blueferry-quickshell >/dev/null 2>&1 & return 0 ;;
+    *) usage_error "iphone [status]|reconnect|open" ;;
+  esac
+  show "$OUT" "$text"
+}
+
 cmd_vpn() {
   local text='"vpn: \(.state)" + (if .name != "" then " (\(.name)\(if .ip != "" then ", " + .ip else "" end))" else "" end)
               + " · region: \(.preferred)" + (if .error != "" then " · error: \(.error)" else "" end)'

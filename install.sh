@@ -135,19 +135,46 @@ step "AirPods daemon (librepods)"
 # Pinned: Service.qml and Model.js in pods/ match this commit; bump both together.
 PODS_REPO=https://github.com/thisisgm/omarchy-pods
 PODS_COMMIT=fff7fec6
-if [[ -x "$HOME/.local/bin/librepods" && -x "$HOME/.local/bin/librepods-ctl" ]]; then
+# pods/librepods-scan.patch: its endless BLE scan can be turned off (librepods.service.d), or the iPhone's LE link drops
+PODS_PATCH="$REPO/quickshell/.config/quickshell/pods/librepods-scan.patch"
+if [[ -x "$HOME/.local/bin/librepods" && -x "$HOME/.local/bin/librepods-ctl" ]] && grep -q LIBREPODS_BLE_SCAN "$HOME/.local/bin/librepods"; then
   ok "already installed"
 else
   sudo pacman -S --needed --noconfirm cmake ninja qt6-connectivity qt6-tools qt6-declarative pkgconf libpulse >/dev/null
   src="$HOME/.cache/barch/omarchy-pods"
   rm -rf "$src"
   if git clone -q "$PODS_REPO" "$src" && git -C "$src" checkout -q "$PODS_COMMIT" \
+    && git -C "$src" apply "$PODS_PATCH" \
     && cmake -S "$src/daemon" -B "$src/build" -G Ninja -DBUILD_TESTING=OFF >/dev/null \
     && cmake --build "$src/build" >/dev/null && cmake --install "$src/build" --prefix "$HOME/.local" >/dev/null; then
     ok "librepods built from omarchy-pods@$PODS_COMMIT"
   else
     warn "couldn't build librepods (the AirPods widget stays empty); the build tree is in ${src/#$HOME/\~}"
   fi
+fi
+
+step "iPhone (BlueFerry)"
+# The bar's iPhone widget and its notifications (docs/bar.md). Neither in the repos nor in the AUR: the
+# packages of the GitHub release, pinned by checksum. Pairing is done in the bar's Bluetooth panel.
+BLUEFERRY_VERSION=0.9.1
+if pacman -Qq blueferry-backend blueferry-quickshell >/dev/null 2>&1; then
+  ok "already installed"
+else
+  tmp=$(mktemp -d)
+  if (cd "$tmp" \
+      && for p in backend quickshell; do
+           curl -fsSLO "https://github.com/erikwb/blueferry/releases/download/v$BLUEFERRY_VERSION/blueferry-$p-$BLUEFERRY_VERSION-1-any.pkg.tar.zst" || exit 1
+         done \
+      && sha256sum -c --quiet <<EOF
+68bcb46049b610c1e20c7d73881a03a423ccb86edc1ce896330ff2a334294227  blueferry-backend-$BLUEFERRY_VERSION-1-any.pkg.tar.zst
+ac1059cda1c2890d72ba37f822355a2dc1c9bbbe34dc6c0595f8ea6c2efe0a87  blueferry-quickshell-$BLUEFERRY_VERSION-1-any.pkg.tar.zst
+EOF
+     ) && sudo pacman -U --needed --noconfirm "$tmp"/*.pkg.tar.zst; then
+    ok "BlueFerry $BLUEFERRY_VERSION (pair the iPhone in the bar's Bluetooth panel)"
+  else
+    warn "couldn't install BlueFerry (the iPhone widget stays hidden)"
+  fi
+  rm -rf "$tmp"
 fi
 
 step "Vulkan format fix (games)"

@@ -268,8 +268,8 @@ Scope {
             anchors.centerIn: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
             clip: true
 
             opacity: root.shown ? 1 : 0

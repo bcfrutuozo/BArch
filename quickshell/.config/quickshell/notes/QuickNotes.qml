@@ -72,7 +72,7 @@ Scope {
         visible: false
         color: "transparent"
         anchors { top: true; right: true }
-        margins { top: Theme.islandHeight + Theme.gap + Theme.popupGap; right: Theme.gap }
+        margins { top: Theme.islandHeight + Theme.gap + Theme.popupGap; right: Theme.gap + Theme.popupInset }
         implicitWidth: 440
         implicitHeight: 520
         exclusionMode: ExclusionMode.Ignore
@@ -90,8 +90,8 @@ Scope {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
             opacity: root.shown ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
             transform: Translate { y: root.shown ? 0 : -8; Behavior on y { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } } }

@@ -70,6 +70,9 @@ Desktop (through the bar):
   gamepad [status]|rumble [addr]|disconnect [addr]
                               Bluetooth gamepads (the bar's controller icon): battery, vibrate one
                               to tell which it is, disconnect it
+  iphone [status]|reconnect|open
+                              the iPhone through BlueFerry (the bar's phone icon): battery, what is
+                              connected, where its sound plays; open: the messages window
   health [--refresh]          system health summary (.pacnew, failed services, TPM, cleanup)
   health dismiss check|backup|cleanup   hide that alert until it happens again (cleanup: skip this month)
   tray [list] | order <key>... | reset | arrange [on|off]   the right island's icons (tray apps and widgets) in
@@ -79,23 +82,22 @@ Desktop (through the bar):
                               tray icon with the total; quickshell/inbox)
   claude [--refresh]          the Claude plan's usage as /usage shows it: 5-hour session, week, the top model's
                               share (Fable), resets, plan (Max 5x), and what this machine's agents spent today
-  voice on|off|toggle|status  always-on voice control (quickshell/voice, barch-voice.service):
-                              say "barch" and the command, in Portuguese
-  voice pause|resume          keep the service but ignore the microphone / listen again
-  voice lang [<code>|list]    the language it listens and answers in (pt, en, es, auto… every
+  voice on|off|toggle|status  the voice service (quickshell/voice, barch-voice.service)
+  voice command [start|stop|toggle|cancel]
+                              a voice command (Super+B): records until Super+B again, then runs it, lets
+                              Claude do or answer it, or opens an agent in a terminal for real work
+  voice confirm yes|no        answer the confirmation window
+  voice lang [<code>|list]    the language of the commands and answers (pt, en, es, auto… every
                               language whisper knows; only Portuguese has the command table,
                               the rest goes to Claude; the Piper voice is downloaded when picked)
   voice dictate [start|stop|toggle|cancel]
                               dictation (Super+D): records until Super+D again, then whisper
                               writes it all, typed in the focused window and copied to the clipboard
   voice dictate lang [<code>|follow|list]
-                              the dictation's language; follow (default) = the one voice control uses
+                              the dictation's language; follow (default) = the commands' one
   voice say <text>            speak TEXT (piper)
   voice match <text>          which command TEXT would run, running nothing (to test commands.json)
-  voice wake <text>           would TEXT (as whisper might write it) wake the daemon, and with what left
-  voice misses [n]            first words that came close to "barch" without waking it (to tune the
-                              spellings in config.json)
-  voice test <text>           run TEXT as if it had been heard (no wake word; it does act)
+  voice test <text>           run TEXT as if it had been heard (it does act)
   voice reload                reload commands.json and the app/project lists
   voice log                   the daemon's journal
   voice setup [--install]     what is missing (whisper.cpp, model, piper, voice); --install asks paru

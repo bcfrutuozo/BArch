@@ -2,7 +2,8 @@
 // Na barra: símbolo do Bluetooth (apagado quando desligado, azul com algo conectado;
 // some se não houver adaptador).
 // Clique: painel com liga/desliga, busca, "My Devices" (pareados: clique conecta/desconecta,
-// × esquece) e "Other Devices" (encontrados na busca: clique pareia e conecta). Um dispositivo
+// × esquece) e "Other Devices" (encontrados na busca: clique pareia e conecta;
+// um celular pareia pelo BlueFerry, sem a janela dele: PhonePairing.qml). Um dispositivo
 // conectado mostra bateria e o codec de áudio negociado (AAC, SBC-XQ, SBC), lido do nó do PipeWire.
 
 pragma ComponentBehavior: Bound
@@ -57,7 +58,14 @@ Item {
         else d.connect()
     }
 
+    function isPhone(d) { return d.icon === "phone" }
     function pairAndConnect(d) {
+        if (isPhone(d)) {
+            statusText = ""
+            if (root.adapter) root.adapter.discovering = false     // a busca atrapalha a conexão LE do iPhone
+            phone.pair(d, root.adapter ? root.adapter.adapterId : "")
+            return
+        }
         statusText = "Pairing with " + d.name + "…"
         d.trusted = true      // reconecta sozinho no futuro
         d.pair()
@@ -93,7 +101,7 @@ Item {
     // ---------- painel ----------
     PopupWindow {
         id: popup
-        PanelAnim { win: popup }
+        PanelAnim { win: popup; hold: phone.busy }
         // só um painel aberto por vez na barra
         Connections {
             target: popup
@@ -102,7 +110,7 @@ Item {
         visible: false
         // canto inferior direito da ilha, popupGap abaixo dela
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -115,7 +123,8 @@ Item {
         // a busca por dispositivos gasta bateria dos aparelhos próximos: só com o painel aberto
         onVisibleChanged: {
             root.statusText = ""
-            if (root.adapter) root.adapter.discovering = visible && root.btOn
+            if (visible) phone.clear()
+            if (root.adapter) root.adapter.discovering = visible && root.btOn && !phone.busy
         }
 
         HyprlandFocusGrab {
@@ -128,8 +137,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel
@@ -281,7 +290,12 @@ Item {
                                     anchors.margins: -6
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: dev.modelData.forget()
+                                    onClicked: {
+                                        // uma chave que sobra só de um lado derruba a conexão LE
+                                        if (root.isPhone(dev.modelData))
+                                            root.statusText = "Forget this PC on the iPhone too (Settings > Bluetooth > ⓘ) before pairing again."
+                                        dev.modelData.forget()
+                                    }
                                 }
                             }
                         }
@@ -313,7 +327,7 @@ Item {
                         Connections {
                             target: other.modelData
                             function onPairedChanged() {
-                                if (other.modelData.paired) {
+                                if (other.modelData.paired && !root.isPhone(other.modelData)) {
                                     root.statusText = ""
                                     other.modelData.connect()
                                 }
@@ -356,6 +370,8 @@ Item {
                         }
                     }
                 }
+
+                PhonePairing { id: phone }
 
                 // --- status ---
                 Text {

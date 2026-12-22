@@ -52,25 +52,13 @@ Item {
         pods.supportsNoiseControl, pods.supportsNoiseOff, pods.supportsAdaptive)
 
     // ---- Item da barra ----
-    // Ícone e bateria separados, com o mesmo espaçamento e tamanho do volume
-    Row {
+    // Só o ícone, na cor da menor bateria (theme/BatteryIcon.qml); apagado quando só a bateria chega (BLE)
+    BatteryIcon {
         id: pill
-        spacing: 5
-
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: String.fromCodePoint(0xF1852)   // nf-md-earbuds_outline
-            color: pods.connected ? root.fg : root.dim
-            font.family: root.fontFamily
-            font.pixelSize: root.fontSize + 2
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: Model.levelText(root.barLevel)
-            color: pods.connected ? root.fg : root.dim
-            font.family: root.fontFamily
-            font.pixelSize: root.fontSize
-        }
+        glyph: String.fromCodePoint(0xF1852)   // nf-md-earbuds_outline
+        level: root.barLevel
+        charging: pods.isHeadset ? pods.headsetBattery.charging : pods.leftPod.charging || pods.rightPod.charging
+        opacity: pods.connected ? 1 : 0.5
     }
 
     MouseArea {
@@ -138,7 +126,7 @@ Item {
                 width: parent.width * Model.levelFraction(cell.level)
                 height: parent.height
                 radius: 2
-                color: cell.level !== Model.LEVEL_UNKNOWN && cell.level <= 20 ? Theme.crit : root.accent
+                color: Theme.batteryColor(cell.level)
             }
         }
         Label { text: cell.meta; color: root.dim; font.pixelSize: root.fontSize - 2; Layout.alignment: Qt.AlignHCenter }
@@ -162,7 +150,7 @@ Item {
         // ponto de ancoragem: canto inferior direito da ilha, popupGap abaixo dela;
         // o painel cresce para a esquerda e para baixo a partir dali
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -181,8 +169,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             color: root.bg
-            border.color: root.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
             radius: root.radius
 
             ColumnLayout {

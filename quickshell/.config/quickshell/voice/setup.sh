@@ -29,18 +29,20 @@ if ((${#missing[@]})); then
   fi
 fi
 
-# the Brazilian Portuguese voice (piper 1.x: the package installs `piper-tts`; `python -m piper.download_voices`
+# the Brazilian Portuguese voice (piper 1.x: the package installs `piper-tts`; `python -m piper_tts.download_voices`
 # fetches the .onnx + .json from Hugging Face the first time)
 if command -v piper-tts >/dev/null || command -v piper >/dev/null; then
   if compgen -G "$VOICE_DIR/$VOICE.onnx" >/dev/null || compgen -G "$VOICE_DIR/*/$VOICE.onnx" >/dev/null; then
     echo "voice: piper voice $VOICE ready"
   else
     mkdir -p "$VOICE_DIR"
-    if python3 -m piper.download_voices --download-dir "$VOICE_DIR" "$VOICE" >/dev/null 2>&1 \
+    mod=piper_tts      # its name since 1.9
+    python3 -c 'import piper_tts' 2>/dev/null || mod=piper
+    if python3 -m "$mod.download_voices" --download-dir "$VOICE_DIR" "$VOICE" >/dev/null 2>&1 \
        && compgen -G "$VOICE_DIR/$VOICE.onnx" >/dev/null; then
       echo "voice: piper voice $VOICE downloaded to ${VOICE_DIR/#$HOME/\~}"
     else
-      echo "voice: could not download the piper voice $VOICE (network? try: python3 -m piper.download_voices --download-dir $VOICE_DIR $VOICE)" >&2
+      echo "voice: could not download the piper voice $VOICE (network? try: python3 -m $mod.download_voices --download-dir $VOICE_DIR $VOICE)" >&2
       exit 1
     fi
   fi

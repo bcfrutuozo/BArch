@@ -44,7 +44,8 @@ The main pieces:
   Super+Alt+R turns it on, Alt+F10 saves); **microphone recording** (Super+R starts, Super+R again
   stops: `record/mic.sh`, `pw-record` from the default source into `~/Recording/<date>.wav`, 48 kHz
   mono 24-bit, a pulsing red mic with the time in the bar, click it to stop too; a notification with
-  Play / Folder; `barch mic`); weather with rain alerts;
+  Play / Folder; `barch mic`); weather, with one rain notification a day
+  at most, above 80 % for the next hour and a half (from 60 % only a storm cloud beside the temperature);
   iCloud agenda in the clock's calendar; quick notes (Super+N); session restore at login.
 - **Lock screen** (`quickshell/lock/`, Super+L, idle and login): blurred wallpaper per monitor, clock,
   date and weather, notifications that arrived while away, music playing; follows the theme live
@@ -73,8 +74,8 @@ The main pieces:
   seconds without using it (pointer over it and not still, or typing in it), so none is left open.
 - **Claude usage** (`quickshell/claude/`, `barch claude`): the plan's limits as Claude Code's `/usage` shows
   them, read the same way (the OAuth usage endpoint with the login's token in `~/.claude/.credentials.json`;
-  `usage.py` never prints the token and never refreshes it, Claude Code does that when it runs). In the bar: the
-  five-hour window's percentage next to a robot, yellow from 70 %, red from 90 % (of any limit). Click: each
+  `usage.py` never prints the token and never refreshes it, Claude Code does that when it runs). In the bar: a robot in the color of the
+  five-hour window: green at 0 %, yellow half way, red near the limit (or once any other limit passes 90 %). Click: each
   limit as a bar with its reset (Session, Week, the top model's weekly share, "Fable" today, with its allowance),
   the plan (Max 5x), where the week went (Claude Code, chats…), extra usage if enabled, and what this machine's
   agents spent today and this week by source (`claude-cost.log`: scheduled tasks, voice fallback, the music,
@@ -106,12 +107,10 @@ The main pieces:
   3000), else the onboard 3.5 mm (2000, a USB card on the X870E); the ToneX is off on Linux
   (`53-tonex.conf`), the fifine is input only and the default microphone. An output picked in the
   bar is saved and beats this order: `wpctl clear-default` goes back to it.
-- **Bluetooth adapters:** two, with split roles. The AirPods misbehave when their adapter also has
-  LE on, but the Xbox Series controller only pairs over LE, so `/etc/bluetooth/main.conf` says
-  `ControllerMode = dual` and `barch-bt-le` (service + udev rule, re-run after a replug or resume)
-  turns LE off on the AirPods' adapter only (the USB dongle `33fa:0010`, hci0). The internal Intel
-  adapter (hci1) keeps LE and holds the controller: pair LE devices with
-  `bluetoothctl` → `select <hci1 address>` → `scan le`.
+- **Bluetooth adapter:** one on this machine, the X870E's own (Qualcomm, USB `0489:e10a`), with classic and LE on
+  (`ControllerMode = dual` in `/etc/bluetooth/main.conf`): the gamepad and the iPhone's notifications need LE.
+  `barch-bt-le` (service + udev rule) is for a machine with the USB dongle `33fa:0010` beside another adapter: there it
+  turns LE off on the dongle only, since the AirPods misbehave when their adapter has it. Without the dongle it does nothing.
 - **Updates:** pending packages, unread Arch news (also enforced by a pacman hook) and the kernel.
   Checked once a day at noon (a minute after login when the PC was off then; an hour later again when there is no
   network), after Update All and with the panel's refresh button; the result is in `~/.local/state/barch/updates.json`.
@@ -142,10 +141,34 @@ The main pieces:
   console, pause, reboot, shut down; hidden until a VM is defined, in virt-manager); AirPods (`pods/`, from [omarchy-pods](https://github.com/thisisgm/omarchy-pods): battery,
   listening mode; its daemon `librepods`/`librepods-ctl` is built into `~/.local` by `install.sh`
   at the commit pinned there, `PODS_COMMIT`); gamepads (`gamepad/`: shown while a Bluetooth
-  controller is connected, its icon and battery read from BlueZ, the emptiest one when there are
+  controller is connected, its icon in the color of the battery BlueZ reads, the emptiest one when there are
   several; click for each one's battery, **Vibrate** (to tell which is which; `rumble.py` plays an
   FF_RUMBLE effect on its `/dev/input` node, reachable through logind's ACL) and **Disconnect**;
   right-click vibrates; a notification when a battery reaches 15%, once per discharge; `barch gamepad`); the Corsair
-  Scimitar (`mouse/`: shown while the mouse answers, through its receiver or on its cable with a bolt for charging;
+  Scimitar (`mouse/`: shown while the mouse answers, through its receiver or on its cable; the panel says level and charging;
   `barch mouse status` every 2 minutes, `agent/mouse.py` reading its hidraw with the udev rule `70-barch-control.rules`
-  of `system/`, or what `barch-lightsd` read while it holds the mouse; a notification at 20% and at 10%, once each per discharge; a click reads it now).
+  of `system/`, or what `barch-lightsd` read while it holds the mouse; a notification at 20% and at 10%, once each per discharge); the iPhone (`iphone/`, below).
+- **Batteries** (`theme/BatteryIcon.qml`: AirPods, gamepads, mouse, iPhone): no number in the bar. The icon's color is
+  the level (`Theme.batteryColor`: green full, yellow half way, red near the end; the plain text color when it is not
+  known) and a small bolt beside it means charging; the number and the state are in the panel a click opens. On its
+  cable the mouse may say 100 % before it is full: the panel then shows the last level before it. The cable going in or
+  out shows at once (`barch-lightsd` hears it from the kernel); the level follows when the mouse answers. On a USB cable to this
+  PC the iPhone tells its level and whether it charges (`ideviceinfo`, libimobiledevice, once the PC is trusted). It takes
+  some 20 s to say it charges, so the bolt shows with the cable and the phone's word counts after a minute at most. Over
+  Bluetooth it never says it charges: a level that rose shows the bolt, one that fell removes it.
+- **iPhone** (`iphone/`, `barch iphone`): what Windows' Phone Link does, through
+  [BlueFerry](https://github.com/erikwb/blueferry) (`blueferry.service`; packages from its GitHub release, pinned in
+  `install.sh`). While the phone is connected the bar shows its icon in the color of the battery (a notification at 20%, once per
+  discharge); a click opens the panel: what is connected, the messages window, Reconnect. SMS and iMessage come over
+  classic Bluetooth (MAP); the apps' notifications and the battery over LE (ANCS), so one can work without the other.
+  `notifications/Notifs.qml` (`asPhone`) shows each one under its app's name and icon, with the contact's photo when
+  there is one, and keeps it in the history. WhatsApp is left out (it notifies from its own window) and clearing the
+  history marks nothing read on the phone: both set in `blueferry.service.d/barch.conf`. The phone's sound stays on the
+  phone: the widget closes the stream when iOS opens it here, and WirePlumber never links it to an output
+  (`bluez_input` in `51-bluez.conf`). Pairing: the
+  bar's Bluetooth panel, like any device (`bluetooth/PhonePairing.qml` runs BlueFerry's helper, not its window): click
+  the phone, confirm the code on both, then turn on the notifications and the contacts on the iPhone (Settings >
+  Bluetooth > ⓘ). Before pairing again, forget it on both sides: a key left on one side only can make LE drop.
+  The adapter has one address on both systems, so pairing here can break the pairing made on Windows. The AirPods
+  daemon used to scan over LE without end on the same adapter; `pods/librepods-scan.patch` and
+  `librepods.service.d/barch.conf` turn that off, so the AirPods' battery shows only while they are connected here.

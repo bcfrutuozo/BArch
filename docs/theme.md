@@ -20,6 +20,10 @@ shows. The **Themes** tile in the Control Center lists them in the two groups wi
 a click pins it (`barch theme dark nord`, `barch theme light snow`, `barch theme palettes`; saved
 in `~/.local/state/quickshell/flavors.json`).
 
+Everything that opens over the windows (the bar's panels, notifications, launcher, menus, OSD) takes its edge from
+`popupBorder` and `popupBorderWidth` in `Theme.qml`: 2 px of the accent softened into the background. The plain
+`border`, for what is inside them, is almost the background's color and vanished over a window of the same theme.
+
 **Palette editor** (`quickshell/palette/`, its own Quickshell window: **Edit palettes…** in the
 Themes tile, `barch theme edit [palette]`, or "Palette Editor" in the launcher): the ten tones
 with hex fields and hue / saturation / lightness sliders, contrast checks (text, subtext and

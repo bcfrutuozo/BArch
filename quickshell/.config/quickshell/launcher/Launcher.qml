@@ -280,8 +280,8 @@ Scope {
             y: Math.round(parent.height * 0.25)
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             opacity: root.shown ? 1 : 0
             scale: root.shown ? 1 : 0.97

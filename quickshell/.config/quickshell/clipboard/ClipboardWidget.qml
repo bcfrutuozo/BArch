@@ -28,7 +28,6 @@ Item {
     property color accent: Theme.accent
     property color crit: Theme.crit
     property color bg: Theme.bg
-    property color border: Theme.border
     property color hover: Theme.hover
     property string fontFamily: Theme.font
     property int fontSize: Theme.fontSize
@@ -140,7 +139,7 @@ Item {
         // ponto de ancoragem: canto inferior direito da ilha, popupGap abaixo dela;
         // o painel cresce para a esquerda e para baixo a partir dali
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -171,8 +170,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: root.bg
-            border.color: root.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel

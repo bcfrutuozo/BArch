@@ -47,8 +47,10 @@ bootstick_release() {
   udisksctl unmount --no-user-interaction -b "$(findmnt -no SOURCE "$STICK")" >/dev/null 2>&1
 }
 
-bootstick_latest() {   # the newest ISO's version on the mirror (2026.12.01)
-  curl -fsS --max-time 30 "$BOOTSTICK_MIRROR/" | grep -oE 'archlinux-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-x86_64\.iso"' \
+# the newest ISO's version on the mirror (2026.12.01). bootstick_latest <retries>: 15 s apart, for the timer, which
+# may fire as the machine wakes up (or be suspended half way), before the network is back
+bootstick_latest() {
+  curl -fsS --max-time 30 --retry "${1:-0}" --retry-delay 15 --retry-all-errors "$BOOTSTICK_MIRROR/" | grep -oE 'archlinux-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-x86_64\.iso"' \
     | grep -oE '[0-9]{4}\.[0-9]{2}\.[0-9]{2}' | sort -u | tail -1
 }
 
@@ -138,7 +140,7 @@ bootstick_update() {
   need curl; need bsdtar; need b2sum; need jq; need udisksctl
   bootstick_find || { bootstick_save true "the stick is not plugged in" "" ""; echo "the boot stick is not plugged in"; return 0; }
   have=$(tr -d '\r\n' < "$STICK/arch/version" 2>/dev/null)
-  latest=$(bootstick_latest) || true
+  latest=$(bootstick_latest 8) || true
   [[ -n $latest ]] || bootstick_fail "the mirror did not answer ($BOOTSTICK_MIRROR)" "$have"
   if [[ $have == "$latest" && $force != 1 ]] && bootstick_stick_signed; then
     bootstick_save true "" "$have" "$latest"; bootstick_release

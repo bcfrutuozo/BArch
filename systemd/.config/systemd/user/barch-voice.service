@@ -1,8 +1,7 @@
-# Always-on voice control of the desktop (quickshell/voice/voice.py): the microphone stays open,
-# a sentence starting with "barch" is transcribed by whisper.cpp and run through the intents in
-# commands.json, or handed to `claude -p`. `barch voice on|off|status` drives it.
+# Voice commands (Super+B) and dictation (Super+D), quickshell/voice/voice.py: whisper.cpp writes what was said, then
+# commands.json, `claude -p` or an agent in a terminal takes it. See docs/voice.md.
 [Unit]
-Description=BArch voice control (barch-voice)
+Description=BArch voice commands and dictation (barch-voice)
 PartOf=graphical-session.target
 After=graphical-session.target pipewire.service wireplumber.service
 

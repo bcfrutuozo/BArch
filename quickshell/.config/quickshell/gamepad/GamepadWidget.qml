@@ -1,5 +1,5 @@
-// Gamepads on Bluetooth (the Xbox Series controller): an icon and the battery in the bar while one
-// is connected, the same place and look as the AirPods. Everything comes from BlueZ
+// Gamepads on Bluetooth (the Xbox Series controller): an icon in the color of its battery in the bar while
+// one is connected, the same place and look as the AirPods. Everything comes from BlueZ
 // (Quickshell.Bluetooth: a device whose icon is "input-gaming"), so there is no daemon.
 // Left click: the panel (battery of each controller, vibrate to tell which is which, disconnect).
 // Right click: vibrate. A notification when a battery reaches lowLevel, once per discharge.
@@ -43,12 +43,8 @@ Item {
     function glyph(d) {
         const xbox = d && d.name.toLowerCase().includes("xbox")
         if (!xbox) return String.fromCodePoint(0xF0297)              // md-gamepad_variant
-        const l = level(d)
-        if (l < 0) return String.fromCodePoint(0xF05BA)              // md-microsoft_xbox_controller
-        return String.fromCodePoint(l <= root.lowLevel ? 0xF074B     // ..._battery_alert
-            : l <= 40 ? 0xF074E : l <= 75 ? 0xF074F : 0xF074D)       // _low, _medium, _full
+        return String.fromCodePoint(0xF05BA)                         // md-microsoft_xbox_controller
     }
-    function low(d) { const l = level(d); return l >= 0 && l <= root.lowLevel }
 
     function find(address) {
         if (!address) return root.pads.length > 0 ? root.pads[0] : null
@@ -110,21 +106,20 @@ Item {
         }
     }
 
-    // ---- bar item: icon and battery, spaced like the volume and the AirPods ----
+    // ---- bar item: the icon in the color of the emptiest battery ----
     Row {
         id: pill
         spacing: 5
-        Text {
+        BatteryIcon {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.glyph(root.barPad)
-            color: root.low(root.barPad) ? Theme.crit : Theme.fg
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize + 2
+            glyph: root.glyph(root.barPad)
+            level: root.level(root.barPad)
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.levelText(root.barPad) + (root.pads.length > 1 ? "  ×" + root.pads.length : "")
-            color: root.low(root.barPad) ? Theme.crit : Theme.fg
+            visible: root.pads.length > 1
+            text: "×" + root.pads.length
+            color: Theme.fg
             font.family: Theme.font
             font.pixelSize: Theme.fontSize
         }
@@ -178,7 +173,7 @@ Item {
             function onVisibleChanged() { popup.visible ? Popups.opened(popup) : Popups.closed(popup) }
         }
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -197,8 +192,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
             radius: Theme.popupRadius
 
             ColumnLayout {
@@ -228,7 +223,7 @@ Item {
                             Label {
                                 text: root.glyph(pad.modelData)
                                 font.pixelSize: Theme.fontSize + 8
-                                color: root.low(pad.modelData) ? Theme.crit : Theme.fg
+                                color: Theme.batteryColor(root.level(pad.modelData))
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -245,7 +240,7 @@ Item {
                             Label {
                                 text: root.levelText(pad.modelData)
                                 font.pixelSize: Theme.fontSize + 4
-                                color: root.low(pad.modelData) ? Theme.crit : Theme.fg
+                                color: Theme.batteryColor(root.level(pad.modelData))
                             }
                         }
                         Rectangle {
@@ -257,7 +252,7 @@ Item {
                                 width: parent.width * Math.max(0, root.level(pad.modelData)) / 100
                                 height: parent.height
                                 radius: 2
-                                color: root.low(pad.modelData) ? Theme.crit : Theme.good
+                                color: Theme.batteryColor(root.level(pad.modelData))
                             }
                         }
                         Entry { label: "Vibrate"; onActivated: root.rumble(pad.modelData) }

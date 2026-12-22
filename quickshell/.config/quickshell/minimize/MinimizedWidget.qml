@@ -77,8 +77,8 @@ Item {
                         anchors.fill: parent
                         radius: Theme.buttonRadius
                         color: Theme.bg
-                        border.color: Theme.border
-                        border.width: 1
+                        border.color: Theme.popupBorder
+                        border.width: Theme.popupBorderWidth
                         Text {
                             id: tip
                             anchors.centerIn: parent

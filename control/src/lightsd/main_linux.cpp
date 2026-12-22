@@ -103,7 +103,12 @@ int main(int argc, char *argv[]) {
             bool ours = false;
             for (ssize_t n = 0; (n = ::recv(plugs, buf, sizeof buf, 0)) > 0;) {          // "add@/devices/.../hidraw/hidraw3", then its variables
                 const QByteArrayView event(buf, static_cast<qsizetype>(qstrnlen(buf, static_cast<size_t>(n))));
-                ours = ours || (event.startsWith("add@") && event.contains("/hidraw/"));
+                if (!event.contains("/hidraw/")) continue;
+                const bool add = event.startsWith("add@");
+                if (event.contains(":1B1C:2B22.")) {          // the mouse on its cable (corsair::kWired)
+                    if (add || event.startsWith("remove@")) s.mouseCable(add);
+                }
+                else ours = ours || add;
             }
             if (ours) s.devicesChanged();
         });

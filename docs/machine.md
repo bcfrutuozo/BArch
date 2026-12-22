@@ -33,6 +33,10 @@ True for this machine only; review before using the repo elsewhere.
 - **Disk:** LUKS2 unlocked by the TPM bound to PCR 7. After firmware, dbx or Secure Boot changes
   the disk asks for the password; the bar warns and offers:
   `sudo systemd-cryptenroll /dev/nvme0n1p2 --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`
+- **USB devices slow to show up:** the Scimitar never answers the kernel's first question when its cable goes in, and only
+  a reset of the port (after 3 tries of 5 s) wakes it: 15 s to appear. `/etc/tmpfiles.d/barch-usb.conf` sets
+  `usbcore.initial_descriptor_timeout` to 500 ms at boot (usbcore is built in, so not modprobe.d): 2 s. For every port;
+  if a slow device stops being recognized, back to 5000 there first.
 - **USB sticks:** the 8 GB stick labelled **TOOLKIT** (FAT32, `/mnt/Toolkit` from fstab, `nofail`, owned by
   the user) is both the Arch live stick and the one for BIOS flashing: `BIOS/` holds the MSI
   images (every published v1A `E7E48AMSI.*`, 1A0E to 1A77, release notes in `BIOS/notas/`; flashed from M-FLASH)

@@ -1,4 +1,6 @@
 bibata-cursor-theme-bin
+blueferry-backend
+blueferry-quickshell
 brave-origin-bin
 claude-code
 helium-browser-bin
@@ -9,4 +11,5 @@ linux-cachyos-headers
 parsec-bin
 paru-bin
 paru-bin-debug
+piper-tts
 whisper.cpp-model-large-v3-turbo-q5_0

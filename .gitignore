@@ -16,6 +16,9 @@ systemd/.config/systemd/user/*.wants/
 *~
 __pycache__/
 
+# Written by BlueFerry for this phone (its Bluetooth address)
+audio/.config/wireplumber/wireplumber.conf.d/zz-blueferry-phone-audio.conf
+
 # Never commit secrets
 *.key
 *.pem

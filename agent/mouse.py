@@ -177,6 +177,8 @@ def text(s: dict) -> str:
         return "Scimitar: the receiver is there, the mouse is off or asleep"
     if s["link"] == "cable":          # it always says 100 % there (OpenLinkHub saw the same)
         return "Scimitar: on its cable, charging"
+    if s["battery"] < 0:              # the cable just came out
+        return "Scimitar: through the receiver, its level not read yet"
     return f"Scimitar: {s['battery']}%, through the receiver"
 
 

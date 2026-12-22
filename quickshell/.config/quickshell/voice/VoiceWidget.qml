@@ -1,11 +1,9 @@
-// VoiceWidget.qml — o microfone do controle por voz na barra: só aparece com o serviço
-// barch-voice ligado. Apagado enquanto só escuta, na cor de destaque pulsando quando ouviu
-// "barch" e espera a frase, fixo enquanto entende ou pergunta ao Claude, verde enquanto fala,
-// vermelho quando falta algo (whisper.cpp, microfone). Ao lado, por alguns segundos, o que
-// entendeu. Clique pausa e retoma a escuta; botão direito abre um painel com a última frase e a
-// resposta, o idioma (lista com filtro: todos os do whisper; fora do português tudo vai ao
-// Claude), o idioma do ditado (Super+D: o mesmo da voz ou outro, na mesma lista), pausa e
-// desligar. Durante o ditado o microfone fica vermelho e pulsando. Estado no singleton Voice (voice/Voice.qml).
+// VoiceWidget.qml — o microfone da barra (serviço barch-voice): apagado em repouso, na cor de destaque pulsando
+// enquanto ouve um comando (Super+B), fixo enquanto entende e pulsando devagar enquanto o Claude resolve, verde
+// enquanto fala, vermelho pulsando durante o ditado (Super+D) e vermelho cortado quando falta algo (whisper.cpp,
+// microfone). Nunca mostra texto: nem o que entendeu nem o ditado. Clique (qualquer botão) abre um painel com o
+// idioma dos comandos (lista com filtro: todos os do whisper; fora do português tudo vai ao Claude) e o do ditado
+// (o mesmo ou outro, na mesma lista). Nada na barra desliga o serviço. Estado no singleton Voice (voice/Voice.qml).
 
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -36,7 +34,7 @@ Item {
     readonly property var langList: {
         const q = langFilter.trim().toLowerCase()
         const all = langFor === "dictation"
-            ? [{ code: "follow", name: "Same as voice control", native: Voice.languageLabel(Voice.language), voice: "-" }].concat(Voice.languages)
+            ? [{ code: "follow", name: "Same as the commands", native: Voice.languageLabel(Voice.language), voice: "-" }].concat(Voice.languages)
             : Voice.languages
         if (q === "") return all
         return all.filter(l => (l.name + " " + l.native + " " + l.code).toLowerCase().includes(q))
@@ -55,27 +53,8 @@ Item {
     implicitWidth: row.implicitWidth
     implicitHeight: row.implicitHeight
 
-    // a frase entendida fica visível 5 s depois de cada mudança
-    property bool showHeard: false
-    Timer { id: hide; interval: 5000; onTriggered: root.showHeard = false }
-    // a dictation's text is never shown either (it is typed and copied already): the bar keeps its size
-    property bool afterDictation: false
-    Connections {
-        target: Voice
-        function onDictatingChanged() { if (Voice.dictating) root.afterDictation = true }
-        function onChangedChanged() {
-            if (Voice.dictating) return
-            if (root.afterDictation) { root.afterDictation = false; return }
-            if (Voice.heard !== "" && (Voice.state === "processing" || Voice.state === "thinking" || Voice.state === "speaking" || Voice.state === "listening")) {
-                root.showHeard = Voice.heard !== ""
-                hide.restart()
-            }
-        }
-    }
-
     readonly property color tone: Voice.degraded ? Theme.red
                                 : Voice.dictating ? Theme.red
-                                : Voice.paused ? Theme.overlay
                                 : Voice.speaking ? Theme.good
                                 : Voice.awake ? Theme.accent
                                 : Theme.subtext
@@ -87,31 +66,17 @@ Item {
         Text {
             id: mic
             anchors.verticalCenter: parent.verticalCenter
-            text: Voice.dictating ? root.glyph(0xF036C) : Voice.paused || Voice.degraded ? root.glyph(0xF036D) : root.glyph(0xF036C)   // microphone_off / microphone
+            text: Voice.degraded ? root.glyph(0xF036D) : root.glyph(0xF036C)   // microphone_off / microphone
             color: root.tone
             font.family: Theme.iconFont
             font.pixelSize: Theme.fontSize + 2
             Behavior on color { ColorAnimation { duration: 150 } }
             SequentialAnimation on opacity {
-                running: Voice.state === "wake" || Voice.state === "hearing" || Voice.state === "followup" || Voice.dictating; loops: Animation.Infinite
-                NumberAnimation { to: Voice.state === "followup" ? 0.55 : 0.25; duration: Voice.state === "followup" ? 900 : 500 }
-                NumberAnimation { to: 1; duration: Voice.state === "followup" ? 900 : 500 }
+                running: Voice.state === "hearing" || Voice.state === "thinking" || Voice.dictating; loops: Animation.Infinite
+                NumberAnimation { to: Voice.state === "thinking" ? 0.55 : 0.25; duration: Voice.state === "thinking" ? 900 : 500 }
+                NumberAnimation { to: 1; duration: Voice.state === "thinking" ? 900 : 500 }
                 onRunningChanged: if (!running) mic.opacity = 1
             }
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: text !== ""
-            // dictation shows only the blinking red mic: no text, so the bar does not grow
-            text: Voice.dictating ? ""
-                : Voice.state === "wake" ? "listening…"
-                : Voice.state === "thinking" ? "asking Claude…"
-                : root.showHeard ? Voice.heard : ""
-            color: Theme.subtext
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize - 1
-            elide: Text.ElideRight
-            width: Math.min(implicitWidth, 260)
         }
     }
     MouseArea {
@@ -119,10 +84,7 @@ Item {
         anchors.margins: -4
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => {
-            if (mouse.button === Qt.RightButton) Popups.toggle(popup)
-            else Voice.togglePause()
-        }
+        onClicked: Popups.toggle(popup)
     }
 
     PopupWindow {
@@ -134,7 +96,7 @@ Item {
         }
         visible: false
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -151,8 +113,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel
@@ -171,7 +133,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 1
                         Text {
-                            text: "Voice control"
+                            text: "Voice"
                             color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
                         }
                         Text {
@@ -182,27 +144,11 @@ Item {
                         }
                     }
                 }
-                Repeater {
-                    model: [
-                        { k: "Heard", v: Voice.heard || "—" },
-                        { k: "Said", v: Voice.said || "—" }
-                    ]
-                    ColumnLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Text { text: parent.modelData.k; color: Theme.dim; font.family: Theme.font; font.pixelSize: Theme.fontSize - 3 }
-                        Text {
-                            text: parent.modelData.v; color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.fontSize - 1
-                            wrapMode: Text.Wrap; Layout.fillWidth: true; maximumLineCount: 3; elide: Text.ElideRight
-                        }
-                    }
-                }
                 // idioma: o atual num campo; clique abre a lista com filtro
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
-                    Text { text: "Language"; color: Theme.dim; font.family: Theme.font; font.pixelSize: Theme.fontSize - 3 }
+                    Text { text: "Commands (Super+B)"; color: Theme.dim; font.family: Theme.font; font.pixelSize: Theme.fontSize - 3 }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 32
@@ -259,7 +205,7 @@ Item {
                             Text { text: root.glyph(0xF036C); color: Voice.dictating ? Theme.red : Theme.dim; font.family: Theme.iconFont; font.pixelSize: Theme.fontSize }   // microphone
                             Text {
                                 text: Voice.dictationLanguage === "follow"
-                                    ? "Same as voice · " + Voice.languageLabel(Voice.language)
+                                    ? "Same as the commands · " + Voice.languageLabel(Voice.language)
                                     : Voice.languageLabel(Voice.dictationLanguage)
                                 color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.fontSize - 1
                                 elide: Text.ElideRight; Layout.fillWidth: true
@@ -362,30 +308,6 @@ Item {
                     text: "piper-tts not installed: answers go to notifications"
                     color: Theme.warn; font.family: Theme.font; font.pixelSize: Theme.fontSize - 3
                     wrapMode: Text.Wrap; Layout.fillWidth: true
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Repeater {
-                        model: [
-                            { label: Voice.paused ? "Resume" : "Pause", act: () => Voice.togglePause() },
-                            { label: "Turn off", act: () => { Popups.hide(popup); Voice.stop() } }
-                        ]
-                        Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 30
-                            radius: 8
-                            color: bm.containsMouse ? Theme.hover : "transparent"
-                            border.color: Theme.border; border.width: 1
-                            Text {
-                                anchors.centerIn: parent
-                                text: parent.modelData.label
-                                color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.fontSize - 1
-                            }
-                            MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; onClicked: parent.modelData.act() }
-                        }
-                    }
                 }
             }
         }

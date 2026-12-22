@@ -341,7 +341,7 @@ Item {
         visible: false
         // canto inferior direito da ilha, popupGap abaixo dela
         anchor.item: root.island
-        anchor.rect.x: root.island.width
+        anchor.rect.x: root.island.width - Theme.popupInset
         anchor.rect.y: root.island.height + Theme.popupGap
         anchor.rect.width: 1
         anchor.rect.height: 1
@@ -361,8 +361,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel
@@ -643,11 +643,11 @@ Item {
                     }
 
                     Tile {
-                        icon: Voice.running && !Voice.paused ? root.glyph(0xF036C) : root.glyph(0xF036D)   // microphone / microphone_off
+                        icon: Voice.running ? root.glyph(0xF036C) : root.glyph(0xF036D)   // microphone / microphone_off
                         label: "Voice"
-                        sublabel: !Voice.running ? "Off  ·  say \"barch\" when on" : Voice.label
-                        active: Voice.running && !Voice.paused && !Voice.degraded
-                        onClicked: Voice.toggleService()
+                        sublabel: !Voice.running ? "Off  ·  Super+B starts it" : Voice.label
+                        active: Voice.awake
+                        onClicked: Voice.command("toggle")   // as Super+B; never off: the dictation needs the service
                     }
                     Tile {
                         icon: root.glyph(0xF0A6D)   // selection_drag

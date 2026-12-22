@@ -113,6 +113,7 @@ case $cmd in
   anon) cmd_anon "$@" ;;
   vpn) cmd_vpn "$@" ;;
   gamepad | pad) cmd_gamepad "$@" ;;
+  iphone | phone) cmd_iphone "$@" ;;
   music) cmd_music "$@" ;;
   player) cmd_player "$@" ;;
   books) cmd_books "$@" ;;

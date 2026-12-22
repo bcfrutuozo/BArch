@@ -1,32 +1,38 @@
 #!/usr/bin/env python3
-"""barch-voice: always-on voice control of the desktop, in Brazilian Portuguese (or any language
-whisper knows: `voice.py language <code>`, the bar's microphone panel).
+"""barch-voice: voice commands and dictation, in Brazilian Portuguese (or any language whisper knows:
+`voice.py language <code>`, the bar's microphone panel).
 
-Like a car: the microphone is always open, nothing happens until a sentence starts with the
-wake word ("barch"). Everything runs on this machine: PipeWire capture (pw-record), an energy
-VAD, whisper.cpp for the words (GPU through ggml-cuda when installed), a table of intents in
-commands.json for the usual commands (no AI, no credits), `claude -p` for whatever the table
-does not know, and Piper for the spoken answers.
+Super+B starts listening to a command and Super+B again ends it; nothing said outside of that (or of
+a dictation) is looked at. What was said takes one of three ways:
+  1. commands.json, a table of intents for the usual commands (no AI, no credits);
+  2. `claude -p` for what the table does not know: he does it, or answers, in one sentence;
+  3. real work (Claude tells, or the sentence starts with "agente, ..."): a terminal with Claude Code in
+     the right folder, already working on what was said.
+What cannot be undone waits for a confirmation window. Everything else runs on this machine: PipeWire
+capture (pw-record), whisper.cpp for the words (GPU through ggml-cuda when installed), Piper for the
+spoken answers (a notification without it).
 
     voice.py                 the daemon (barch-voice.service)
     voice.py status          what it is doing (JSON)
-    voice.py run "texto"     handle a sentence as if it had been heard (no wake word needed)
+    voice.py run "texto"     handle a sentence as if it had been heard
     voice.py say "texto"     speak
-    voice.py pause|resume|toggle|reload|stop
+    voice.py command [start|stop|toggle|cancel]   a voice command (Super+B)
+    voice.py confirm yes|no [id]                  answer the confirmation window
+    voice.py reload|stop
     voice.py language [code]  the language it listens and answers in (pt, en, auto…); languages lists them
     voice.py match "texto"   which intent a sentence hits and what it would run (offline, runs nothing)
     voice.py dictate [start|stop|toggle|cancel]   dictation (Super+D): what is said is typed in the focused window
-    voice.py dictation-language [code|follow]     its language; follow = the one voice control listens in
+    voice.py dictation-language [code|follow]     its language; follow = the one the commands use
 
 State for the bar: ~/.local/state/barch/voice/state.json (the bar watches it); control socket:
 $XDG_RUNTIME_DIR/barch-voice.sock (newline-delimited JSON). Settings: config.json next to this
 file; intents: commands.json; the prompt of the Claude fallback: fallback.md; the languages and
 their Piper voices: languages.json (the choice is kept in ~/.local/state/barch/voice/language).
 
-Dictation: Super+D starts recording the whole microphone (commands are off meanwhile) and Super+D
+Dictation: Super+D starts recording the whole microphone and Super+D
 again ends it (so does a pause of dictation_end_ms, when set); whisper transcribes all of it at once
-in the dictation language (the voice language unless one is set) and the text is copied to the clipboard
-and pasted into the focused window, or typed with wtype (dictation_output, dictation_paste).
+in the dictation language (the voice language unless one is set) and the text is typed into the focused
+window (typist.py) and copied to the clipboard (dictation_output).
 
 Only Portuguese has the command table: in any other language the sentence goes, as whisper wrote
 it, to Claude, who answers in that language with that language's Piper voice (downloaded the
@@ -36,6 +42,7 @@ from __future__ import annotations
 
 import difflib
 import glob
+import importlib.util
 import io
 import json
 import math
@@ -116,27 +123,18 @@ def yes_no(text: str) -> bool | None:
         return True
     return None
 HISTORY = STATE_DIR / "history.log"
-WAKE_MISSES = STATE_DIR / "wake-misses.log"
 BARCH = HOME / ".local/bin/barch"
 RATE = 16000
 FRAME = 320                      # 20 ms at 16 kHz
 BYTES_PER_FRAME = FRAME * 2      # s16
 
 DEFAULTS = {
-    "wake": ["barch", "bartch", "bark", "barque", "bach", "barche", "bart", "bash", "march", "parch", "barg"],
-    "wake_min_ratio": 0.85,      # fuzzy match of the first word against "barch" only (see wake_match)
-    "wake_window_s": 8,          # after "barch" alone, how long the next sentence counts as the command
-    "followup_s": 8,             # after an answer, how long the next sentence needs no "barch" (0 = off)
     "context_s": 90,             # how long the last command counts for "mais", "menos", "de novo"
     "launch_wait_s": 12,         # how long to watch for the window of an app just opened
-    "head_s": 2.2,               # how much of a sentence is transcribed to look for the wake word
     "vad_floor_mult": 4.0,
     "vad_min_rms": 220,
     "vad_start_frames": 4,
-    "vad_end_ms": 700,
-    "vad_preroll_ms": 400,
     "utterance_min_ms": 350,
-    "utterance_max_s": 15,
     "mic_target": "",            # PipeWire node name/serial; empty = default source
     "whisper_model": "",         # path; empty = first found in whisper_model_search
     "whisper_model_search": [
@@ -150,9 +148,9 @@ DEFAULTS = {
     ],
     "whisper_port": 18791,
     "whisper_threads": 4,
-    # Only the spelling of the wake word: whisper writes the prompt itself back when it hears noise
-    # (keyboard, a chair), so a prompt with commands in it ran them ("Barch, fecha a janela.").
-    "whisper_prompt": "Barch.",
+    # Empty on purpose: whisper writes the prompt itself back when it hears only noise, so a prompt with
+    # commands in it runs them.
+    "whisper_prompt": "",
     "tts_voice": "pt_BR-faber-medium",
     "tts_dir": "~/.local/share/piper",
     "tts_speed": 1.0,
@@ -162,12 +160,15 @@ DEFAULTS = {
     "claude_timeout_s": 120,
     "claude_tools": [
         "Bash(barch *)", "Bash(hyprctl *)", "Bash(uwsm app *)", "Bash(qs ipc *)", "Bash(wpctl *)",
-        "Bash(playerctl *)", "Bash(foot *)", "Bash(xdg-open *)", "Bash(systemctl --user *)",
+        "Bash(playerctl *)", "Bash(xdg-open *)", "Bash(systemctl --user *)",
         "Bash(loginctl *)", "Bash(date *)", "Bash(cat *)", "Bash(ls *)", "Bash(df *)", "Bash(free *)",
         "Bash(checkupdates *)", "Bash(khal *)", "Read", "Glob", "Grep",
     ],
     "project_roots": ["~/Source", "~/Projects", "~/BArch"],
     "terminal": "foot",
+    "agent_dir": "~/BArch",      # where an agent opens when what was said names no project
+    "command_max_s": 300,        # a forgotten Super+B ends here
+    "confirm_s": 60,             # how long the confirmation window waits
     # dictation (Super+D): ends after this much silence once speech was heard, gives up when nothing
     # is said in dictation_wait_s (0 = never, only Super+D ends it, as in control/dictation), stops
     # at dictation_max_s; output: "type", "clipboard" or "both"
@@ -175,11 +176,7 @@ DEFAULTS = {
     "dictation_wait_s": 0,
     "dictation_max_s": 1800,
     "dictation_output": "both",
-    # "both" pastes the text (Ctrl+V) instead of typing it: wtype takes 4 ms a key, 1.3 s for 300 characters.
-    # Typed all the same in these window classes (regex): their clipboard is another machine's
-    "dictation_paste": True,
-    "dictation_type_classes": "parsec|virt-manager|virt-viewer|remote-viewer|looking-glass|freerdp|remmina",
-    "dictation_prompt": "",      # words whisper should spell your way (names, jargon); never "Barch."
+    "dictation_prompt": "",      # words whisper should spell your way (names, jargon)
     "debug": False,
 }
 
@@ -241,40 +238,29 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-# The shapes whisper gives the wake word: barch, bartch, barque, bark, barsh, barche, baarch, barrch...
-# (a lone "c" takes no vowel: "barco" is a boat). Real words that only sound alike must not match.
-WAKE_RE = re.compile(r"^ba{1,2}r{1,2}(?:(?:ch|tch|tsch|sh|k|q|que|j|g|gh|x)[aeiouy]?|c)$")
-WAKE_LEAD = ("e", "ai", "o", "oi", "ei", "hey", "ola", "oh")      # "e aí barch", "ô barch"
-NEAR_MISS = 0.6                                                     # logged, so the spellings can be tuned
+# "agente, arruma o widget do clima": straight to a terminal, whatever Claude would have made of it. whisper
+# writes "a gente" for "agente"; that one counts only with a pause after it ("a gente precisa..." is speech).
+AGENT_RES = [
+    re.compile(r"^\W*(?:(?:o|um|ao)\s+)?(?:agente\b[\s,:.;-]*|a gente\s*[,:.;-]\s*)(?P<task>\S.*)$", re.I | re.S),
+    re.compile(r"^\W*(?:pede|peça|peca|manda|fala|diz|abre um agente)\s+(?:(?:pro|para o|pra o|ao|a um)\s+agente\s+)?"
+               r"(?:para|pra|e)\s+(?P<task>\S.*)$", re.I | re.S),
+]
+# what an agent is only handed after the confirmation window (over normalized text)
+DESTRUCTIVE = re.compile(r"\b(apag\w*|delet\w*|exclu\w*|remov\w*|elimin\w*|desinstal\w*|sobrescrev\w*|zera\w*|"
+                         r"format\w* (o |a )?(disco|hd|ssd|pendrive|particao|computador|pc)|"
+                         r"remove|erase|wipe|uninstall|overwrite|rm)\b")
+AGENT_NOTE = ("(Said by voice on this desktop: a word may be misheard. Start working on it now. Ask me before "
+              "deleting, overwriting or publishing anything.)")
 
 
-def wake_match(text: str, cfg: dict) -> tuple[bool, str, float]:
-    """Does the sentence start with the wake word? Returns (yes, the rest, how close the first word came).
-
-    A match is an exact spelling from cfg["wake"], a shape of WAKE_RE (also two words run together:
-    "bar que"), or a first word within cfg["wake_min_ratio"] of "barch" itself. The previous rule
-    (ratio 0.72 against every variant, plus any word starting with "bar") woke on "parece",
-    "para que", "base", "parque", "mar", "marca": room talk reached Claude, and each of his answers
-    opened a follow-up window that kept the conversation going (2026-11-08).
-    """
-    t = normalize(text)
-    if not t:
-        return False, "", 0.0
-    words = t.split()
-    wake = {normalize(w) for w in cfg["wake"]}
-    ratio = float(cfg["wake_min_ratio"])
-    score = difflib.SequenceMatcher(None, words[0], "barch").ratio()
-    for n in (1, 2):
-        if len(words) < n:
-            break
-        head = "".join(words[:n])
-        if head in wake or WAKE_RE.match(head) or (n == 1 and score >= ratio):
-            return True, " ".join(words[n:]), 1.0
-    if len(words) >= 2 and words[0] in WAKE_LEAD:
-        yes, rest, _ = wake_match(" ".join(words[1:]), cfg)
-        if yes:
-            return True, rest, 1.0
-    return False, "", score
+def agent_task(raw: str) -> str | None:
+    """The task of a sentence that asks for the agent by name, as whisper wrote it; None for any other."""
+    text = raw.strip()
+    m = AGENT_RES[0].match(text)
+    if not m and re.search(r"\bagente\b", text, re.I):
+        m = AGENT_RES[1].match(text)
+    task = m.group("task").strip() if m else ""
+    return task if len(task.split()) >= 2 else None
 
 
 def fix_names(t: str) -> str:
@@ -356,12 +342,12 @@ def read_exact(f, n: int) -> bytes | None:
     return b"".join(chunks)
 
 
-DICT_TAIL_FRAMES = 8             # recorded after Super+D: the end of the last word is still on its way
+DICT_TAIL_FRAMES = 8             # recorded after the shortcut: the end of the last word is still on its way
 
 
 def dictation_end(stop: str, tail: int, speech: int, silence: int, frames: int, start: int,
                   end: int, wait: int, most: int) -> str:
-    """Does the dictation end at this frame? "" (no), "stop" (asked for), "pause", "max" or "cancel".
+    """Does the recording (a dictation, a command) end at this frame? "" (no), "stop" (asked for), "pause", "max" or "cancel".
     All counts in frames; `tail`: since it was asked to stop; end/wait 0 = never by itself."""
     if stop == "cancel":
         return "cancel"
@@ -374,32 +360,22 @@ def dictation_end(stop: str, tail: int, speech: int, silence: int, frames: int, 
     return "max" if frames >= most else ""
 
 
-def dictation_pastes(cfg: dict, cls: str) -> bool:
-    """Is the text pasted into this window, or typed? "type" never touches the clipboard, so it never pastes."""
-    return bool(cfg["dictation_paste"] and cfg["dictation_output"] == "both" and cls
-                and not re.search(str(cfg["dictation_type_classes"]) or "(?!)", cls, re.I))
-
-
-def paste_active(text: str) -> bool:
-    """Put the text in the clipboard and press Ctrl+V where the keyboard is: with wtype, since
-    Hyprland's send_shortcut only reaches windows, not the launcher or the notes of the bar."""
-    try:
-        subprocess.run(["wl-copy", "--", text], timeout=5, check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        r = run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"], timeout=5)
+def type_text(text: str) -> bool:
+    """Type in the focused window: typist.py (1 ms a character), or wtype (4 ms) when it cannot."""
+    for cmd, stdin in ((["python3", "-I", str(Path(__file__).resolve().parent / "typist.py")], text),
+                       (["wtype", "--", text], None)):
+        try:
+            r = run(cmd, timeout=max(20, len(text) // 20), input=stdin)
+        except subprocess.TimeoutExpired:
+            log(f"dictation: {cmd[0]} timed out")
+            return False                    # part of the text may be there already: never type it twice
+        except OSError as e:
+            log(f"dictation: {cmd[0]} failed:", e)
+            continue
         if r.returncode == 0:
             return True
-        log("dictation: paste failed:", r.stderr.strip()[-200:])
-    except (OSError, subprocess.SubprocessError) as e:
-        log("dictation: paste failed:", e)
+        log("dictation: text not typed:", r.stderr.strip()[-200:])
     return False
-
-
-def active_class() -> str:
-    try:
-        return str(json.loads(run(["hyprctl", "activewindow", "-j"], timeout=5).stdout).get("class") or "")
-    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
-        return ""
 
 
 def wav_bytes(pcm: bytes) -> bytes:
@@ -474,7 +450,7 @@ class Whisper:
                    suppress_nst: bool = False) -> str:
         """The words in `lang` (a whisper code, or "auto"); the language whisper heard goes to
         self.detected (a code; only the server reports it, the CLI leaves the asked one). suppress_nst: no
-        non-speech tokens (the dictation; the commands keep whisper's default)."""
+        non-speech tokens (what the daemon uses)."""
         if not self.available:
             return ""
         self.detected = lang
@@ -544,10 +520,12 @@ class Speaker:
         return bool(self.piper and self.player and self.voice_model(self.voice_for(lang)))
 
     def download(self, voice: str) -> bool:
-        """piper 1.x: `python -m piper.download_voices` (the AUR piper-tts ships the module)."""
+        """The voice's model, with the downloader the AUR piper-tts ships."""
         self.dir.mkdir(parents=True, exist_ok=True)
         try:
-            r = subprocess.run([sys.executable, "-m", "piper.download_voices", "--download-dir", str(self.dir), voice],
+            # the AUR package calls the module piper_tts since 1.9, piper before
+            mod = "piper_tts" if importlib.util.find_spec("piper_tts") else "piper"
+            r = subprocess.run([sys.executable, "-m", f"{mod}.download_voices", "--download-dir", str(self.dir), voice],
                                capture_output=True, text=True, timeout=600)
         except (OSError, subprocess.TimeoutExpired) as e:
             log("voice download failed:", voice, e)
@@ -809,7 +787,7 @@ class Intents:
         self.ask_claude = ask_claude
         self.rules = []
         self.aliases = {}
-        self.pending = None          # (expires, callable) waiting for "sim"
+        self.pending = None          # (expires, callable, what, id) waiting for the confirmation window
         self.dry = False             # `voice.py match`: say what would run, run nothing
         # short memory: the last command (for "mais", "de novo"), the window we opened or touched
         # last (for "ele", "essa janela") and the last exchanges (for the Claude fallback)
@@ -846,11 +824,12 @@ class Intents:
         t = strip_fillers(raw)
         if not t:
             return {"matched": False, "say": ""}
+        long = len(t.split()) > 14           # a paragraph is not a table command, whatever word it starts with
         self.desktop.refresh()
 
         # a yes/no for a pending confirmation
         if self.pending:
-            expires, fn, what = self.pending
+            expires, fn = self.pending[:2]
             self.pending = None
             if time.time() < expires:
                 if re.fullmatch(r"(sim|confirma|confirmo|pode|isso|vai|bora|yes|ok|okay|claro)( .*)?", t):
@@ -865,6 +844,8 @@ class Intents:
             t = normalize(PRONOUNS.sub("a janela", t)).replace("a a janela", "a janela").replace("o a janela", "a janela")
 
         for rule, pats in self.rules:
+            if long and rule.get("kind") != "remind":
+                continue
             for p in pats:
                 m = p.match(raw) or (p.match(t) if t != raw else None)
                 if m:
@@ -959,17 +940,32 @@ class Intents:
                     return c
         return None
 
-    def confirm(self, what: str, fn, lang: str = "pt") -> dict:
-        self.pending = (time.time() + 15, fn, what)
-        # outside Portuguese Claude writes the whole question in the language (fallback.md)
-        say = what + " " + msg("pt", "confirm") if lang == "pt" else what.rstrip(".") + ("" if what.rstrip(".").endswith("?") else "?")
-        return {"matched": True, "say": say, "intent": "confirm", "sound": None}
+    def confirm(self, what: str, fn) -> dict:
+        """Nothing runs until the window in the bar (or a "sim" said with Super+B) says so."""
+        self.pending = (time.time() + float(self.cfg["confirm_s"]), fn, what, time.time_ns() // 1000)
+        return {"matched": True, "say": "", "intent": "confirm", "sound": None}
+
+    def close(self, win: dict) -> dict:
+        """Ask, then close that window and no other: the focus may have moved while the question was up."""
+        addr = win.get("address", "")
+        if not addr:
+            return {"matched": True, "say": "Não tem janela em foco.", "ok": False}
+        name = " · ".join(x for x in (win.get("class", ""), (win.get("title") or "")[:60]) if x)
+
+        def go():
+            run(["hyprctl", "dispatch", f"hl.dsp.focus({{ window = 'address:{addr}' }})"], timeout=5)
+            time.sleep(0.15)
+            ok = self.desktop.active_window().get("address") == addr
+            if ok:
+                run(["hyprctl", "dispatch", "hl.dsp.window.close()"], timeout=5)
+            return {"matched": True, "say": "" if ok else "A janela já não está aberta.", "ok": ok, "intent": "confirmed", "sound": None}
+        return self.confirm(f"Vou fechar esta janela: {name}", go)
 
     def answer_pending(self, text: str, lang: str) -> dict | None:
         """Outside Portuguese only the yes/no to a pending confirmation is handled here."""
         if not self.pending:
             return None
-        expires, fn, _ = self.pending
+        expires, fn = self.pending[:2]
         self.pending = None
         if time.time() >= expires:
             return None
@@ -1022,6 +1018,8 @@ class Intents:
             res["ok"] = r.returncode == 0 and "ok" in r.stdout.lower()
         elif kind == "app":
             return self._app(g.get("app", ""), res)
+        elif kind == "close":
+            return self.close(self.desktop.active_window())
         elif kind == "again":
             return self._again(rule.get("how", "again"), text)
         elif kind == "winref":
@@ -1029,11 +1027,7 @@ class Intents:
             if not win:
                 return None                      # "fecha o fulano" with no such window: maybe something else
             if rule.get("action") == "close":
-                run(["hyprctl", "dispatch", f"hl.dsp.focus({{ window = 'address:{win['address']}' }})"], timeout=5)
-                time.sleep(0.15)
-                if self.desktop.active_window().get("address") == win["address"]:
-                    run(["hyprctl", "dispatch", "hl.dsp.window.close()"], timeout=5)
-                res["sound"] = None
+                return self.close(win)
             else:
                 run(["hyprctl", "dispatch", f"hl.dsp.focus({{ window = 'address:{win['address']}' }})"], timeout=5)
                 self.window = win["address"]
@@ -1105,8 +1099,6 @@ class Intents:
             say = f"Te lembro em {mins} minuto{'s' if mins != 1 else ''}."
         elif kind == "claude":
             return self.ask_claude(g.get("q") or text)  # pragma: no cover (dry mode returned above)
-        elif kind == "pause":
-            res["action"] = "pause"
         elif kind == "hush":
             self.speaker.hush()
             res["sound"] = None
@@ -1128,6 +1120,8 @@ class Intents:
             q = normalize(g.get("app", ""))
             plan["app"] = self._alias(q) or fuzzy(q, self.desktop.apps, cutoff=0.7) or "(not found → Claude)"
         elif kind == "project":
+            if rule.get("with") == "claude" and self.more_than_a_project(g.get("proj", "")):
+                return None
             plan["project"] = fuzzy(g.get("proj", ""), self.desktop.projects, cutoff=0.6) or "(not found)"
             plan["with"] = rule.get("with", "")
         elif kind == "again":
@@ -1181,7 +1175,8 @@ class Intents:
 
     def _alias(self, q: str) -> str | None:
         """An alias said exactly, or inside what was said ("painel de controle do hyprland")."""
-        return self.aliases.get(q) or (fuzzy(q, self.aliases, cutoff=0.85) if len(q) >= 4 else None)
+        more = " e " in q or len(q.split()) > 5              # there is something else to do in the sentence
+        return self.aliases.get(q) or (fuzzy(q, self.aliases, cutoff=0.85) if len(q) >= 4 and not more else None)
 
     def _app(self, name: str, res: dict) -> dict | None:
         q = normalize(name)
@@ -1201,9 +1196,10 @@ class Intents:
                 return res
             else:
                 self.watch_launch()
-                spawn(alias.split())
+                spawn(["uwsm", "app", "--", *alias.split()])
                 return res
-        did = fuzzy(q, self.desktop.apps, cutoff=0.7)
+        # "roda os testes do fragmenta", "abre o spotify e aumenta o volume": more than the name of an app
+        did = self.desktop.apps.get(q) or (None if len(q.split()) > 4 or " e " in q else fuzzy(q, self.desktop.apps, cutoff=0.7))
         if not did:
             # not an app we know: let the sentence go on to the Claude fallback instead of a dead end
             log("no app for:", q)
@@ -1213,7 +1209,14 @@ class Intents:
         res["app"] = self.desktop.app_labels.get(did, did)
         return res
 
-    def _project(self, name: str, with_: str, res: dict) -> dict:
+    def more_than_a_project(self, said: str) -> bool:
+        """"fragmenta e arruma o login": there is work after the name, so it is for an agent, not a bare terminal."""
+        q = normalize(said)
+        return q not in self.desktop.projects and len(q.split()) > 3
+
+    def _project(self, name: str, with_: str, res: dict) -> dict | None:
+        if with_ == "claude" and self.more_than_a_project(name):
+            return None
         path = fuzzy(name, self.desktop.projects, cutoff=0.6)
         if not path:
             res["ok"] = False
@@ -1223,13 +1226,13 @@ class Intents:
         title = Path(path).name
         self.watch_launch()
         if with_ == "claude":
-            spawn([term, "-D", path, "-T", f"Claude: {title}", "claude"])
+            spawn(["uwsm", "app", "--", term, "-D", path, "-T", f"Claude: {title}", "claude"])
         elif with_ == "nvim":
-            spawn([term, "-D", path, "-T", title, "-e", "nvim", "."])
+            spawn(["uwsm", "app", "--", term, "-D", path, "-T", title, "-e", "nvim", "."])
         elif with_ == "files":
-            spawn(["xdg-open", path])
+            spawn(["uwsm", "app", "--", "xdg-open", path])
         else:
-            spawn([term, "-D", path, "-T", title])
+            spawn(["uwsm", "app", "--", term, "-D", path, "-T", title])
         res["project"] = title
         return res
 
@@ -1248,26 +1251,24 @@ class Voice:
         for k in ("XDG_RUNTIME_DIR",):
             os.environ.setdefault(k, str(RUNTIME))
         STATE_DIR.mkdir(parents=True, exist_ok=True)
-        self.state = {"state": "starting", "heard": "", "said": "", "time": time.time(), "paused": False,
+        self.state = {"state": "starting", "heard": "", "said": "", "time": time.time(), "confirm": None,
                       "whisper": False, "tts": False, "model": ""}
         self.language = self._load_language()   # what whisper listens in: a code of languages.json, or "auto"
         self.downloading = ""                    # the Piper voice being downloaded for it
         self.statelock = threading.Lock()
-        self.paused = False
         self.playing_until = 0.0
-        self.awaiting_until = 0.0        # after "barch" alone, or during the follow-up window after an answer
-        self.followup = False            # the awaiting window is a follow-up (room talk must not reach Claude)
-        self.last_claude = 0.0           # when Claude answered last: a follow-up to that may go to him again
         self.stop_event = threading.Event()
         self.whisper = Whisper(self.cfg)
         self.speaker = Speaker(self.cfg, self._busy)
         self.desktop = Desktop(self.cfg)
         self.intents = Intents(self.cfg, self.desktop, self.speaker, self.ask_claude)
         self.capture = None
-        self.worklock = threading.Lock()
-        # dictation: the capture loop fills dict_buf while dictating; dict_stop asks it to end there
+        self.worklock = threading.Lock()  # whisper
+        self.cmdlock = threading.Lock()   # one command at a time; a dictation never waits for it (Claude can take a minute)
+        # a recording (dictation or command): the capture loop fills dict_buf while dictating; dict_stop asks it to end there
         self.dict_language = self._load_dict_language()
         self.dictating = False
+        self.rec_mode = "dictation"     # what the recording is for: "dictation" or "command"
         self.dict_buf: list[bytes] = []
         self.dict_stop = ""             # "", "stop" (transcribe what there is) or "cancel"
         self.dict_lock = threading.Lock()
@@ -1350,11 +1351,12 @@ class Voice:
             self._write_state(state, **kw)
 
     def _write_state(self, state=None, **kw):
-        if state:
-            self.state["state"] = state
+        if state and (not self.dictating or state in ("dictating", "hearing")):
+            self.state["state"] = state          # a command that ends during a dictation leaves its red microphone alone
         self.state.update(kw)
         self.state["time"] = time.time()
-        self.state["paused"] = self.paused
+        p = self.intents.pending if getattr(self, "intents", None) else None
+        self.state["confirm"] = {"id": p[3], "text": p[2]} if p and time.time() < p[0] else None
         self.state["whisper"] = self.whisper.available
         self.state["tts"] = self.speaker.available
         self.state["model"] = Path(self.whisper.model).name if self.whisper.model else ""
@@ -1378,12 +1380,9 @@ class Voice:
         return cmd + ["-"]
 
     def listen(self):
-        """Capture loop: VAD → utterances → worker."""
+        """Capture loop. The microphone stays open so a recording starts at once; outside of one, what it hears is
+        dropped unread."""
         start_frames = int(self.cfg["vad_start_frames"])
-        end_frames = int(self.cfg["vad_end_ms"] / 20)
-        preroll = int(self.cfg["vad_preroll_ms"] / 20)
-        max_frames = int(self.cfg["utterance_max_s"] * 50)
-        min_frames = int(self.cfg["utterance_min_ms"] / 20)
         mult = float(self.cfg["vad_floor_mult"])
         min_rms = float(self.cfg["vad_min_rms"])
         while not self.stop_event.is_set():
@@ -1396,92 +1395,50 @@ class Voice:
                 time.sleep(5)
                 continue
             if self.state["state"] in ("starting", "error"):
-                self.write_state("listening", error="")
+                self.write_state("ready", error="")
             floor = None
-            ring: list[bytes] = []
-            utter: list[bytes] = []
-            speech_run = 0
-            silence_run = 0
-            in_speech = False
-            recent = []
             out = self.capture.stdout
             dict_speech = dict_silence = dict_frames = dict_tail = 0
             dict_end = int(self.cfg["dictation_end_ms"] / 20)
             dict_wait = int(float(self.cfg["dictation_wait_s"]) * 50)
-            dict_max = int(float(self.cfg["dictation_max_s"]) * 50)
+            dict_max = {m: int(float(self.cfg[f"{m}_max_s"]) * 50) for m in ("dictation", "command")}
             while not self.stop_event.is_set():
                 buf = read_exact(out, BYTES_PER_FRAME)     # pipe reads come in odd sizes
                 if buf is None:
                     break
                 if self.dictating:
-                    # dictation: every frame goes to the buffer, the wake word is not looked for
-                    in_speech, utter, recent, speech_run, silence_run = False, [], [], 0, 0
                     if time.time() < self.playing_until:
                         continue                            # the start chime
                     if not dict_frames:
                         dict_speech = dict_silence = dict_tail = 0
+                        floor = None
                     dict_frames += 1
                     self.dict_buf.append(buf)
                     x = np.frombuffer(buf, dtype=np.int16).astype(np.float32)
                     rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
                     if floor is None:
                         floor = max(rms, 30.0)
+                    elif rms < floor:                       # he may have been talking at the first frame
+                        floor = max(30.0, floor * 0.9 + rms * 0.1)
                     if rms > max(floor * mult, min_rms):
                         dict_speech += 1
                         dict_silence = 0
                     else:
                         dict_silence += 1
-                    stop = self.dict_stop
+                    stop, mode = self.dict_stop, self.rec_mode
                     dict_tail = dict_tail + 1 if stop else 0
                     why = dictation_end(stop, dict_tail, dict_speech, dict_silence, dict_frames, start_frames,
-                                        dict_end, dict_wait, dict_max)
+                                        dict_end if mode == "dictation" else 0, dict_wait if mode == "dictation" else 0, dict_max[mode])
                     if why:
                         pcm = b"".join(self.dict_buf)
                         if why == "pause" and dict_silence > 15:
                             pcm = pcm[: len(pcm) - (dict_silence - 15) * BYTES_PER_FRAME]   # keep 300 ms of the tail
                         self.dictating, self.dict_buf, self.dict_stop, dict_frames = False, [], "", 0
-                        threading.Thread(target=self._dictation_done, args=(b"" if why == "cancel" else pcm, why),
+                        threading.Thread(target=self._command_done if mode == "command" else self._dictation_done,
+                                         args=(b"" if why == "cancel" else pcm, why),
                                          daemon=True).start()
                     continue
                 dict_frames = 0
-                if time.time() < self.playing_until or self.paused:
-                    # our own voice, or paused: keep the floor, drop the audio
-                    in_speech, utter, speech_run, silence_run = False, [], 0, 0
-                    continue
-                x = np.frombuffer(buf, dtype=np.int16).astype(np.float32)
-                rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
-                if floor is None:
-                    floor = max(rms, 30.0)
-                thr = max(floor * mult, min_rms)
-                is_speech = rms > thr
-                recent.append(is_speech)
-                if len(recent) > 6:
-                    recent.pop(0)
-                if not in_speech:
-                    if not is_speech:
-                        # the noise floor follows the room: down fast, up slowly (a click or the
-                        # first frames must not lift the threshold for long)
-                        a = 0.1 if rms < floor else 0.02
-                        floor = max(30.0, floor * (1 - a) + rms * a)
-                    ring.append(buf)
-                    if len(ring) > preroll:
-                        ring.pop(0)
-                    if sum(recent) >= start_frames:
-                        in_speech = True
-                        utter = ring[:]
-                        silence_run = 0
-                        if self.awaiting_until > time.time():
-                            self.write_state("hearing")
-                else:
-                    utter.append(buf)
-                    silence_run = 0 if is_speech else silence_run + 1
-                    if silence_run >= end_frames or len(utter) >= max_frames:
-                        pcm = b"".join(utter[: len(utter) - max(0, silence_run - 10)])
-                        in_speech, utter, recent = False, [], []
-                        if self.cfg["debug"]:
-                            log(f"utterance: {len(pcm) / RATE / 2:.2f}s rms_floor={floor:.0f} thr={thr:.0f}")
-                        if len(pcm) // BYTES_PER_FRAME >= min_frames:
-                            threading.Thread(target=self.process, args=(pcm,), daemon=True).start()
             err = b""
             try:
                 if self.capture.poll() is None:
@@ -1498,9 +1455,10 @@ class Voice:
                 time.sleep(3)
 
     # -- dictation
-    def dictate(self, action: str = "toggle") -> dict:
-        """Super+D: start recording everything the microphone hears, or end it (stop = transcribe and
-        type it, cancel = drop it). The capture loop ends it by itself at dictation_max_s, after a pause if set."""
+    def dictate(self, action: str = "toggle", mode: str = "dictation") -> dict:
+        """Super+D and Super+B: start recording everything the microphone hears, or end it (stop = transcribe it, then
+        type it or do it; cancel = drop it). Either shortcut ends the recording under way, for what it was started.
+        The capture loop ends it by itself at its *_max_s."""
         action = action or "toggle"
         if action == "toggle":
             action = "stop" if self.dictating else "start"
@@ -1511,7 +1469,7 @@ class Voice:
                 self.dict_stop = action
                 return {"ok": True, "dictating": False, "action": action}
             if action != "start":
-                return {"ok": False, "error": f"unknown dictation action {action!r} (start, stop, toggle, cancel)"}
+                return {"ok": False, "error": f"unknown action {action!r} (start, stop, toggle, cancel)"}
             if self.dictating:
                 return {"ok": True, "dictating": True, "action": "start"}
             if not self.whisper.available:
@@ -1520,16 +1478,16 @@ class Voice:
                 return {"ok": False, "error": "the microphone is not being captured (barch voice log)"}
             if self.desktop.locked():
                 return {"ok": False, "error": "the session is locked", "locked": True}
-            self.awaiting_until = 0
-            self.followup = False
             self.speaker.hush()
             self.dict_buf, self.dict_stop = [], ""
-            self.write_state("dictating", heard="")
+            self.rec_mode = mode
+            self.write_state("hearing" if mode == "command" else "dictating", heard="")
             self.speaker.chime("wake")       # the loop drops frames while it plays
             self.dictating = True
             threading.Thread(target=self._dictation_lock, args=(self.dict_buf,), daemon=True).start()
-            log("dictation: start, language", self.dictation_lang())
-            return {"ok": True, "dictating": True, "action": "start", "language": self.dictation_lang()}
+            lang = self.language if mode == "command" else self.dictation_lang()
+            log(f"{mode}: start, language", lang)
+            return {"ok": True, "dictating": True, "action": "start", "language": lang}
 
     def _dictation_lock(self, mine: list):
         """A forgotten dictation would go on recording: locking the session cancels it."""
@@ -1542,7 +1500,7 @@ class Voice:
             time.sleep(2)
 
     def _dictation_done(self, pcm: bytes, why: str):
-        idle = "paused" if self.paused else "listening"
+        idle = "ready"
         if why == "cancel" or len(pcm) // BYTES_PER_FRAME < int(self.cfg["utterance_min_ms"] / 20):
             log("dictation: nothing to write" + (" (cancelled)" if why == "cancel" else ""))
             self.write_state(idle, heard="")
@@ -1567,20 +1525,10 @@ class Voice:
             return
         out = str(self.cfg["dictation_output"])
         t1 = time.time()
-        pasted = dictation_pastes(self.cfg, active_class()) and paste_active(text)
-        typed = pasted
-        if not pasted and out in ("type", "both"):
-            try:
-                r = run(["wtype", "--", text], timeout=max(20, len(text) // 20)) if shutil.which("wtype") else None
-            except (OSError, subprocess.TimeoutExpired) as e:
-                r = None
-                log("dictation: wtype failed:", e)
-            typed = bool(r and r.returncode == 0)
-            if not typed:
-                log("dictation: text not typed", (r.stderr.strip()[-200:] if r else "(wtype missing or failed)"))
+        typed = out in ("type", "both") and type_text(text)
         if typed:
-            log(f"dictation: {'pasted' if pasted else 'typed'} in {time.time() - t1:.2f}s")
-        if not pasted and (out in ("clipboard", "both") or not typed):
+            log(f"dictation: typed in {time.time() - t1:.2f}s")
+        if out in ("clipboard", "both") or not typed:
             try:
                 subprocess.run(["wl-copy", "--", text], timeout=5, check=False,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1589,31 +1537,38 @@ class Voice:
             if not typed:
                 subprocess.Popen([str(BARCH), "notify", "Dictation", "Copied to the clipboard: " + text[:200],
                                   "--app", "barch-voice"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.write_state(idle, heard=text)
+        self.write_state(idle, heard="")     # typed and copied already: the state file keeps none of it
         self.speaker.chime("ok")
 
     # -- one sentence
-    def wake_in(self, text: str) -> tuple[bool, str]:
-        """Does the sentence start with the wake word? Returns (yes, the rest)."""
-        yes, rest, _ = wake_match(text, self.cfg)
-        return yes, rest
-
-    def note_miss(self, head: str, score: float):
-        """A first word close to "barch" that did not wake: what whisper wrote, to tune the spellings
-        (`barch voice misses`). Only the head of the sentence is kept, never the room's talk."""
+    # -- commands
+    def _command_done(self, pcm: bytes, why: str):
         try:
-            with WAKE_MISSES.open("a") as f:
-                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} | {score:.2f} | {head.strip()[:60]}\n")
-        except OSError:
-            pass
+            self._command(pcm, why)
+        except Exception as e:  # noqa: BLE001
+            log("command failed:", e)
+            self.write_state("ready")
+            self.speaker.chime("fail")
 
-    def process(self, pcm: bytes):
+    def _command(self, pcm: bytes, why: str):
+        if why == "cancel" or len(pcm) // BYTES_PER_FRAME < int(self.cfg["utterance_min_ms"] / 20):
+            log("command: nothing to do" + (" (cancelled)" if why == "cancel" else ""))
+            self.write_state("ready", heard="")
+            self.speaker.chime("fail")
+            return
+        self.write_state("processing", heard="…")
         with self.worklock:
-            try:
-                self._process(pcm)
-            except Exception as e:  # noqa: BLE001
-                log("process failed:", e)
-                self.write_state("listening")
+            text = " ".join(self.whisper.transcribe(pcm, self.language, timeout=max(60.0, len(pcm) / RATE), suppress_nst=True).split())
+            lang = self.whisper.detected if self.language == "auto" else self.language
+        if lang not in LANGUAGES or lang == "auto":
+            lang = "pt"
+        if not text or self.hallucinated(text):
+            log("command: nothing was said", f"({text})" if text else "")
+            self.write_state("ready", heard="")
+            self.speaker.chime("fail")
+            return
+        log("command" + (f" [{lang}]:" if lang != "pt" else ":"), text)
+        self.run_text(text, lang)
 
     def hallucinated(self, text: str) -> bool:
         """whisper's answers to silence: the prompt itself, 'Obrigado', subtitle credits."""
@@ -1623,155 +1578,115 @@ class Voice:
         prompt = {normalize(x) for x in re.split(r"[.!?]", self.cfg["whisper_prompt"]) if normalize(x)}
         return t in prompt or t in HALLUCINATIONS
 
-    def _process(self, pcm: bytes):
-        if not self.whisper.available:
-            self.write_state("error", error="whisper.cpp or its model is missing")
-            return
-        now = time.time()
-        awaiting = now < self.awaiting_until
-        head_bytes = int(float(self.cfg["head_s"]) * RATE) * 2
-        followup = awaiting and self.followup
-        chosen = self.language
-        # the wake word is looked for in Latin letters: in the chosen language when whisper writes it
-        # that way, else in English ("барч" would never match); auto: Portuguese, and the language
-        # whisper detects there is the one the whole sentence is transcribed in
-        head_lang = "pt" if chosen == "auto" else chosen if (LANGUAGES.get(chosen) or {}).get("latin") else "en"
-        lang = chosen
-        raw = ""
-        alone = False
-        if awaiting:
-            text = self.whisper.transcribe(pcm, "auto" if chosen == "auto" else chosen)
-            lang = self.whisper.detected if chosen == "auto" else chosen
-            if self.hallucinated(text):
-                log("dropped (whisper hallucination):", text.strip())
-                return
-            yes, rest = self.wake_in(text)
-            command = rest if yes else normalize(text)
-            raw = text
-            if yes:
-                followup = False             # he said "barch": a normal command, whatever came before
-            self.write_state("processing")
-        else:
-            t0 = time.time()
-            head = self.whisper.transcribe(pcm[:head_bytes], head_lang)
-            if chosen == "auto":
-                lang = self.whisper.detected
-            yes, rest, score = wake_match(head, self.cfg)
-            if self.cfg["debug"]:
-                log(f"heard ({time.time() - t0:.2f}s, {head_lang}→{lang}): {head!r} wake={yes} score={score:.2f}")
-            if not yes or self.hallucinated(head):
-                if not yes and score >= NEAR_MISS:
-                    self.note_miss(head, score)
-                return
-            alone = len(pcm) <= head_bytes and not rest.strip(" ,.!?")   # "barch" and nothing else
-            self.write_state("processing", heard="…")
-            if len(pcm) > head_bytes or lang != head_lang:
-                full = self.whisper.transcribe(pcm, lang)
-                if self.hallucinated(full):
-                    log("dropped (whisper hallucination):", full.strip())
-                    self.write_state("listening")
-                    return
-                yes2, rest2 = self.wake_in(full)
-                command = rest2 if yes2 else normalize(full)
-                raw = full
+    def run_text(self, text: str, lang: str = "pt") -> dict:
+        """A sentence as whisper wrote it: the agent asked for by name, the table, or Claude."""
+        with self.cmdlock:
+            if self.desktop.locked():
+                log("ignored (session locked)")
+                self.write_state("ready", heard="")
+                return {"matched": False, "say": "", "locked": True}
+            self.write_state("processing", heard=text)
+            command = strip_fillers(normalize(text)) if lang == "pt" else text
+            task = agent_task(text) if lang == "pt" else None
+            if task:
+                self.intents.pending = None
+                res = self.open_agent(task)
+            elif lang == "pt":
+                res = self.intents.handle(command)
             else:
-                command = rest
-                raw = head
-        if lang not in LANGUAGES or lang == "auto":
-            lang = "pt"
-        if lang != "pt":
-            # no command table outside Portuguese: Claude gets the sentence as whisper wrote it
-            # (normalize() keeps only a-z), wake word included; empty only when nothing follows it
-            latin = (LANGUAGES.get(lang) or {}).get("latin")
-            if raw.strip() and (command.strip(" ,.!?") or (not latin and not (not awaiting and alone))):
-                command = raw.strip()
-        self.awaiting_until = 0
-        self.followup = False
-        command = strip_fillers(command.strip(" ,.!?"))
-        if not command:
-            if followup:
-                self.open_followup()
-                return
-            # "barch" alone: a chime, and the next sentence is the command
-            self.awaiting_until = time.time() + float(self.cfg["wake_window_s"])
-            self.write_state("wake", heard="")
-            self.speaker.chime("wake")
-            threading.Timer(float(self.cfg["wake_window_s"]) + 0.5, self._wake_timeout).start()
-            return
-        log(("command" if not followup else "follow-up") + (f" [{lang}]:" if lang != "pt" else ":"), command)
-        self.write_state("processing", heard=command)
-        self.run_text(command, followup=followup, lang=lang)
+                res = self.intents.answer_pending(command, lang) or {"matched": False}
+            if not res.get("matched"):
+                self.intents.pending = None
+                if len(command.split()) <= 2 and yes_no(command) is not None:
+                    res = {"matched": False, "say": "", "ok": False, "ignored": True}      # nothing was asked
+                elif self.cfg["claude"] and shutil.which("claude"):
+                    res = self.ask_claude(text, lang=lang)
+                    self.note_unmatched(command, res)
+                else:
+                    res = {"matched": False, "say": msg(lang, "unknown"), "ok": False}
+            return self.finish(command, res, lang)
 
-    def _wake_timeout(self):
-        if self.state["state"] in ("wake", "followup") and time.time() >= self.awaiting_until:
-            self.followup = False
-            self.write_state("listening")
+    def note_unmatched(self, command: str, res: dict):
+        with UNMATCHED.open("a") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M} | {command} | {res.get('say', '')[:120]}\n")
 
-    def open_followup(self, seconds: float | None = None):
-        """The next sentence needs no "barch": a conversation, like answering "sim" or saying "mais"."""
-        secs = float(self.cfg["followup_s"]) if seconds is None else seconds
-        if secs <= 0 or self.paused:
-            return
-        self.awaiting_until = time.time() + secs
-        self.followup = True
-        self.write_state("followup")
-        threading.Timer(secs + 0.5, self._wake_timeout).start()
-
-    def run_text(self, command: str, followup: bool = False, lang: str = "pt") -> dict:
-        if self.desktop.locked():
-            log("ignored (session locked):", command)
-            self.write_state("listening", heard="")
-            return {"matched": False, "say": "", "locked": True}
-        if lang == "pt":
-            res = self.intents.handle(command)
-        else:
-            res = self.intents.answer_pending(command, lang) or {"matched": False}
-        if not res.get("matched"):
-            if len(command.split()) <= 2 and yes_no(command) is not None:
-                # a stray "sim" or "não" with nothing pending: an answer to someone in the room, not to us
-                log("ignored (yes/no with nothing pending):", command)
-                self.write_state("listening", heard="")
-                return {"matched": False, "say": "", "ignored": True}
-            talking_to_claude = time.time() - self.last_claude < 60 and (len(command.split()) >= 2 or lang != "pt")
-            if followup and not talking_to_claude:
-                # a follow-up window catches whatever is said in the room: without a command in it, drop it
-                log("follow-up ignored (no command):", command)
-                self.write_state("listening", heard="")
-                return {"matched": False, "say": "", "ignored": True}
-            if self.cfg["claude"] and shutil.which("claude"):
-                res = self.ask_claude(command, lang=lang)
-            else:
-                res = {"matched": False, "say": msg(lang, "unknown")}
-            with UNMATCHED.open("a") as f:
-                f.write(f"{datetime.now():%Y-%m-%d %H:%M} | {command} | {res.get('say', '')[:120]}\n")
+    def finish(self, command: str, res: dict, lang: str = "pt") -> dict:
+        """How it went: spoken, or a notification without a voice for it, or a chime when there is nothing to say."""
         with HISTORY.open("a") as f:
             f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} | {command} | {res.get('intent', '-')} | {res.get('say', '')[:160]}\n")
         say = (res.get("say") or "").strip()
         self.intents.note(command, say)
-        if res.get("intent") == "confirm" or (res.get("intent") == "claude" and res.get("matched") and res.get("ok", True)):
-            if "cost" in res:
-                self.last_claude = time.time()
-        elif res.get("intent") == "claude":
-            # he did not understand, or could not do it: the follow-up window stays open for the command
-            # table only, so the next sentence in the room does not go back to him (a false wake once
-            # chained six answers to a conversation that was not with us)
-            self.last_claude = 0.0
-        if res.get("action") == "pause":
-            self.set_paused(True)
-        if say:
+        if res.get("intent") == "confirm" and self.intents.pending:
+            threading.Timer(float(self.cfg["confirm_s"]) + 0.5, self.write_state).start()      # the window goes when it expires
+            if not self.dictating:
+                self.speaker.chime("wake")
+        elif say:
             self.write_state("speaking", heard=command, said=say)
-            if not self.speaker.say(say, lang) and lang != "pt":
-                # no voice for this language (yet): the answer as a notification
+            # a sound would leave a hole in a dictation started meanwhile
+            if self.dictating or not self.speaker.say(say, lang):
                 subprocess.Popen([str(BARCH), "notify", "Voice", say, "--app", "barch-voice"],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        elif res.get("sound", "default") is not None and self.cfg["confirm_sound"]:
-            self.speaker.chime("ok" if res.get("ok", True) else "fail")
-        self.write_state("listening", heard=command, said=say)
-        if res.get("intent") == "confirm":
-            self.open_followup(15)           # "Confirma?" waits for the "sim" without a "barch"
-        elif res.get("action") != "pause":
-            self.open_followup()
+        elif res.get("sound", "default") is not None and self.cfg["confirm_sound"] and not self.dictating:
+            self.speaker.chime("ok" if res.get("ok", res.get("matched", True)) else "fail")
+        self.write_state("ready", heard=command, said=say)
         return res
+
+    def answer(self, yes: bool, which: int | None = None) -> dict:
+        """The confirmation window's buttons (`voice.py confirm`)."""
+        with self.cmdlock:
+            p = self.intents.pending
+            if not p or time.time() >= p[0] or (which and which != p[3]):
+                self.write_state()
+                return {"ok": False, "error": "nothing to confirm"}
+            self.intents.pending = None
+            self.write_state("processing" if yes else "ready")      # the window goes first: it holds the keyboard
+            if not yes:
+                log("confirm: no")
+                return {"ok": True, "confirmed": False}
+            if self.desktop.locked():
+                self.write_state("ready")
+                return {"ok": False, "error": "the session is locked", "locked": True}
+            log("confirm: yes")
+            time.sleep(0.25)
+            try:
+                res = p[1]()
+            except Exception as e:  # noqa: BLE001
+                log("confirmed, then failed:", e)
+                res = {"matched": True, "say": "Deu erro: " + str(e)[:80], "ok": False}
+            res = self.finish("sim", res)
+            return {"ok": res.get("ok", True), "confirmed": True}
+
+    # -- the agent: a terminal with Claude Code
+    def agent_folder(self, project: str, task: str) -> Path:
+        """The project Claude named, or the one the task names ("no fragmenta"), or agent_dir."""
+        self.desktop.refresh()
+        projects = self.desktop.projects
+        q = normalize(project)
+        if q == "home":
+            return HOME
+        hit = projects.get(q) or (fuzzy(q, projects, cutoff=0.8) if q else None)
+        if not hit:
+            t = fix_names(normalize(task))
+            for name in sorted(projects, key=len, reverse=True):
+                if re.search(r"\b(?:no|na|do|da|em|projeto|repositorio|repo|pasta) (?:projeto )?" + re.escape(name) + r"\b", t):
+                    hit = projects[name]
+                    break
+        return Path(hit or self.cfg["agent_dir"]).expanduser()
+
+    def open_agent(self, task: str, project: str = "", lang: str = "pt") -> dict:
+        folder = self.agent_folder(project, task)
+
+        def go():
+            log("agent in", folder)
+            self.intents.watch_launch()
+            # its own unit: a terminal started by the daemon itself would die with it
+            spawn(["uwsm", "app", "--", self.cfg["terminal"], "-D", str(folder), "-T", f"Claude: {folder.name}",
+                   "claude", f"{task}\n\n{AGENT_NOTE}"])
+            return {"matched": True, "say": "", "ok": True, "intent": "agent", "folder": str(folder)}
+        if DESTRUCTIVE.search(normalize(task)):
+            ask = "Vou abrir um agente em {} para: {}" if lang == "pt" else "Open an agent in {} to: {}"
+            return self.intents.confirm(ask.format(folder.name, task), go)
+        return go()
 
     # -- Claude fallback
     def ask_claude(self, question: str, confirmed: bool = False, lang: str = "pt") -> dict:
@@ -1796,7 +1711,7 @@ class Voice:
             "projects": sorted(Path(p).name for p in set(self.desktop.projects.values()))[:40],
         }
         schema = json.dumps({"type": "object", "properties": {"say": {"type": "string"}, "done": {"type": "boolean"},
-                                                              "confirm": {"type": "string"}},
+                                                              "confirm": {"type": "string"}, "agent": {"type": "string"}},
                              "required": ["say", "done"]})
         cmd = ["claude", "-p", "--output-format", "json", "--permission-mode", "dontAsk", "--strict-mcp-config",
                "--json-schema", schema, "--disallowedTools", "Edit", "Write", "NotebookEdit",
@@ -1810,40 +1725,35 @@ class Voice:
                                timeout=float(self.cfg["claude_timeout_s"]), env=env)
             data = json.loads(r.stdout) if r.stdout.strip() else {}
         except subprocess.TimeoutExpired:
-            return {"matched": False, "say": msg(lang, "slow"), "intent": "claude"}
+            return {"matched": False, "say": msg(lang, "slow"), "intent": "claude", "ok": False}
         except (json.JSONDecodeError, OSError) as err:
             log("claude:", err)
-            return {"matched": False, "say": msg(lang, "noanswer"), "intent": "claude"}
+            return {"matched": False, "say": msg(lang, "noanswer"), "intent": "claude", "ok": False}
         out = data.get("structured_output") or {}
         if data.get("is_error") or not out:
-            msg = str(data.get("result") or r.stderr or "")[:200]
-            log("claude error:", msg)
-            if "authenticate" in msg.lower() or "login" in msg.lower():
-                return {"matched": False, "say": msg(lang, "login"), "intent": "claude"}
-            return {"matched": False, "say": msg(lang, "failed"), "intent": "claude"}
-        log(f"claude: {out.get('say')!r} confirm={out.get('confirm')!r} cost={data.get('total_cost_usd')}")
+            why = str(data.get("result") or r.stderr or "")[:200]      # not "msg": that is the function used here
+            log("claude error:", why)
+            if "authenticate" in why.lower() or "login" in why.lower():
+                return {"matched": False, "say": msg(lang, "login"), "intent": "claude", "ok": False}
+            return {"matched": False, "say": msg(lang, "failed"), "intent": "claude", "ok": False}
+        log(f"claude: {out.get('say')!r} confirm={out.get('confirm')!r} agent={out.get('agent')!r} cost={data.get('total_cost_usd')}")
         if data.get("total_cost_usd") is not None:
             try:  # one line per call, what `barch metrics summary` adds up
                 with (STATE_DIR.parent / "claude-cost.log").open("a") as f:
                     f.write(f"{int(time.time())} voice {data['total_cost_usd']} {question[:100]}\n")
             except OSError:
                 pass
+        if (out.get("agent") or "").strip():
+            return {**self.open_agent(question, out["agent"], lang), "cost": data.get("total_cost_usd")}
         if out.get("confirm") and not confirmed:
-            # something risky: say what it would do and wait for the "sim" (then ask again, confirmed)
-            what = out["confirm"].strip().rstrip(".") + "."
-            res = self.intents.confirm(what, lambda: self.ask_claude(question, confirmed=True, lang=lang), lang)
-            res["intent"] = "confirm"
+            # something risky: say what it would do and wait for the window (then ask again, confirmed)
+            res = self.intents.confirm(out["confirm"].strip(), lambda: self.ask_claude(question, confirmed=True, lang=lang))
             res["cost"] = data.get("total_cost_usd")
             return res
         return {"matched": True, "say": out.get("say", ""), "intent": "claude", "ok": bool(out.get("done", True)),
                 "cost": data.get("total_cost_usd")}
 
     # -- control socket
-    def set_paused(self, on: bool):
-        self.paused = on
-        self.awaiting_until = 0
-        self.write_state("paused" if on else "listening")
-
     def serve(self):
         try:
             SOCKET.unlink()
@@ -1896,23 +1806,17 @@ class Voice:
                 return {"ok": False, "error": "piper-tts (and pw-play) is not installed: nothing can be spoken"}
             self.write_state("speaking", said=text)
             ok = self.speaker.say(text)
-            self.write_state("paused" if self.paused else "listening")
+            self.write_state("ready")
             return {"ok": ok, "said": text, "error": "" if ok else "piper failed (see barch voice log)"}
         if c == "run":
             lang = self.language if self.language != "auto" else "pt"
             text = req.get("text", "")
-            with self.worklock:
-                res = self.run_text(strip_fillers(normalize(text)) if lang == "pt" else text.strip(), lang=lang)
+            res = self.run_text(text, lang)
             return {"ok": res.get("ok", res.get("matched", False)), **res}
-        if c == "pause":
-            self.set_paused(True)
-            return {"ok": True, "paused": True}
-        if c == "resume":
-            self.set_paused(False)
-            return {"ok": True, "paused": False}
-        if c == "toggle":
-            self.set_paused(not self.paused)
-            return {"ok": True, "paused": self.paused}
+        if c == "confirm":
+            return self.answer(req.get("answer") in ("yes", "sim"), req.get("id"))
+        if c == "command":
+            return self.dictate(req.get("action") or "toggle", "command")
         if c == "dictate":
             return self.dictate(req.get("action") or "toggle")
         if c == "dictation-language":
@@ -1983,26 +1887,12 @@ def match(argv: list[str]) -> int:
     desktop.refresh(force=True)
     intents = Intents(cfg, desktop, None, lambda q: {"matched": False, "say": "", "intent": "claude", "question": q})
     intents.dry = True
-    res = intents.handle(" ".join(argv))
+    task = agent_task(" ".join(argv))
+    res = {"matched": True, "intent": "agent", "kind": "agent", "say": "", "task": task} if task else intents.handle(" ".join(argv))
     if not res.get("matched"):
         res = {"matched": False, "intent": "claude" if cfg["claude"] else None, "normalized": strip_fillers(normalize(" ".join(argv)))}
     print(json.dumps(res, ensure_ascii=False))
     return 0 if res.get("matched") else 1
-
-
-def wake(argv: list[str]) -> int:
-    """voice.py wake "sentence": would it wake the daemon (as whisper might write it), and with what left?"""
-    if not argv:
-        print("usage: voice.py wake <text>", file=sys.stderr)
-        return 2
-    cfg = dict(DEFAULTS)
-    try:
-        cfg.update(json.loads((HERE / "config.json").read_text()))
-    except (OSError, json.JSONDecodeError):
-        pass
-    yes, rest, score = wake_match(" ".join(argv), cfg)
-    print(json.dumps({"wake": yes, "rest": rest, "score": round(score, 2)}, ensure_ascii=False))
-    return 0 if yes else 1
 
 
 def languages() -> int:
@@ -2028,7 +1918,10 @@ def client(argv: list[str]) -> int:
     req = {"cmd": cmd}
     if cmd in ("language", "dictation-language") and len(argv) > 1:
         req["code"] = argv[1]
-    if cmd == "dictate" and len(argv) > 1:
+    if cmd == "confirm":
+        req["answer"] = argv[1] if len(argv) > 1 else ""
+        req["id"] = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else None
+    if cmd in ("dictate", "command") and len(argv) > 1:
         req["action"] = argv[1]
     if cmd in ("say", "run"):
         if len(argv) < 2:
@@ -2052,15 +1945,13 @@ def client(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] in ("status", "say", "run", "pause", "resume", "toggle", "reload", "stop", "language",
-                                                 "dictate", "dictation-language"):
+    if len(sys.argv) > 1 and sys.argv[1] in ("status", "say", "run", "reload", "stop", "language",
+                                                 "dictate", "command", "confirm", "dictation-language"):
         sys.exit(client(sys.argv[1:]))
     if len(sys.argv) > 1 and sys.argv[1] == "languages":
         sys.exit(languages())
     if len(sys.argv) > 1 and sys.argv[1] == "match":
         sys.exit(match(sys.argv[2:]))
-    if len(sys.argv) > 1 and sys.argv[1] == "wake":
-        sys.exit(wake(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] not in ("daemon",):
         print(__doc__)
         sys.exit(2)

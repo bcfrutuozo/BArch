@@ -30,6 +30,7 @@ barch peek on|off|status           # the bar in front of everything, a fullscree
 barch anon on [region]|off|toggle|status   # Anonymous Mode: VPN + kill switch + Mullvad Browser as default + hostname out of DHCP
 barch vpn on [region]|off|toggle|status|regions|region <id>|auto
 barch gamepad [status]|rumble [address]|disconnect [address]   # Bluetooth gamepads: battery, vibrate (which one is it), disconnect
+barch iphone [status]|reconnect|open   # the iPhone (BlueFerry): battery, what is connected, where its sound plays; its messages window
 barch health [--refresh]           # .pacnew, failed services, TPM, backup, cleanup
 barch health dismiss check|backup|cleanup   # hide that alert until it happens again (cleanup: skip this month)
 barch tray [list] | order <key>... | reset | arrange [on|off]   # the right island's icons (tray apps and widgets) in the order kept; arrange: drag them
@@ -39,13 +40,13 @@ barch control [page] | build | sync       # BArch Control on a section or page (
 barch rgb [status]|apply|on|off|control on|off|color <tone|#hex>|brightness <0-100>|effect static|rainbow|flash [tone] [n]   # the machine's lights (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
 barch whatsapp [show]|hide|toggle|status|quit   # WhatsApp in a Brave window, resident in the tray (see apps.md)
-barch voice on|off|toggle|status   # always-on voice control (see voice.md); pause|resume keep the service
+barch voice on|off|toggle|status   # the voice service (see voice.md)
+barch voice command [start|stop|toggle|cancel]   # a voice command (Super+B) · confirm yes|no: the confirmation window
 barch voice match "abre o terminal"  # which command a sentence hits, running nothing · test "..." runs it
-barch voice wake "Bartch, liga o HDR"  # would it wake the daemon · misses: near misses of the wake word, to tune it
 barch voice say "texto"            # speak · reload (commands.json) · log · setup [--install]
-barch voice lang [<code>|list]     # the language it listens and answers in (pt, en, es, auto…)
+barch voice lang [<code>|list]     # the language of the commands (pt, en, es, auto…)
 barch voice dictate [start|stop|toggle|cancel]   # dictation (Super+D): typed in the focused window
-barch voice dictate lang [<code>|follow|list]     # its language; follow = the one voice control listens in
+barch voice dictate lang [<code>|follow|list]     # its language; follow = the commands' one
 barch backup init|run|check [--full]|status|list|restore [SNAPSHOT] <path>...   # restic to the NAS, verified weekly (see backup.md)
 barch bootstick status|update [--force]|init <mount>   # the Arch live USB on the newest monthly ISO, signed for Secure Boot (see machine.md)
 barch rules list|test <event> [k=v..]|fire <id>|enable|disable <id>|lint|edit   # agent/rules.json (see agent.md)
@@ -112,4 +113,4 @@ barch replay share [file] [--from 12 --to 40]
 ```
 
 Every command takes `--json`. Exit codes: `0` ok, `1` the bar refused, `2` usage, `3` bar not reachable.
-On the QML side these are the `IpcHandler`s `control`, `theme`, `wallpaper`, `notifs`, `health`, `inbox`, `claude`, `vpn`, `anon`, `gamepad` and `voice` (`qs ipc show`).
+On the QML side these are the `IpcHandler`s `control`, `theme`, `wallpaper`, `notifs`, `health`, `inbox`, `claude`, `vpn`, `anon`, `gamepad`, `iphone` and `voice` (`qs ipc show`).

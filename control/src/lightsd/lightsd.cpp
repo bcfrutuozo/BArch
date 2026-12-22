@@ -139,7 +139,7 @@ void Painter::screen(const QJsonObject &cfg) {
     } catch (const std::exception &e) {
         qWarning() << "screen:" << e.what();
         screenMute = true;
-        emit failed();
+        emit screenFailed();
     }
 }
 
@@ -175,20 +175,24 @@ void Painter::screenClock(int style, bool hours24) {
 
 // what keeps it in software mode, as the vendors' programs ping it; the battery is read along (mousestate.h)
 void Painter::check() {
+    checking = false;          // one asked for while this one runs is another
+    const auto wait = waiting.load();
     mousestate::State now;
     now.at = QDateTime::currentSecsSinceEpoch();
     try {
         auto mouse = corsair::open();
         if (mouse) now.link = !mouse->mouse ? "asleep" : mouse->receiver() ? "receiver" : "cable";
         if (mouse && mouse->mouse) {
-            if (!corsair::inSoftware(*mouse)) emit lost();
+            if (wait == mousestate::Wait::Nothing && !corsair::inSoftware(*mouse)) emit lost();
             now.battery = corsair::battery(*mouse);
         }
     } catch (const std::exception &e) {
-        qWarning() << "lights: mouse:" << e.what();
+        if (wait == mousestate::Wait::Nothing) qWarning() << "lights: mouse:" << e.what();
         return;          // nothing learned: what was written ages
     }
-    if (!mousestate::due(m_mouseState, now)) return;
+    if (wait != waiting || !mousestate::expected(wait, now)) return;          // it changed meanwhile, or has not settled
+    if (wait != mousestate::Wait::Nothing) emit answered();
+    if (!rewrite.exchange(false) && !mousestate::due(m_mouseState, now)) return;
     if (mousestate::write(now)) m_mouseState = now;
     else qWarning() << "lights: could not write" << mousestate::path();
 }
@@ -236,12 +240,30 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     m_again.setSingleShot(true);
     m_again.setInterval(3000);          // a device answers a moment after it shows up, the mouse a while after it wakes
     connect(&m_again, &QTimer::timeout, this, [this] {
-        m_screen.reset();          // a device came or the machine woke: the screen is told again too
+        if (std::exchange(m_tellScreen, false)) m_screen.reset();          // a device came or the machine woke: the screen is told again too
         apply(true);
         applyScreen();
     });
     m_alive.setInterval(10000);
-    connect(&m_alive, &QTimer::timeout, m_painter, &Painter::check);
+    const auto check = [this] {
+        if (!m_painter->checking.exchange(true)) QMetaObject::invokeMethod(m_painter, &Painter::check);
+    };
+    connect(&m_alive, &QTimer::timeout, this, check);
+    m_ask.setInterval(200);
+    connect(&m_ask, &QTimer::timeout, this, [this, check] {
+        if (QDateTime::currentMSecsSinceEpoch() >= m_askUntil) {          // it is off, or asleep: whatever it says now
+            m_ask.stop();
+            m_painter->waiting = mousestate::Wait::Nothing;
+        }
+        check();
+    });
+    connect(m_painter, &Painter::answered, this, [this] {
+        if (!m_ask.isActive()) return;
+        m_ask.stop();
+        m_painter->waiting = mousestate::Wait::Nothing;
+        m_mouse.end();          // it listened to the way the mouse left
+        apply(true);            // it answers: its lights and buttons now, not at m_again
+    });
     m_screenFeed.setInterval(1000);
     m_screenFeed.setTimerType(Qt::CoarseTimer);
     connect(&m_screenFeed, &QTimer::timeout, this, [this] {
@@ -258,9 +280,13 @@ LightsService::LightsService(QObject *parent) : QObject(parent), m_painter(new P
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, look);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, look);
     connect(m_painter, &Painter::failed, this, &LightsService::retry);
-    connect(m_painter, &Painter::lost, this, &LightsService::devicesChanged);
+    connect(m_painter, &Painter::screenFailed, this, [this] {
+        m_tellScreen = true;
+        retry();
+    });
+    connect(m_painter, &Painter::lost, this, &LightsService::mouseChanged);
     connect(&m_mouse, &DeviceKeys::failed, this, &LightsService::retry);
-    connect(&m_mouse, &DeviceKeys::connection, this, &LightsService::devicesChanged);
+    connect(&m_mouse, &DeviceKeys::connection, this, &LightsService::mouseChanged);
 
     settingsync::run();          // what was changed on the other system, before anything is read
     watch();
@@ -320,6 +346,31 @@ void LightsService::applyScreen() {
     QMetaObject::invokeMethod(m_painter, [p = m_painter, cfg] { p->screen(cfg); });
 }
 
+void LightsService::mouseChanged() {
+    m_retries = 0;
+    m_again.start();
+    if (!m_ask.isActive()) await(mousestate::Wait::Awake, 3000);
+}
+
+void LightsService::mouseCable(bool in) {
+    if (m_cable == in) return;          // each of its interfaces says so
+    m_cable = in;
+    if (!m_alive.isActive()) return;          // the lights are being given back
+    m_painter->waiting = in ? mousestate::Wait::Cable : mousestate::Wait::Receiver;
+    m_painter->rewrite = true;
+    // the way it is plugged in is known now, the level once it answers
+    mousestate::write({in ? "cable" : "receiver", -1, QDateTime::currentSecsSinceEpoch()});
+    m_retries = 0;
+    m_again.start();
+    await(m_painter->waiting, 10000);
+}
+
+void LightsService::await(mousestate::Wait w, int ms) {
+    m_painter->waiting = w;
+    m_askUntil = QDateTime::currentMSecsSinceEpoch() + ms;
+    m_ask.start();
+}
+
 void LightsService::farewell() {
     m_screenFeed.stop();
     m_screenClock.stop();
@@ -333,6 +384,7 @@ void LightsService::farewell() {
 
 void LightsService::leave() {
     m_alive.stop();
+    m_ask.stop();
     m_screenFeed.stop();
     m_screenClock.stop();
     m_again.stop();

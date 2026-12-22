@@ -34,6 +34,15 @@ int main() {
     CHECK(mousestate::describe({"none", -1, t}, t) == "not plugged in");
     CHECK(mousestate::describe({"receiver", 40, t}, t + mousestate::kStale) == "not read lately");
 
+    // the cable went in or out: nothing else is believed until the mouse answers the new way
+    using mousestate::Wait;
+    CHECK(mousestate::expected(Wait::Nothing, {"asleep", -1, t}));
+    CHECK(mousestate::expected(Wait::Cable, {"cable", 100, t}) && !mousestate::expected(Wait::Cable, {"receiver", 64, t}));
+    CHECK(mousestate::expected(Wait::Receiver, {"receiver", 64, t}) && !mousestate::expected(Wait::Receiver, {"asleep", -1, t}));
+    CHECK(!mousestate::expected(Wait::Receiver, {"receiver", -1, t}));
+    CHECK(mousestate::expected(Wait::Awake, {"cable", 100, t}) && !mousestate::expected(Wait::Awake, {"asleep", -1, t}));
+    CHECK(!mousestate::known({"receiver", -1, t}, t));          // what is written the moment the cable leaves
+
     // one discharge: 20 % once, 10 % once, nothing again until charged
     int say = 0, w = 0;
     w = mousestate::warn(w, {"receiver", 50, t}, t, &say);

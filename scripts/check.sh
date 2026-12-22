@@ -104,7 +104,7 @@ if [ -d server/music ]; then
 fi
 
 step "Voice control (quickshell/voice)"
-python3 -m py_compile quickshell/.config/quickshell/voice/voice.py 2>/dev/null || problem "voice: voice.py does not compile"
+python3 -m py_compile quickshell/.config/quickshell/voice/voice.py quickshell/.config/quickshell/voice/typist.py 2>/dev/null || problem "voice: voice.py does not compile"
 pytests quickshell/.config/quickshell/voice/tests || problem "voice: unit tests fail (python3 -m unittest discover -s quickshell/.config/quickshell/voice/tests)"
 find quickshell/.config/quickshell/voice -name __pycache__ -prune -exec rm -rf {} +
 ((fail)) || ok "compiles, tests pass"

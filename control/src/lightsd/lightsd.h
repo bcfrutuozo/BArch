@@ -30,6 +30,9 @@ public:
     std::atomic<bool> leaving = false;        // what is queued is dropped: the devices are about to be given back
     std::atomic<bool> feeding = false;        // a reading is on its way to the screen: a slow one is not queued behind
     std::atomic<bool> screenMute = false;     // it stopped taking commands (each waits seconds): left alone until it comes back or is told something new
+    std::atomic<mousestate::Wait> waiting = mousestate::Wait::Nothing;          // the reading check() is to believe (mousestate.h)
+    std::atomic<bool> checking = false;       // a check is queued or running
+    std::atomic<bool> rewrite = false;        // mouse.json was written by the service itself: the next reading is written whatever it is
     std::atomic<uint32_t> bound = 0;          // the mouse's buttons that are ours besides the side ones (corsair::software)
     void paint(quint64 job, effect::Look look, bool full);
     void check();
@@ -43,6 +46,8 @@ public:
 
 signals:
     void failed();          // a device that is there did not take it
+    void screenFailed();    // the board's screen did not
+    void answered();        // the reading waited for came, and was written
     void lost();            // the mouse is back on its own profile: woke up, or plugged again
 
 private:
@@ -59,8 +64,14 @@ public:
     ~LightsService() override;
     void devicesChanged() {          // plugged in, or the machine woke up
         m_retries = 0;
+        m_tellScreen = true;
         m_again.start();
+        mouseChanged();
     }
+    // the mouse alone came or went (the receiver says so), or lost our mode: the screen is not told again, which holds
+    // everything for seconds when it does not answer
+    void mouseChanged();
+    void mouseCable(bool in);          // the kernel says the mouse on its cable came or went: written at once
     // Windows is shutting down, restarting, logging off or going to sleep: the screen goes to its own clock, so no
     // stale use is left on it through the firmware, the boot loader or the other system; back to what dashboard.json
     // asks for when the service starts again or the machine wakes (devicesChanged)
@@ -72,6 +83,7 @@ private:
     void watch();
     void follow();
     void retry();          // a device failed: again in a moment, a few times
+    void await(mousestate::Wait w, int ms);          // asks the mouse until it answers that way
     bool loadKeys();          // whether the mouse must be told
     void apply(bool full);
     effect::Look target() const;
@@ -89,6 +101,10 @@ private:
     QTimer m_screenClock;         // the clock's time, once a minute
     std::optional<QJsonObject> m_screen;          // what the screen was last told, none: tell it
     int m_retries = 0;
+    bool m_tellScreen = false;          // the next m_again tells the screen too
+    std::optional<bool> m_cable;        // what the kernel last said of the mouse's cable
+    QTimer m_ask;                       // while a reading is waited for
+    qint64 m_askUntil = 0;
     effect::Look m_shown;
     QJsonObject m_binds;
     double m_flashed = 0;          // the last flash asked for that was played

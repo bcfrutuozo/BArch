@@ -24,7 +24,7 @@ PopupWindow {
   }
   // canto inferior direito da ilha, popupGap abaixo dela
   anchor.item: powerMenu.anchorItem
-  anchor.rect.x: powerMenu.anchorItem.width
+  anchor.rect.x: powerMenu.anchorItem.width - Theme.popupInset
   anchor.rect.y: powerMenu.anchorItem.height + Theme.popupGap
   anchor.rect.width: 1
   anchor.rect.height: 1
@@ -41,8 +41,8 @@ PopupWindow {
   Rectangle {
     anchors.fill: parent
     color: Theme.base
-    border.color: Theme.surface
-    border.width: 1
+    border.color: Theme.popupBorder
+    border.width: Theme.popupBorderWidth
     radius: Theme.popupRadius
 
     ColumnLayout {

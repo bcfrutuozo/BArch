@@ -97,6 +97,7 @@ SYSTEM_FILES=(
   "/etc/pacman.d/hooks/*"
   "/etc/modprobe.d/*"
   "/etc/sysctl.d/*"
+  "/etc/tmpfiles.d/barch-*.conf"
   "/etc/udev/rules.d/*"
   "/etc/systemd/system/*.service"
   "/etc/systemd/system/*.timer"

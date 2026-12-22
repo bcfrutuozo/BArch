@@ -57,6 +57,13 @@ inline bool due(const State &last, const State &now) { return !(last == now) || 
 inline bool fresh(const State &s, qint64 now) { return s.at > 0 && now - s.at < kStale; }
 // a level that means anything: read lately, from the mouse itself
 inline bool known(const State &s, qint64 now) { return fresh(s, now) && (s.link == "receiver" || s.link == "cable") && s.battery >= 0; }
+// after the cable goes in or out, or the mouse comes or goes on the receiver, it takes a moment to answer: until it
+// does, only the reading waited for counts (an "asleep" or the way it left would blink the icon away)
+enum class Wait { Nothing, Awake, Cable, Receiver };
+inline bool expected(Wait w, const State &s) {
+    if (w == Wait::Nothing) return true;
+    return s.battery >= 0 && (w == Wait::Awake || s.link == (w == Wait::Cable ? "cable" : "receiver"));
+}
 // on its battery and at or under kLow (on the cable it is charging)
 inline bool low(const State &s, qint64 now) { return known(s, now) && s.link == "receiver" && s.battery <= kLow; }
 

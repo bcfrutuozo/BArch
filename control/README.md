@@ -56,7 +56,8 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   running as administrator does not get them. On Linux (`keyout_linux.h`), through a keyboard and a pointer of our own in
   uinput, a text through `wtype` and what is opened through `uwsm app`; the program in front is Hyprland's
   (`programs_linux.h`), a Wine game under its `.exe`, and `x.exe` and `x` are one program, so one `keys.json` serves both.
-  The page also shows the mouse's battery (both systems): `barch-lightsd` reads it along with its ten-second check and
+  The page also shows the mouse's battery (both systems): `barch-lightsd` reads it along with its ten-second check, and
+  at once when the kernel says the cable came or went (`mouseCable()`), and
   writes `~/.local/state/barch/mouse.json` (`mousestate.h`, covered by `tests/test_mousestate.cpp`; written when it
   changes and every five minutes, so a reading older than fifteen means the service stopped); on Linux `agent/mouse.py`
   (`barch mouse status`, run by the bar's mouse widget) reads that file while the service runs and asks the mouse itself,

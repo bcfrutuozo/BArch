@@ -160,8 +160,8 @@ Scope {
             anchors.centerIn: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
             opacity: root.shown ? 1 : 0
             scale: root.shown ? 1 : 0.97
             Behavior on opacity { NumberAnimation { duration: 140 } }

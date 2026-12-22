@@ -55,8 +55,8 @@ PopupWindow {
   Rectangle {
     anchors.fill: parent
     color: Theme.base
-    border.color: Theme.surface
-    border.width: 1
+    border.color: Theme.popupBorder
+    border.width: Theme.popupBorderWidth
     radius: Theme.popupRadius
 
     ColumnLayout {

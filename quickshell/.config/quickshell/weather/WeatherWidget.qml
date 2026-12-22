@@ -19,12 +19,12 @@ Item {
     property int refreshMinutes: 15
 
     // ---------- aviso de chuva ----------
-    // Com chuva prevista para a próxima ~1h30 (chance >= rainThreshold), manda uma notificação
-    // (uma vez por horário previsto) e mostra um guarda-chuva ao lado da temperatura.
-    // Não avisa se já estiver chovendo.
+    // Com chuva prevista para a próxima ~1h30 (chance >= rainThreshold), mostra uma nuvem com chuva e raio ao lado
+    // da temperatura. A notificação só vem acima de notifyAbove, uma vez por dia. Nada se já estiver chovendo.
     property int rainThreshold: 60
-    property var rainSoon: null              // { time: "15:00", prob: 80, hourKey }
-    property string lastRainKey: ""
+    property int notifyAbove: 80
+    property var rainSoon: null              // { time: "15:00", prob: 80, past }
+    property string lastRainDay: ""          // "2026-12-22": o dia da última notificação
     readonly property string rainStatePath: Quickshell.env("HOME") + "/.local/state/quickshell/rain-notified"
 
     function isRainCode(c) { return (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 }
@@ -32,29 +32,31 @@ Item {
     function checkRain(d) {
         if (!d || !d.hourly || isRainCode(d.current.code)) { rainSoon = null; return }
         const now = new Date()
-        let found = null
+        let found = null, sure = null
         for (const h of d.hourly) {
             const t = new Date(h.time)               // "2026-10-27T15:00": hora local
             const mins = (t - now) / 60000
             if (mins < -50 || mins > 90) continue    // hora atual até ~1h30 à frente
             if (h.rain >= rainThreshold && (isRainCode(h.code) || h.rain >= 80)) {
-                found = { time: Qt.formatTime(t, "HH:mm"), prob: h.rain, hourKey: h.time, past: mins <= 0 }
-                break
+                const rain = { time: Qt.formatTime(t, "HH:mm"), prob: h.rain, past: mins <= 0 }
+                if (!found) found = rain
+                if (!sure && h.rain > notifyAbove) sure = rain
             }
         }
         rainSoon = found
-        if (found && found.hourKey !== lastRainKey) {
-            lastRainKey = found.hourKey
-            Theme.writeFile(rainStatePath, found.hourKey)
-            Quickshell.execDetached(["notify-send", "-a", "Weather", "-i", "weather-showers",
-                "Rain Expected", (found.past ? "Rain likely within the hour" : "Rain expected around " + found.time)
-                + "  ·  " + found.prob + "% chance in " + (wx && wx.place ? wx.place.split(",")[0] : "your area")])
+        const today = Qt.formatDate(now, "yyyy-MM-dd")
+        if (sure && lastRainDay !== today) {
+            lastRainDay = today
+            Theme.writeFile(rainStatePath, today)
+            Quickshell.execDetached(["notify-send", "-a", "Weather", "-i", Quickshell.shellDir + "/weather/rain.svg",
+                "Rain Expected", (sure.past ? "Rain likely within the hour" : "Rain expected around " + sure.time)
+                + "  ·  " + sure.prob + "% chance in " + (wx && wx.place ? wx.place.split(",")[0] : "your area")])
         }
     }
 
     FileView {
         path: root.rainStatePath
-        onLoaded: root.lastRainKey = text().trim()
+        onLoaded: root.lastRainDay = text().trim().slice(0, 10)
     }
 
     // Ilha da barra onde o widget está (primeiro ancestral com "radius"); o painel se alinha a ela
@@ -166,11 +168,11 @@ Item {
             font.family: Theme.font
             font.pixelSize: Theme.fontSize
         }
-        // chuva chegando: guarda-chuva em destaque
+        // chuva chegando: nuvem com chuva e raio
         Text {
             visible: root.rainSoon !== null
             anchors.verticalCenter: parent.verticalCenter
-            text: root.glyph(0xF054B)   // umbrella_outline
+            text: root.glyph(0xF067E)   // weather_lightning_rainy
             color: Theme.accent
             font.family: Theme.iconFont
             font.pixelSize: Theme.fontSize + 1
@@ -217,8 +219,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: Theme.bg
-            border.color: Theme.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel

@@ -1,0 +1,14 @@
+diff --git a/daemon/ble/blemanager.cpp b/daemon/ble/blemanager.cpp
+index 9d9188d..b1decf1 100644
+--- a/daemon/ble/blemanager.cpp
++++ b/daemon/ble/blemanager.cpp
+@@ -112,6 +112,9 @@ BleManager::~BleManager()
+ 
+ void BleManager::startScan()
+ {
++    // The scan never ends (timeout 0) and an adapter shared with an iPhone's LE link cannot serve both.
++    if (qEnvironmentVariable("LIBREPODS_BLE_SCAN") == QLatin1String("0"))
++        return;
+     LOG_DEBUG("Starting BLE scan...");
+     discoveryAgent->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
+ }

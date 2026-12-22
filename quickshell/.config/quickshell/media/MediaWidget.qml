@@ -181,8 +181,8 @@ Item {
             anchors.fill: parent
             radius: Theme.popupRadius
             color: root.bg
-            border.color: root.border
-            border.width: 1
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
 
             ColumnLayout {
                 id: panel

@@ -15,6 +15,7 @@ Item {
     required property var win            // o PopupWindow
     readonly property Item card: win ? win.contentItem : null
     property bool closing: false
+    property bool hold: false            // something under way in it: it is not left alone
 
     visible: false
 
@@ -30,7 +31,7 @@ Item {
     Timer {
         id: alone
         interval: 9500
-        running: anim.win.visible && !anim.closing && !(over.hovered && !still.isIdle)
+        running: anim.win.visible && !anim.closing && !anim.hold && !(over.hovered && !still.isIdle)
         onTriggered: anim.close()
     }
     Connections {

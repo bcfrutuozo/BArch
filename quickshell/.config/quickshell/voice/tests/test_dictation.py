@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import typist  # noqa: E402
 import voice  # noqa: E402
 
 
@@ -33,19 +34,18 @@ class DictationEnd(unittest.TestCase):
         self.assertEqual(ends(speech=0, frames=500, wait=500), "cancel")
 
 
-class PasteOrType(unittest.TestCase):
-    def test_pastes_unless_the_clipboard_is_another_machines(self):
-        cfg = dict(voice.DEFAULTS)
-        self.assertTrue(voice.dictation_pastes(cfg, "foot"))
-        self.assertTrue(voice.dictation_pastes(cfg, "brave-origin"))
-        self.assertFalse(voice.dictation_pastes(cfg, "parsecd"))
-        self.assertFalse(voice.dictation_pastes(cfg, "virt-manager"))
-        self.assertFalse(voice.dictation_pastes(cfg, ""))
-        self.assertTrue(voice.dictation_pastes(cfg | {"dictation_type_classes": ""}, "parsecd"))
+class Typist(unittest.TestCase):
+    def test_batches_give_the_text_back(self):
+        for text in ("Não, ação! Três vezes: aa bb.", "".join(chr(0x4E00 + i) for i in range(600)), ""):
+            back = "".join(chars[k - 1] for run, chars in typist.batches(text) for k in run)
+            self.assertEqual(back, text)
+            self.assertTrue(all(len(chars) <= typist.MAX_KEYS for _, chars in typist.batches(text)))
 
-    def test_settings(self):
-        for change in ({"dictation_paste": False}, {"dictation_output": "type"}, {"dictation_output": "clipboard"}):
-            self.assertFalse(voice.dictation_pastes(voice.DEFAULTS | change, "foot"))
+    def test_control_characters_become_spaces(self):
+        self.assertEqual([chars for _, chars in typist.batches("\n\x1b")], [[" "]])
+
+    def test_keymap(self):
+        self.assertIn(b"key <K1> { [ U00E7 ] };", typist.keymap(["ç"]))
 
 
 if __name__ == "__main__":

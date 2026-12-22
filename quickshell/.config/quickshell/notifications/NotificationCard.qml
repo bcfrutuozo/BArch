@@ -20,15 +20,15 @@ Rectangle {
     readonly property bool alive: entry !== null && entry !== undefined
     readonly property bool critical: alive && entry.critical
     readonly property string iconSource: alive ? Notifs.iconFor(entry) : ""
-    // app web com a foto do contato: a foto fica redonda no lugar do ícone, e o ícone do app vai ao lado do nome
-    readonly property bool contact: alive && entry.image !== "" && Notifs.isWebApp(entry)
+    // app web ou iPhone com a foto do contato: a foto fica redonda no lugar do ícone, e o ícone do app vai ao lado do nome
+    readonly property bool contact: alive && Notifs.isContact(entry)
     readonly property int timeout: alive && popup ? Notifs.timeoutFor(entry) : 0
 
     implicitHeight: content.implicitHeight + 24
     radius: popup ? Theme.popupRadius : Theme.cardRadius
     color: popup ? Theme.bg : (hover.hovered ? Theme.hover : "transparent")
-    border.width: popup || critical ? 1 : 0
-    border.color: critical ? Theme.crit : Theme.border
+    border.width: popup ? Theme.popupBorderWidth : critical ? 1 : 0
+    border.color: critical ? Theme.crit : Theme.popupBorder
     clip: true
 
     function glyph(cp) { return String.fromCodePoint(cp) }

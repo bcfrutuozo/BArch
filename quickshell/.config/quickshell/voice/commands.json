@@ -1,13 +1,13 @@
 {
   "_doc": [
     "Intents of barch-voice (voice.py). The sentence is normalized before matching: lower case,",
-    "no accents, no punctuation, fillers like 'por favor' removed, the wake word gone. Write the",
+    "no accents, no punctuation, fillers like 'por favor' removed. Write the",
     "patterns that way (regex, matched whole, case-insensitive is not needed). Named groups feed",
     "the templates: {app}, {proj}, {palette}, {scene}, {region}, {n_x} (a number, in words or",
     "digits), {verb} with 'onoff' → {onoff} on|off and {onoff_pt}. kinds: exec (run, argv),",
     "spawn (detached), hypr (dispatch, Lua expression), app, project (with: claude|nvim|files|''),",
-    "palette, scene, region, confirm (ask, then run on 'sim'), say, time, date, health, remind,",
-    "claude (force the fallback), pause, hush. 'say' is spoken; without it a short chime plays.",
+    "palette, scene, region, confirm (ask, then run once the window says yes), close, say, time, date, health, remind,",
+    "claude (force the fallback), hush. 'say' is spoken (or notified); without it a short chime plays.",
     "Test without a microphone: barch voice test \"abre o terminal\"."
   ],
   "app_aliases": {
@@ -98,17 +98,6 @@
       "kind": "hush",
       "patterns": [
         "(cala a boca|quieto|silencio|chega|para de falar|shh+)"
-      ]
-    },
-    {
-      "name": "pause",
-      "kind": "pause",
-      "say": "Pausado. Me chame pela barra para voltar.",
-      "patterns": [
-        "(para|pare|parar) de (escutar|ouvir)",
-        "(pausa|pausar|desliga|desligar) (a )?(escuta|voz|audicao)",
-        "nao (me )?escuta mais",
-        "dorme|durma|boa noite"
       ]
     },
     {
@@ -605,8 +594,7 @@
     },
     {
       "name": "window-close",
-      "kind": "hypr",
-      "dispatch": "hl.dsp.window.close()",
+      "kind": "close",
       "sound": null,
       "patterns": [
         "(fecha|feche|fechar|mata|encerra|encerre) (essa |esta |a |o )?(janela|aba|aplicativo|app|programa|isso|isto)( atual| ativa| ativo)?"
@@ -1062,14 +1050,6 @@
       "patterns": [
         "(abre|abra|abrir|lanca|lance|lancar|inicia|inicie|iniciar|executa|execute|executar|roda|rode|rodar|starta|startar|chama|chamar|mostra|mostrar) (o |a |um |uma |os |as )?(aplicativo |app |programa )?(?P<app>.+?)( para mim| pra mim)?",
         "(aplicativo|app|programa) (?P<app>.+)"
-      ]
-    },
-    {
-      "name": "ask",
-      "kind": "claude",
-      "patterns": [
-        "(pergunta|pergunte|perguntar|pesquisa|pesquise|pesquisar|busca|busque|procura|procure) (ao claude |para o claude |pro claude )?(?P<q>.+)",
-        "(claude|cloud|claud|clode)[ ,]+(?P<q>.+)"
       ]
     }
   ]

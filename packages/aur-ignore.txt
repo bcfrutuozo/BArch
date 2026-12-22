@@ -1,2 +1,4 @@
 linux-cachyos
 linux-cachyos-headers
+blueferry-backend
+blueferry-quickshell

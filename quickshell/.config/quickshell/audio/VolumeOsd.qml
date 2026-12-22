@@ -93,8 +93,8 @@ Scope {
                 anchors.fill: parent
                 radius: height / 2
                 color: Theme.base
-                border.color: Theme.surface
-                border.width: 1
+                border.color: Theme.popupBorder
+                border.width: Theme.popupBorderWidth
                 opacity: root.shown ? 1 : 0
                 scale: root.shown ? 1 : 0.96
                 Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }

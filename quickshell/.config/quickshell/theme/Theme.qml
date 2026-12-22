@@ -228,11 +228,23 @@ Singleton {
     readonly property color dim: subtext
     readonly property color bg: base
     readonly property color border: surface
+    // what opens over the windows (panels, notifications, launcher, menus): their background is often the same as the
+    // window's below, in the light and in the dark palettes, so the edge is the accent, not another shade of it
+    readonly property color popupBorder: mix(base, accent, 0.6)
+    readonly property int popupBorderWidth: 2
     readonly property color hover: surface
     readonly property color track: surface
     readonly property color good: green
     readonly property color warn: yellow
     readonly property color crit: red
+
+    // Nível de 0 (vermelho) a 100 (verde), passando pelo amarelo no meio; abaixo de 15 já é todo vermelho.
+    // Baterias usam direto (-1 = desconhecida); o uso do Claude é o contrário (levelColor(100 - uso)).
+    function levelColor(level) {
+        const l = Math.max(0, Math.min(1, (level - 15) / 85))
+        return l < 0.5 ? mix(red, yellow, l * 2) : mix(yellow, green, l * 2 - 1)
+    }
+    function batteryColor(level) { return level < 0 ? fg : levelColor(level) }
 
     // ================= tipografia =================
     readonly property string font: "SF Pro Text"
@@ -247,7 +259,8 @@ Singleton {
     readonly property int islandRadius: 6   // tight corners, no longer a pill (height / 2)
     readonly property int gap: 8            // distância das ilhas até as bordas da tela
     readonly property int popupRadius: 14
-    readonly property int popupGap: 14     // distância entre a ilha e o painel que abre embaixo dela
+    readonly property int popupGap: 17     // distância entre a ilha e o painel que abre embaixo dela: 3 px abaixo da borda da janela
+    readonly property int popupInset: 3    // e para dentro da borda direita da ilha, para não cobrir a borda da janela
     readonly property int cardRadius: 10
     readonly property int buttonRadius: 8
     // cantos das janelas no Hyprland: o mesmo raio dos painéis que abrem da barra

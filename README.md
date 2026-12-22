@@ -75,7 +75,7 @@ workspaces with app icons, Alt+Tab with live previews and the workspace overview
 (Super+Space: apps, windows, clipboard, projects, files, emoji, web, calculator, Claude, wallpapers),
 window tools (minimize, pin, tabbed groups, zoom), the Control Center, the notification server with
 history and DND, the lock screen, the Claude plan's usage, the Inbox of what waits for a decision,
-system health, the volume OSD and the smaller widgets (system monitor, disks, VMs, AirPods, media).
+system health, the volume OSD and the smaller widgets (system monitor, disks, VMs, AirPods, the iPhone, media).
 
 Around it, BArch Control, the few tools with their own window and services, each with its page:
 
@@ -88,7 +88,7 @@ Around it, BArch Control, the few tools with their own window and services, each
 | [docs/music.md](docs/music.md) | The music pipeline on the NAS and the Music app (review, covers, library, artists) |
 | [docs/player.md](docs/player.md) | The Player: the NAS library played here through mpv, with Plex/Tautulli scrobbling |
 | [docs/books.md](docs/books.md), [docs/video.md](docs/video.md), [docs/torrents.md](docs/torrents.md) | The book stack, Radarr/Sonarr with the PT-BR dub pipeline, qBittorrent statistics |
-| [docs/voice.md](docs/voice.md) | Always-on voice control ("barch ..."), dictation (Super+D), whisper.cpp, Piper, the Claude fallback |
+| [docs/voice.md](docs/voice.md) | Voice commands (Super+B: the table, Claude, or an agent in a terminal), dictation (Super+D), whisper.cpp, Piper |
 | [docs/agent.md](docs/agent.md) | Claude on its own: failures, safety snapshots, scheduled tasks; the event bus, metrics and rules |
 | [docs/nas.md](docs/nas.md) | NAS health through Unraid's API, the pfSense firewalls, the NAS's SMBus driver |
 | [docs/backup.md](docs/backup.md) | restic to the NAS and the Backup Browser |

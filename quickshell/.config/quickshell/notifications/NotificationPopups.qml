@@ -30,7 +30,7 @@ Scope {
         anchors { top: true; right: true }
         margins {
             top: Theme.gap + Theme.islandHeight + Theme.popupGap
-            right: Theme.gap
+            right: Theme.gap + Theme.popupInset
         }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay

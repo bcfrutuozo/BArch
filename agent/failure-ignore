@@ -4,3 +4,6 @@ app-*
 # barch's own units: a failed agent task already notifies by itself.
 barch-agent@*
 barch-failure@*
+# obexd 5.88 aborts (dbus assertion) when a suspend cuts the iPhone's link; BlueFerry starts it again on resume
+# and the bar's iPhone panel shows the messages as not connected if it does not come back.
+obex.service

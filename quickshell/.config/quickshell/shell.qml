@@ -23,6 +23,7 @@ import "bluetooth"
 import "pods"
 import "gamepad"
 import "mouse"
+import "iphone"
 import "network"
 import "sysmon"
 import "clipboard"
@@ -79,6 +80,7 @@ ShellRoot {
   // Papel de parede (no lugar do hyprpaper) e agente polkit (no lugar do hyprpolkitagent)
   Wallpaper {}
   PolkitDialog {}
+  VoiceConfirm {}
   // Volume / mute on screen when it changes (media keys), so the eyes need not go up to the bar
   VolumeOsd { id: volumeOsd }
 
@@ -460,6 +462,8 @@ ShellRoot {
 
           // the Corsair Scimitar's battery (agent/mouse.py): only while the mouse answers
           MouseWidget { objectName: "mouse" }
+          // the iPhone (BlueFerry): battery and what is connected, only while it is around
+          IPhoneWidget { objectName: "iphone" }
 
           // Volume (while it is in use the on-screen pill stays out: the eyes are already here)
           VolumeWidget { objectName: "volume"; onBusyChanged: volumeOsd.quiet = busy }
@@ -474,7 +478,7 @@ ShellRoot {
           // VPN (PIA): só aparece com o túnel ligado
           VpnWidget { objectName: "vpn" }
 
-          // Controle por voz (barch-voice): só aparece com o serviço ligado
+          // Voz (barch-voice: Super+B comandos, Super+D ditado): só aparece com o serviço ligado
           VoiceWidget { id: voice; objectName: "voice" }
 
           // Bluetooth
