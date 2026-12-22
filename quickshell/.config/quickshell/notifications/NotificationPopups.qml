@@ -63,7 +63,11 @@ Scope {
                 }
             }
             move: Transition {
-                NumberAnimation { properties: "x,y"; duration: 220; easing.type: Easing.OutCubic }
+                // outra que chega no meio da entrada interrompe o "add": termina também a opacidade
+                ParallelAnimation {
+                    NumberAnimation { properties: "x,y"; duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "opacity"; to: 1; duration: 200 }
+                }
             }
         }
     }

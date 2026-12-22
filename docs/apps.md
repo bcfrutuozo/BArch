@@ -139,6 +139,8 @@ closed another way (Ctrl+W, Brave quitting) is opened again, hidden, because a c
 closes it until the next login or `barch whatsapp`.
 
 It uses Brave's normal profile, so links open in the browser and the login (the QR code, once) is in the backup with
-it. Notifications are Brave's: allow them when WhatsApp asks. Hidden means Hyprland's `special:minimized` workspace
+it. Notifications are Brave's: allow them when WhatsApp asks; the bar shows them
+as WhatsApp's (its name and icon, the contact's photo when there is one, no site address; `webApps` in
+`notifications/Notifs.qml`), and a click opens the WhatsApp window. Hidden means Hyprland's `special:minimized` workspace
 (the window rule `whatsapp-tray` opens it there); the bar's minimized list and the session restore leave it out.
 Not at login: `systemctl --user disable barch-whatsapp.service`.

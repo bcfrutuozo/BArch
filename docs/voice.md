@@ -20,8 +20,10 @@ and the language of the [dictation](#dictation) (Super+D).
 fifine hears is recorded (the wake word and the commands are off meanwhile, so dictating "barch
 fecha a janela" only writes it). Super+D again ends it (with `dictation_end_ms`
 above 0, so does that much silence after you spoke); whisper then transcribes the whole recording at
-once (punctuation included, up to `dictation_max_s`, 30 minutes) and the text is **typed into the focused window** with `wtype` and
-copied to the clipboard (`dictation_output`: `type`, `clipboard` or `both`, the default). A chime
+once (punctuation included, up to `dictation_max_s`, 30 minutes) and the text is copied to the clipboard and
+**pasted into the focused window** (`dictation_output`: `both`, the default, `type` or `clipboard`). Pasted, because
+`wtype` takes 4 ms a key (measured: 1.33 s for 317 characters, against a few ms). It is still typed with `type`, with
+`dictation_paste` false and in windows whose clipboard is another machine's (`dictation_type_classes`: Parsec, VMs). A chime
 says it is done; a low one that nothing was heard (`dictation_wait_s` above 0: it gives up by itself after that long).
 **Super+Shift+D** cancels it without writing anything. It works while the voice control is paused,
 not while the session is locked (locking cancels it), and nothing is typed if it locks before the text is ready. The bar shows
@@ -51,6 +53,7 @@ the shortcut or after 30 minutes. They differ in:
 | | Linux (`voice.py`) | Windows (`control/dictation`) |
 |---|---|---|
 | whisper.cpp | Arch's `whisper-cpp` + `ggml-cuda` | the release pinned in `install.ps1` (CUDA 12.4) |
+| The text arrives | pasted with Ctrl+V | `SendInput`, 8 characters at a time |
 | Settings | `quickshell/voice/config.json` | `%LOCALAPPDATA%\Dictation\config.json` |
 
 Without `ggml-cuda` (or when it does not load) Linux still works, on the CPU and slowly, and nothing says so.

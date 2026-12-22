@@ -25,8 +25,8 @@ their Piper voices: languages.json (the choice is kept in ~/.local/state/barch/v
 
 Dictation: Super+D starts recording the whole microphone (commands are off meanwhile) and Super+D
 again ends it (so does a pause of dictation_end_ms, when set); whisper transcribes all of it at once
-in the dictation language (the voice language unless one is set) and the text is typed with wtype
-into the focused window and copied to the clipboard (dictation_output).
+in the dictation language (the voice language unless one is set) and the text is copied to the clipboard
+and pasted into the focused window, or typed with wtype (dictation_output, dictation_paste).
 
 Only Portuguese has the command table: in any other language the sentence goes, as whisper wrote
 it, to Claude, who answers in that language with that language's Piper voice (downloaded the
@@ -175,6 +175,10 @@ DEFAULTS = {
     "dictation_wait_s": 0,
     "dictation_max_s": 1800,
     "dictation_output": "both",
+    # "both" pastes the text (Ctrl+V) instead of typing it: wtype takes 4 ms a key, 1.3 s for 300 characters.
+    # Typed all the same in these window classes (regex): their clipboard is another machine's
+    "dictation_paste": True,
+    "dictation_type_classes": "parsec|virt-manager|virt-viewer|remote-viewer|looking-glass|freerdp|remmina",
     "dictation_prompt": "",      # words whisper should spell your way (names, jargon); never "Barch."
     "debug": False,
 }
@@ -368,6 +372,34 @@ def dictation_end(stop: str, tail: int, speech: int, silence: int, frames: int, 
     if wait and speech < start and frames >= wait:
         return "cancel"                             # nothing was said
     return "max" if frames >= most else ""
+
+
+def dictation_pastes(cfg: dict, cls: str) -> bool:
+    """Is the text pasted into this window, or typed? "type" never touches the clipboard, so it never pastes."""
+    return bool(cfg["dictation_paste"] and cfg["dictation_output"] == "both" and cls
+                and not re.search(str(cfg["dictation_type_classes"]) or "(?!)", cls, re.I))
+
+
+def paste_active(text: str) -> bool:
+    """Put the text in the clipboard and press Ctrl+V where the keyboard is: with wtype, since
+    Hyprland's send_shortcut only reaches windows, not the launcher or the notes of the bar."""
+    try:
+        subprocess.run(["wl-copy", "--", text], timeout=5, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        r = run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"], timeout=5)
+        if r.returncode == 0:
+            return True
+        log("dictation: paste failed:", r.stderr.strip()[-200:])
+    except (OSError, subprocess.SubprocessError) as e:
+        log("dictation: paste failed:", e)
+    return False
+
+
+def active_class() -> str:
+    try:
+        return str(json.loads(run(["hyprctl", "activewindow", "-j"], timeout=5).stdout).get("class") or "")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return ""
 
 
 def wav_bytes(pcm: bytes) -> bytes:
@@ -1534,8 +1566,10 @@ class Voice:
             self.write_state(idle, heard="")
             return
         out = str(self.cfg["dictation_output"])
-        typed = False
-        if out in ("type", "both"):
+        t1 = time.time()
+        pasted = dictation_pastes(self.cfg, active_class()) and paste_active(text)
+        typed = pasted
+        if not pasted and out in ("type", "both"):
             try:
                 r = run(["wtype", "--", text], timeout=max(20, len(text) // 20)) if shutil.which("wtype") else None
             except (OSError, subprocess.TimeoutExpired) as e:
@@ -1544,7 +1578,9 @@ class Voice:
             typed = bool(r and r.returncode == 0)
             if not typed:
                 log("dictation: text not typed", (r.stderr.strip()[-200:] if r else "(wtype missing or failed)"))
-        if out in ("clipboard", "both") or not typed:
+        if typed:
+            log(f"dictation: {'pasted' if pasted else 'typed'} in {time.time() - t1:.2f}s")
+        if not pasted and (out in ("clipboard", "both") or not typed):
             try:
                 subprocess.run(["wl-copy", "--", text], timeout=5, check=False,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -70,7 +70,30 @@ Singleton {
         }
     }
 
-    function makeEntry(props) { return entryComp.createObject(root, props) }
+    function makeEntry(props) { return entryComp.createObject(root, root.asWebApp(props)) }
+
+    // ---------- apps web com janela própria ----------
+    // O navegador assina a notificação ("Brave Origin") e põe o endereço do site na primeira linha do
+    // corpo. Estes são apps nossos: ganham o próprio nome e ícone, o endereço some, e o clique acha a
+    // janela deles (desktopEntry faz parte da classe), não a do navegador.
+    readonly property var webApps: [
+        { site: "web.whatsapp.com", name: "WhatsApp", icon: "/usr/share/icons/Papirus/64x64/apps/whatsapp.svg" }
+    ]
+    // o endereço, sozinho ou como link, na primeira linha
+    function siteOf(body) {
+        const first = (body || "").split("\n")[0].replace(/<[^>]*>/g, "").trim()
+        return first.replace(/^https?:\/\//, "").replace(/\/$/, "")
+    }
+    function webAppOf(body, entry) { return webApps.find(a => root.siteOf(body) === a.site || (entry || "").includes(a.site)) || null }
+    function withoutSite(body) {
+        return webApps.some(a => a.site === root.siteOf(body)) ? body.split("\n").slice(1).join("\n").trim() : body
+    }
+    function asWebApp(props) {
+        const app = webAppOf(props.body, props.desktopEntry)
+        return app ? Object.assign({}, props, { appName: app.name, appIcon: app.icon, desktopEntry: app.site,
+                                                body: withoutSite(props.body) }) : props
+    }
+    function isWebApp(e) { return webApps.some(a => a.site === e.desktopEntry) }
 
     function serialize() {
         return JSON.stringify(list.map(e => ({
@@ -122,15 +145,15 @@ Singleton {
 
             // o app pode atualizar a notificação (ex.: progresso, nova mensagem na mesma conversa)
             n.summaryChanged.connect(() => { e.summary = n.summary; root.save() })
-            n.bodyChanged.connect(() => { e.body = n.body; root.save() })
+            n.bodyChanged.connect(() => { e.body = root.withoutSite(n.body); root.save() })
             n.imageChanged.connect(() => e.image = n.image)
             // quando o app (ou um clique) fecha a notificação, a cópia fica no histórico
             n.closed.connect(() => { e.notif = null; e.image = ""; root.hidePopup(e) })
 
             root.post(e, n.transient, n.hints || {})
 
-            // mensagem nova: o ícone do WhatsApp na bandeja muda (barch-whatsapp; o Brave põe o site no corpo)
-            if (/web\.whatsapp\.com/.test(n.body) || /web\.whatsapp\.com/.test(n.desktopEntry))
+            // mensagem nova: o ícone do WhatsApp na bandeja muda (barch-whatsapp)
+            if (e.desktopEntry === "web.whatsapp.com")
                 Quickshell.execDetached(["busctl", "--user", "call", "org.barch.WhatsApp", "/StatusNotifierItem", "org.barch.WhatsApp", "Message"])
         }
     }
@@ -227,6 +250,7 @@ Singleton {
         if (!e.notif) return out
         for (let i = 0; i < e.notif.actions.length; i++) {
             const a = e.notif.actions[i]
+            if (a.identifier === "settings" && isWebApp(e)) continue     // as configurações do navegador
             if (a.identifier !== "default" && a.text !== "") out.push(a)
         }
         return out

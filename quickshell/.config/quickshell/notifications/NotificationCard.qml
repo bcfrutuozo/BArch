@@ -20,6 +20,8 @@ Rectangle {
     readonly property bool alive: entry !== null && entry !== undefined
     readonly property bool critical: alive && entry.critical
     readonly property string iconSource: alive ? Notifs.iconFor(entry) : ""
+    // app web com a foto do contato: a foto fica redonda no lugar do ícone, e o ícone do app vai ao lado do nome
+    readonly property bool contact: alive && entry.image !== "" && Notifs.isWebApp(entry)
     readonly property int timeout: alive && popup ? Notifs.timeoutFor(entry) : 0
 
     implicitHeight: content.implicitHeight + 24
@@ -83,7 +85,7 @@ Rectangle {
 
             ClippingRectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: card.contact ? width / 2 : 10
                 color: "transparent"
                 visible: card.iconSource !== "" && img.status !== Image.Error
                 IconImage {
@@ -115,6 +117,11 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
+                IconImage {
+                    visible: card.contact
+                    implicitSize: Theme.fontSize + 2
+                    source: card.contact ? "file://" + card.entry.appIcon : ""
+                }
                 Text {
                     Layout.fillWidth: true
                     text: card.alive ? (card.entry.appName || "Notification")
