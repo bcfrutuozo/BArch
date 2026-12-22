@@ -97,11 +97,8 @@ Item {
         all.splice(at < 0 ? all.length : at, 0, k)
         return all.concat(root.order.filter(x => all.indexOf(x) < 0))   // apps not running now keep their place
     }
-    function setArranging(on) {
-        root.arranging = on
-        if (on) Quickshell.execDetached(["notify-send", "-a", "BArch", "-i", "preferences-desktop",
-            "Arrange the bar", "Drag the icons of the right island; right-click to finish."])
-    }
+    // no notification: the island's lit border already says arrange mode is on
+    function setArranging(on) { root.arranging = on }
 
     FileView {
         path: root.orderPath
