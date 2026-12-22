@@ -35,6 +35,7 @@ Singleton {
     function keep(c) {
         if (!c.class || !c.workspace || !c.mapped) return false
         if (skipClasses.includes(c.class.toLowerCase())) return false
+        if (c.class.includes("web.whatsapp.com")) return false     // barch-whatsapp o abre em todo login
         if (c.workspace.name === "special:minimized") return true
         if (/^Picture[- ]in[- ][Pp]icture$/.test(c.title || "")) return false
         return entryFor(c.class) !== null

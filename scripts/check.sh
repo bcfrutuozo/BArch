@@ -85,7 +85,7 @@ done
 ok "timers listed"
 
 step "Automation (agent/events.py, agent/nas.py, agent/pfsense.py, agent/disk.py, agent/psu.py)"
-python3 -m py_compile agent/events.py agent/nas.py agent/pfsense.py agent/disk.py agent/psu.py agent/drop.py agent/repo.py 2>/dev/null || problem "automation: an agent module does not compile"
+python3 -m py_compile agent/events.py agent/nas.py agent/pfsense.py agent/disk.py agent/psu.py agent/drop.py agent/repo.py bin/.local/lib/barch/whatsapp.py 2>/dev/null || problem "automation: an agent module does not compile"
 pytests agent/tests || problem "automation: unit tests fail (python3 -m unittest discover -s agent/tests)"
 if ((BARCH_WINDOWS)); then
   skip "the rules' lint loads the daemon, which needs Linux (fcntl): linted there"

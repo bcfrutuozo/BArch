@@ -79,13 +79,12 @@ Singleton {
         onExited: code => {
             root.rendering = false
             catalogView.reload()
-            if (code === 0)
-                Quickshell.execDetached(["barch", "notify", "Wallpapers", "The " + Theme.flavorLabel(root.renderingPalette) + " set is ready.", "--low", "--app", "Wallpapers"])
-            else if (code === 75) {
+            // only a failure is notified: the new wallpaper showing up says the rest
+            if (code === 75) {
                 console.log("wallpapers: another make_wallpapers.py is running; waiting for its catalog")
                 root.otherRunning = true
             }
-            else {
+            else if (code !== 0) {
                 console.warn("wallpapers: render failed:", renderErr.text)
                 Quickshell.execDetached(["barch", "notify", "Wallpapers", "Rendering " + root.renderingPalette + " failed (see the bar log).", "--app", "Wallpapers"])
             }
@@ -100,10 +99,6 @@ Singleton {
         renderingPalette = target
         rendering = true
         renderProc.running = true
-        Quickshell.execDetached(["barch", "notify", "Wallpapers",
-            target === "all" ? "Rendering every palette in the background…"
-                             : "Rendering the " + Theme.flavorLabel(target) + " set in the background (about a minute)…",
-            "--low", "--app", "Wallpapers"])
         return true
     }
     // a paleta em uso sem pasta: manda renderizar (uma vez por vez; o catálogo avisa quando ficar pronta)

@@ -28,7 +28,9 @@ Music and Video (the Music and Video apps' pages: the review queue, Radarr/Sonar
   (`smbus_linux.cpp`, i2c-dev) and uinput (`70-barch-control.rules`). A file `rgb-flash.json` next to `rgb.json` makes
   the keyboard and the mouse blink (`barch rgb flash`).
   The board's own screen, the Dynamic Dashboard III (Board screen page, `screenmodel.*`; `dashboard.*` for the protocol,
-  read from MSI Center's API and checked on the board): what it shows is drafted and drawn in the page, composed from
+  read from MSI Center's API and checked on the board;
+  its commands only go on the control pipe, on Linux as feature reports: one on the interrupt endpoint, which hidraw picks
+  for an output report, and it takes nothing more until a USB reset): what it shows is drafted and drawn in the page, composed from
   MSI's own pictures kept outside the repo in `~/.local/share/barch/dashboard-previews`, and only Send writes
   `~/.local/state/barch/dashboard.json` (`dashboardsettings.h`), which `barch-lightsd` follows. Monitoring is up to five
   pages of six items under a header the firmware draws by itself (CPU core and chipset A, not choosable); temperatures,

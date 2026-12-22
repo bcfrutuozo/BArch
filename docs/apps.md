@@ -126,3 +126,19 @@ with progress; Add to Home Screen makes it an app). Files land in `~/Downloads/i
 `barch drop setup` prints the page's link as a QR code and the Shortcut step by step; the token, port,
 folder and allowed networks are in `~/.config/barch/drop.json` (mode 600, made on the first run). The
 firewall opens TCP 8350 to this LAN only (`100.100.0.0/24`), and the service checks the address again.
+
+## WhatsApp
+
+**WhatsApp** (`barch-whatsapp.service`, `bin/.local/lib/barch/whatsapp.py`, `barch whatsapp`, "WhatsApp" in the
+launcher): WhatsApp Web in an app window of Brave Origin (`--app`, no tabs or address bar), kept like the Windows
+app. It starts hidden at login, once the lock screen has opened the keyring, and stays in the bar's tray: click
+shows it in the current workspace or hides it, right click has Show / Hide, Reload and Quit, and the icon (the
+app's own green one) gets a red dot with new messages until the window gets the focus (counted from Brave's notifications as they reach the bar, since
+WhatsApp leaves its title empty: without the permission below there is no count). **Super+C hides it** instead of closing; a window
+closed another way (Ctrl+W, Brave quitting) is opened again, hidden, because a closed page receives nothing. Quit
+closes it until the next login or `barch whatsapp`.
+
+It uses Brave's normal profile, so links open in the browser and the login (the QR code, once) is in the backup with
+it. Notifications are Brave's: allow them when WhatsApp asks. Hidden means Hyprland's `special:minimized` workspace
+(the window rule `whatsapp-tray` opens it there); the bar's minimized list and the session restore leave it out.
+Not at login: `systemctl --user disable barch-whatsapp.service`.

@@ -493,6 +493,7 @@ ShellRoot {
           HealthWidget { objectName: "health"; ipcEnabled: bar.primary }
           UpdatesWidget {
             objectName: "updates"
+            scheduled: bar.primary
             kernelScript: "/home/bcfrutuozo/.local/bin/kernel-update"
           }
 

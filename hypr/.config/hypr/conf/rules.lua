@@ -92,6 +92,15 @@ hl.window_rule({
     no_blur = true,
 })
 
+-- WhatsApp (barch-whatsapp, `barch whatsapp`): nasce escondido na bandeja, sem piscar no login; o
+-- serviço o traz para o workspace atual quando você pede (bin/.local/lib/barch/whatsapp.py).
+hl.window_rule({
+    name  = "whatsapp-tray",
+    match = { class = ".*web\\.whatsapp\\.com.*" },
+
+    workspace = "special:minimized silent",
+})
+
 -- Picture-in-Picture (Brave/Chromium e Firefox): flutuando, por cima de tudo,
 -- em todos os workspaces, no canto inferior direito.
 hl.window_rule({

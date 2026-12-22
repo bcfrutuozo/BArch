@@ -94,7 +94,10 @@ public:
 
     void output(std::span<const uint8_t> report) override {
         std::vector<uint8_t> buf(report.begin(), report.end());
-        if (::ioctl(m_fd, HIDIOCSOUTPUT(buf.size()), buf.data()) < 0) throw Error(std::strerror(errno));
+        // Windows sends these on the control pipe. HIDIOCSOUTPUT takes the interrupt endpoint when there is one, and there
+        // the board's screen stops at the first command until a USB reset. A feature report always goes on the control
+        // pipe, and the screen does not look at the type.
+        if (::ioctl(m_fd, HIDIOCSFEATURE(buf.size()), buf.data()) < 0) throw Error(std::strerror(errno));
     }
 
     std::vector<uint8_t> input(uint8_t id, size_t size) override {

@@ -110,7 +110,9 @@ Singleton {
             onStreamFinished: {
                 let list = []
                 try { list = JSON.parse(text) } catch (e) { return }
-                const mine = list.filter(c => c.workspace && c.workspace.name === root.special)
+                // o WhatsApp escondido já tem o ícone dele na bandeja (barch-whatsapp marca a janela)
+                const mine = list.filter(c => c.workspace && c.workspace.name === root.special
+                                              && !(c.tags || []).includes("whatsapp"))
                 const addrs = mine.map(c => root.strip(c.address))
                 // mantém a ordem de minimização; novas vão para o fim
                 const ord = root.order.filter(a => addrs.includes(a)).concat(addrs.filter(a => !root.order.includes(a)))

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp
+GenericName=Messenger
+Comment=WhatsApp Web in Brave Origin, resident in the tray
+# by path: the bar's Qt does not look into Papirus by name
+Icon=/usr/share/icons/Papirus/64x64/apps/whatsapp.svg
+TryExec=brave-origin
+Exec=barch whatsapp
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=whats;zap;chat;mensagem;
+StartupWMClass=brave-web.whatsapp.com__-Default

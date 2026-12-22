@@ -38,6 +38,7 @@ barch claude [--refresh]           # the Claude plan's usage: 5-hour session, we
 barch control [page] | build | sync       # BArch Control: lights, the board's screen, the mouse's buttons... (machine/lighting, machine/screen, machine/keys)
 barch rgb [status]|apply|on|off|control on|off|color <tone|#hex>|brightness <0-100>|effect static|rainbow|flash [tone] [n]   # the machine's lights (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
+barch whatsapp [show]|hide|toggle|status|quit   # WhatsApp in a Brave window, resident in the tray (see apps.md)
 barch voice on|off|toggle|status   # always-on voice control (see voice.md); pause|resume keep the service
 barch voice match "abre o terminal"  # which command a sentence hits, running nothing · test "..." runs it
 barch voice wake "Bartch, liga o HDR"  # would it wake the daemon · misses: near misses of the wake word, to tune it

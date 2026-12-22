@@ -128,6 +128,10 @@ Singleton {
             n.closed.connect(() => { e.notif = null; e.image = ""; root.hidePopup(e) })
 
             root.post(e, n.transient, n.hints || {})
+
+            // mensagem nova: o ícone do WhatsApp na bandeja muda (barch-whatsapp; o Brave põe o site no corpo)
+            if (/web\.whatsapp\.com/.test(n.body) || /web\.whatsapp\.com/.test(n.desktopEntry))
+                Quickshell.execDetached(["busctl", "--user", "call", "org.barch.WhatsApp", "/StatusNotifierItem", "org.barch.WhatsApp", "Message"])
         }
     }
 

@@ -28,7 +28,18 @@ hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("qs ipc call launcher openWith 'a '")
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("barch voice dictate toggle"), { release = true, description = "Apps|Dictation (start / stop)" })
 hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd("barch voice dictate cancel"), { description = "Apps|Dictation: cancel" })
 
-local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close(), { description = "Windows|Close" })
+-- WhatsApp (barch-whatsapp marks its window with a tag) goes to the tray instead of closing
+local function closeWindow()
+    local w = hl.get_active_window()
+    local tags = w and w.tags or {}
+    for _, t in ipairs(type(tags) == "table" and tags or { tags }) do
+        if t == "whatsapp" then
+            return hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
+        end
+    end
+    return hl.dispatch(hl.dsp.window.close())
+end
+local closeWindowBind = hl.bind(mainMod .. " + C", closeWindow, { description = "Windows|Close" })
 -- closeWindowBind:set_enabled(false)
 hl.bind(mainMod .. " + F", hl.dsp.window.float({ action = "toggle" }), { description = "Windows|Float / Tile" })
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Windows|Fullscreen" })

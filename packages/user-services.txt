@@ -11,6 +11,7 @@ barch-events.service
 barch-lightsd.service
 barch-settings.service
 barch-voice.service
+barch-whatsapp.service
 cliphist.service
 hyprsunset.service
 librepods.service

@@ -41,7 +41,9 @@ Item {
     property string kernelScript: ""                          // caminho absoluto do seu script do kernel
     property string kernelPattern: "^linux-cachyos(-headers)?$" // pacotes que contam como "kernel novo"
     property var terminal: ["foot", "--title", "System Update", "-e"]
-    property int checkMinutes: 60
+    property int checkHour: 12          // a verificação do dia; com o PC desligado nessa hora, 1 min após ligar
+    property bool scheduled: true       // só uma barra verifica sozinha; a outra lê o resultado do arquivo
+    readonly property string statePath: Quickshell.env("HOME") + "/.local/state/barch/updates.json"
 
     // ---------- estado ----------
     property var repo: []
@@ -50,6 +52,8 @@ Item {
     property var news: []               // notícias do Arch não lidas: [{ title, link, date }]
     property string errorText: ""
     property date checkedAt: new Date(0)
+    property double triedAt: 0          // última tentativa automática (ms): sem rede, tenta de novo em 1 h
+    property double pacmanAt: 0         // última mudança nos pacotes instalados antes de a barra iniciar (ms)
 
     readonly property int count: repo.length + aur.length
     readonly property bool updating: runProc.running
@@ -57,6 +61,25 @@ Item {
 
     function glyph(cp) { return String.fromCodePoint(cp) }
     function refresh() { if (!checkProc.running && !runProc.running) checkProc.running = true }
+
+    // a última verificação é de antes do último meio-dia, ou de antes de uma atualização que reiniciou a máquina
+    function due() {
+        const last = new Date()
+        if (last.getHours() < root.checkHour) last.setDate(last.getDate() - 1)
+        last.setHours(root.checkHour, 0, 0, 0)
+        return root.checkedAt.getTime() < Math.max(last.getTime(), root.pacmanAt)
+    }
+
+    function apply(text) {
+        const r = JSON.parse(text)
+        root.repo = r.repo
+        root.aur = r.aur
+        root.kernel = r.kernel
+        root.news = r.news || []
+        root.errorText = r.error
+        if (r.error === "") root.checkedAt = new Date(r.checked * 1000)
+        return r
+    }
 
     function run(mode) {
         if (runProc.running) return
@@ -75,13 +98,7 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    const r = JSON.parse(text)
-                    root.repo = r.repo
-                    root.aur = r.aur
-                    root.kernel = r.kernel
-                    root.news = r.news || []
-                    root.errorText = r.error
-                    root.checkedAt = new Date()
+                    if (root.apply(text).error === "") Theme.writeFile(root.statePath, text)
                 } catch (e) {
                     root.errorText = "Failed to check for updates"
                 }
@@ -95,13 +112,30 @@ Item {
         onExited: root.refresh()
     }
 
-    // primeira verificação 1 min após iniciar (dá tempo da rede subir), depois a cada hora
-    Timer { interval: 60000; running: true; onTriggered: root.refresh() }
-    Timer {
-        interval: root.checkMinutes * 60000
+    // o resultado da última verificação: reiniciar a barra não verifica de novo
+    FileView {
+        path: root.statePath
+        printErrors: false                  // ainda não verificou nenhuma vez
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: { try { root.apply(text()) } catch (e) { console.warn("updates.json:", e) } }
+    }
+    Process {
         running: true
+        command: ["stat", "-c", "%Y", "/var/lib/pacman/local"]
+        stdout: StdioCollector { onStreamFinished: root.pacmanAt = Number(text.trim()) * 1000 || 0 }
+    }
+
+    // uma vez por dia; olha o relógio a cada minuto (a primeira, 1 min após iniciar, dá tempo da rede subir)
+    Timer {
+        interval: 60000
+        running: root.scheduled
         repeat: true
-        onTriggered: root.refresh()
+        onTriggered: {
+            if (!root.due() || Date.now() - root.triedAt < 3600000) return
+            root.triedAt = Date.now()
+            root.refresh()
+        }
     }
 
     // ---------- na barra ----------
@@ -213,7 +247,7 @@ Item {
                     }
                     Text {
                         text: checkProc.running ? "checking…"
-                            : root.checkedAt.getTime() > 0 ? "checked at " + Qt.formatTime(root.checkedAt, "HH:mm") : ""
+                            : root.checkedAt.getTime() > 0 ? "checked " + Qt.formatDateTime(root.checkedAt, "ddd HH:mm") : ""
                         color: root.dim
                         font.family: root.fontFamily
                         font.pixelSize: root.fontSize - 3

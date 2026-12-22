@@ -113,6 +113,8 @@ The main pieces:
   adapter (hci1) keeps LE and holds the controller: pair LE devices with
   `bluetoothctl` → `select <hci1 address>` → `scan le`.
 - **Updates:** pending packages, unread Arch news (also enforced by a pacman hook) and the kernel.
+  Checked once a day at noon (a minute after login when the PC was off then; an hour later again when there is no
+  network), after Update All and with the panel's refresh button; the result is in `~/.local/state/barch/updates.json`.
 - **Volume on screen** (`audio/VolumeOsd.qml`): a pill near the bottom of every monitor (icon, level,
   percentage) for 1.4 s whenever the default output's volume or mute changes, and "Microphone muted / on"
   for the mic key. It watches PipeWire, not the keys, so the keyboard's roller, a voice command and a

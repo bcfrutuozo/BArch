@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# barch: apps with their own window: System Center, Packages, Mixer, Clip.
+# barch: apps with their own window: System Center, Packages, Mixer, Clip, WhatsApp.
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 
 cmd_center() { app_open center BARCH_CENTER_PAGE "${1:-}"; }
@@ -50,4 +50,30 @@ cmd_clip() {
         env "BARCH_CLIP_FILE=$file" setsid -f uwsm app -- qs -p "$cfg" >/dev/null 2>&1
       fi ;;
   esac
+}
+
+# whatsapp [show|hide|toggle|status|quit]: WhatsApp Web in the tray (barch-whatsapp.service, whatsapp.py)
+cmd_whatsapp() {
+  local sub=${1:-show} name=org.barch.WhatsApp out i
+  case $sub in
+    show | hide | toggle | status | quit) ;;
+    *) usage_error "whatsapp [show|hide|toggle|status|quit]" ;;
+  esac
+  if ! busctl --user status "$name" >/dev/null 2>&1; then
+    case $sub in
+      status) show '{"ok":true,"running":false}' '"not running (barch whatsapp opens it)"'; return ;;
+      hide | quit) return 0 ;;
+    esac
+    # --no-block: with the keyring still locked the unit waits for it (keyring-wait)
+    systemctl --user start --no-block barch-whatsapp.service || die 1 "barch-whatsapp.service did not start"
+    for ((i = 0; i < 50; i++)); do
+      busctl --user status "$name" >/dev/null 2>&1 && break
+      sleep 0.1
+    done
+    sub=show
+  fi
+  out=$(busctl --user --json=short call "$name" /StatusNotifierItem "$name" "${sub^}") \
+    || die 1 "barch-whatsapp did not answer: journalctl --user -u barch-whatsapp"
+  [[ $sub != status ]] || show "$(jq -r '.data[0]' <<<"$out")" \
+    '(if .window then (if .hidden then "in the tray" else "on screen" end) else "opening" end) + " · \(.unread) new messages"'
 }

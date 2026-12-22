@@ -101,7 +101,7 @@ the side in use (`only` and `pair` in the catalog, `SIDES` in the script). Each 
 screen and a `thumb.png`. The bar shows the folder of the palette in use, crossfading when the
 mode or the pinned palette changes; a palette without a folder yet uses Dracula or Latte
 meanwhile and gets rendered in the background the first time it is pinned (about a minute,
-with a notification; `barch wallpaper render [palette|all]` does it by hand). The launcher's `b `
+a notification only if it fails; `barch wallpaper render [palette|all]` does it by hand). The launcher's `b `
 mode (also the Wallpaper tile in the Control Center) lists the scenes with thumbnails and marks
 the ones in use; Enter asks where to apply it (desktop and lock screen, desktop only, lock
 screen only), Shift+Enter applies it to both. The choice lives in

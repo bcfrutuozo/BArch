@@ -267,6 +267,8 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               the LAN into ~/Downloads/iPhone (text to the clipboard); the last ones received
   drop setup                  the page link (QR code) and the share sheet Shortcut, with the URL and token
   drop open                   the folder they land in
+  whatsapp [show]             WhatsApp in a Brave Origin window, resident in the tray (barch-whatsapp.service)
+  whatsapp hide|toggle|status|quit   quit = close it until the next login or `barch whatsapp`
 
 Agent:
   agent list                  scheduled tasks, last result and next run

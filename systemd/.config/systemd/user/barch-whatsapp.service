@@ -1,0 +1,17 @@
+# WhatsApp Web in a Brave Origin app window, resident in the bar's tray (bin/.local/lib/barch/whatsapp.py,
+# `barch whatsapp`). Brave keeps its cookies' key in the GNOME keyring, which the lock screen opens: starting
+# before that would ask for the password in a dialog, or lose the login (see app-Nextcloud@autostart.service.d).
+[Unit]
+Description=WhatsApp in the tray (barch-whatsapp)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStartPre=%h/.local/bin/keyring-wait
+TimeoutStartSec=65min
+ExecStart=/usr/bin/python3 -I %h/BArch/bin/.local/lib/barch/whatsapp.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

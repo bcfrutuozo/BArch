@@ -41,7 +41,7 @@ Claude Code works on this machine on its own, read-only unless you are in the se
 
 | Task | When | What |
 |---|---|---|
-| `aur-review` | every 6 h, and in Update All | Reads the PKGBUILD diff of each pending AUR update (source moved, new install script, downloads run at build time, obfuscation, new committer); heuristic flags plus Claude's verdict, cached per AUR commit |
+| `aur-review` | every day 12:05, and in Update All | Reads the PKGBUILD diff of each pending AUR update (source moved, new install script, downloads run at build time, obfuscation, new committer); heuristic flags plus Claude's verdict, cached per AUR commit |
 | `kernel-check` | first login with a new kernel | NVIDIA module built and loaded, NTSYNC, BORE, new kernel errors vs. the previous boot |
 | `morning` | weekdays 08:00 | Agenda, updates and Arch news, health, overnight failures, disk |
 | `weekly-review` | Sundays 18:00 | Recurring journal errors, failures, snapshots, unsaved BArch changes |
