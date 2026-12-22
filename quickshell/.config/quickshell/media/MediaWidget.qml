@@ -35,6 +35,8 @@ Item {
     property string iconFont: Theme.iconFont
     property int fontSize: Theme.fontSize
     property int maxTitleWidth: 260     // largura máxima do título na barra
+    // what the widget takes besides the title (divider, note, spacing): shell.qml gives the title the rest
+    readonly property real chromeWidth: 1 + barRow.spacing * 2 + note.implicitWidth
 
     // ---------- escolha do player ----------
     readonly property var players: Mpris.players.values
@@ -108,6 +110,7 @@ Item {
         }
 
         Text {
+            id: note
             anchors.verticalCenter: parent.verticalCenter
             text: root.glyph(0xF0F74)   // nf-md-music_note_outline
             color: root.playing ? root.accent : root.dim
@@ -117,7 +120,9 @@ Item {
         }
 
         Text {
+            id: titleText
             anchors.verticalCenter: parent.verticalCenter
+            visible: root.maxTitleWidth >= 40       // squeezed between the islands: only the note
             width: Math.min(implicitWidth, root.maxTitleWidth)
             text: root.barText()
             elide: Text.ElideRight

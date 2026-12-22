@@ -1,6 +1,6 @@
 // PrivacyWidget.qml — indicador de microfone, câmera e tela em uso.
 // Na barra: só aparece quando algo está em uso; um ícone por recurso
-// (microfone em amarelo, câmera em verde, tela em vermelho).
+// (tela em vermelho, câmera em verde, microfone em amarelo, nessa ordem).
 // Clique: painel com os apps que estão usando cada um.
 // Depende do privacy-info.sh (nesta pasta): pipewire (pw-dump) e jq.
 
@@ -10,7 +10,9 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import "../theme"
+import "../screens"
 
 Item {
     id: root
@@ -29,14 +31,47 @@ Item {
     property var shared: []
     readonly property bool anyActive: mic.length + cam.length + shared.length > 0
 
+    // left to right on the bar and top to bottom in the panel: screen sharing, camera, microphone
     readonly property var kinds: [
-        { key: "mic",    glyph: 0xF036E, label: "Microphone", color: Theme.warn },   // microphone_outline
-        { key: "cam",    glyph: 0xF0D5D, label: "Camera",     color: Theme.good },   // camera_outline
-        { key: "screen", glyph: 0xF1483, label: "Screen",     color: Theme.crit }    // monitor_share
+        { key: "screen", glyph: 0xF1483, label: "Screen",     color: Theme.crit },   // monitor_share
+        { key: "cam",    glyph: 0xF05A0, label: "Camera",     color: Theme.good },   // webcam
+        { key: "mic",    glyph: 0xF036E, label: "Microphone", color: Theme.warn }    // microphone_outline
     ]
     function appsOf(key) { return key === "mic" ? mic : key === "cam" ? cam : shared }
 
     function glyph(cp) { return String.fromCodePoint(cp) }
+
+    // While the screen is shared: a red frame around every monitor (the portal does not say which one is cast).
+    // Click-through and above fullscreen windows; only one bar draws it (frame: bar.primary in shell.qml).
+    // The model is Screens.names, never Quickshell.screens (screens/Screens.qml).
+    property bool frame: true
+    Variants {
+        model: Screens.names
+        PanelWindow {
+            required property string modelData   // monitor name
+            screen: Screens.byName(modelData)
+            visible: root.frame && root.shared.length > 0
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "qs-share-frame"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            mask: Region {}
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.width: 3
+                border.color: Theme.crit
+                SequentialAnimation on opacity {
+                    running: root.shared.length > 0
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.55; duration: 1200; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 1200; easing.type: Easing.InOutSine }
+                }
+            }
+        }
+    }
 
     Process {
         id: proc

@@ -69,6 +69,9 @@ Desktop (through the bar):
                               Bluetooth gamepads (the bar's controller icon): battery, vibrate one
                               to tell which it is, disconnect it
   health [--refresh]          system health summary (.pacnew, failed services, TPM, cleanup)
+  health dismiss check|backup|cleanup   hide that alert until it happens again (cleanup: skip this month)
+  tray [list] | order <key>... | reset | arrange [on|off]   the right island's icons (tray apps and widgets) in
+                              the order kept; arrange: drag them in the bar (also: right-click the power button)
   inbox [--refresh]           what waits for a decision: music and video review, library albums to tie,
                               book requests, failures of the day, health issues, agent reports (the bar's
                               tray icon with the total; quickshell/inbox)

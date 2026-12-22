@@ -116,6 +116,7 @@ case $cmd in
   video) cmd_video "$@" ;;
   torrents) cmd_torrents "$@" ;;
   health) cmd_health "$@" ;;
+  tray) cmd_tray "$@" ;;
   inbox) cmd_inbox "$@" ;;
   claude) cmd_claude "$@" ;;
   rules) cmd_rules "$@" ;;

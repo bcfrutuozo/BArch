@@ -252,6 +252,24 @@ cmd_inbox() {
     end'
 }
 
+cmd_tray() {   # the right island's order, tray apps and widgets (quickshell/tray/ArrangeRow.qml)
+  case ${1:-list} in
+    list) ipc tray list ;;
+    order)
+      shift
+      (($#)) || usage_error "tray order <key>... (first to last; barch tray list shows the keys)"
+      ipc tray setOrder "$*" ;;
+    reset) ipc tray setOrder "" ;;
+    arrange) ipc tray arrange "${2:-toggle}" ;;
+    *) usage_error "tray [list] | order <key>... | reset | arrange [on|off]" ;;
+  esac
+  show "$OUT" 'if .items then (.items | to_entries
+        | map("\(.key + 1 | tostring | . + "." + " " * (4 - length))\(.value.key)\(if .value.visible then "" else "  (hidden now)" end)")
+        | join("\n")) + (if (.saved | length) == 0 then "\n(no order saved: as declared, tray apps first)" else "" end)
+    elif has("arranging") then (if .arranging then "arrange mode on: drag the icons, right-click to finish" else "arrange mode off" end)
+    else "order saved: " + (if (.saved | length) == 0 then "none" else (.saved | join(", ")) end) end'
+}
+
 cmd_health() {
   case ${1:-} in
     '') ;;
@@ -266,7 +284,13 @@ cmd_health() {
       done
       ((i < 60)) || die 1 "the health check did not finish in 30 s"
       ;;
-    *) usage_error "health [--refresh]" ;;
+    dismiss)
+      [[ ${2:-} =~ ^(check|backup|cleanup)$ ]] || usage_error "health dismiss check|backup|cleanup"
+      ipc health dismiss "$2"
+      show "$OUT" 'if .ok then "dismissed: \(.dismissed)" else .error end'
+      jq -e '.ok' <<<"$OUT" >/dev/null || exit 1
+      return 0 ;;
+    *) usage_error "health [--refresh] | dismiss check|backup|cleanup" ;;
   esac
   ipc health status
   show "$OUT" '
@@ -280,12 +304,14 @@ cmd_health() {
       (.pacnew[] | "    \(.)"),
       "  failed services: system: \(list(.failed.system)); user: \(list(.failed.user))",
       "  TPM unlock: \(.tpm)" + (if .tpm == "failed" then "  → \(.reenroll)" else "" end),
-      "  cleanup: " + (if .cleanupDue then "due" else "not due" end)
+      "  cleanup: " + (if .cleanupDue then "due" elif (.dismissed.cleanupSkippedAt // 0) > .lastCleanup then "skipped \(day(.dismissed.cleanupSkippedAt))" else "not due" end)
         + (if .lastCleanup > 0 then " (last \(day(.lastCleanup)))" else "" end)
         + "; \(.clean.orphans) orphans, cache \(.clean.cache), journal \(.clean.journal)",
       "  backup: " + (if .backup.configured | not then "not set up (barch backup init)"
         elif .backup.at == 0 then "never ran"
         else (if .backup.ok then "ok" else "FAILED" end) + " (last \(.backup.at | strflocaltime("%Y-%m-%d %H:%M")))"
-          + (if .backupLate then " · overdue" else "" end) end)
+          + (if .backupLate then " · overdue" + (if .dismissed.backup then " (dismissed)" else "" end) else "" end) end)
+        + (if .backupCheckFailed then " · check FAILED " + (.backup.check.at | strflocaltime("%Y-%m-%d"))
+             + (if .dismissed.check then " (dismissed)" else "" end) else "" end)
     end'
 }

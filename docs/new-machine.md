@@ -45,7 +45,7 @@ Back panel (manual p. 25, block diagram p. 90):
   hub that reports no ports is likely one of those or the USB4 controller's virtual hub.
 - Kernel 7.3 xHCI regression (devices that drop off during enumeration take ~6 s and may die,
   [CachyOS #1135](https://github.com/CachyOS/linux-cachyos/issues/1135)): carried as a fixup in
-  `bin/.local/share/kernel-update/` until 7.3.y has upstream `6895dbdc19d9`.
+  `bin/.local/share/kernel-update/` until 7.4.0, which ships upstream `6895dbdc19d9` (fixup removed 2026-12-22).
 
 ## Before the first power-on
 

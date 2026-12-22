@@ -499,8 +499,10 @@ Singleton {
     // trayIcon() troca o ícone pelo arquivo certo quando ele existe.
     property var panelIcons: ({})
     // apps da bandeja que escolhem a cor do ícone sozinhos e erram o contraste: viram silhueta
-    // na cor do texto da barra (compara com o id/título do item, em minúsculas)
-    property var monoTrayApps: ["nextcloud"]
+    // na cor do texto da barra (compara com o id/título do item, em minúsculas). Nextcloud saiu em
+    // 2026-12-22: hoje ele manda a nuvem azul colorida, legível nos dois modos, e a silhueta a
+    // deixava toda branca ou preta.
+    property var monoTrayApps: []
     Process {
         id: panelIconsProc
         command: ["sh", "-c", 'for s in 22x22 24x24 16x16; do d="/usr/share/icons/$1/$s/panel"; '

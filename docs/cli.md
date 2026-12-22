@@ -29,6 +29,8 @@ barch anon on [region]|off|toggle|status   # Anonymous Mode: VPN + kill switch +
 barch vpn on [region]|off|toggle|status|regions|region <id>|auto
 barch gamepad [status]|rumble [address]|disconnect [address]   # Bluetooth gamepads: battery, vibrate (which one is it), disconnect
 barch health [--refresh]           # .pacnew, failed services, TPM, backup, cleanup
+barch health dismiss check|backup|cleanup   # hide that alert until it happens again (cleanup: skip this month)
+barch tray [list] | order <key>... | reset | arrange [on|off]   # the right island's icons (tray apps and widgets) in the order kept; arrange: drag them
 barch inbox [--refresh]            # what waits for a decision: music/video review, library, books, failures, health, agents
 barch claude [--refresh]           # the Claude plan's usage: 5-hour session, week, Fable share, resets, plan, agents' spend
 barch rgb [status]|apply|on|off|color <tone|#hex>|brightness <0-100>|flash [tone] [n]   # keyboard and mouse lighting (see theme.md)

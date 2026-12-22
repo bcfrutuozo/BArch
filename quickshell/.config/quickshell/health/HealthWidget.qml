@@ -40,20 +40,30 @@ Item {
     property var backup: ({ configured: false, at: 0, ok: false, error: "", summary: null, check: null })
     property var diskProblems: []           // agent/disk.py: SMART, btrfs counters, scrub (barch disk status)
     property real lastCleanup: 0
+    // Dismiss: {check: <check.at>, backup: "<at>:<ok>", cleanupSkip: <ms>}, ~/.local/state/quickshell/health-dismissed.json.
+    // A dismissed alert names the event it hid, so the next check or backup that goes wrong shows again;
+    // a skipped cleanup counts as done for the cycle (cleanupDays from the skip).
+    property var dismissed: ({})
+    readonly property string dismissedPath: Quickshell.env("HOME") + "/.local/state/quickshell/health-dismissed.json"
     property bool loaded: false
     property real checkedAt: 0              // fim da última verificação (ms)
     property bool ipcEnabled: true          // falso nas cópias da barra em outras telas
 
     readonly property string reenroll: "sudo systemd-cryptenroll " + luksDevice
         + " --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=" + tpmPcrs
-    readonly property bool cleanupDue: loaded && (Date.now() - lastCleanup) > cleanupDays * 86400000
+    readonly property real cleanupSkip: Number(dismissed.cleanupSkip) || 0
+    readonly property bool cleanupDue: loaded && (Date.now() - Math.max(lastCleanup, cleanupSkip)) > cleanupDays * 86400000
     // backup configurado mas falhou ou está atrasado (o timer roda todo dia)
     readonly property bool backupLate: loaded && backup.configured
         && (!backup.ok || (Date.now() / 1000 - backup.at) > backupDays * 86400)
     // the Sunday `restic check` (a tenth of the data read back) found something wrong in the repository
     readonly property bool backupCheckFailed: loaded && backup.configured && !!backup.check && !backup.check.ok
+    readonly property string backupKey: backup.at + ":" + backup.ok
+    readonly property string checkKey: backup.check ? String(backup.check.at) : ""
+    readonly property bool backupLateShown: backupLate && dismissed.backup !== backupKey
+    readonly property bool backupCheckShown: backupCheckFailed && dismissed.check !== checkKey
     readonly property int issues: pacnew.length + failedSys.length + failedUsr.length + (tpm === "failed" ? 1 : 0)
-        + (backupLate ? 1 : 0) + (backupCheckFailed ? 1 : 0) + diskProblems.length
+        + (backupLateShown ? 1 : 0) + (backupCheckShown ? 1 : 0) + diskProblems.length
     function backupLine() {
         if (!backup.configured) return "Not set up: barch backup init"
         if (backup.at === 0) return "Never ran"
@@ -73,6 +83,17 @@ Item {
     readonly property bool shown: issues > 0 || cleanupDue
 
     function glyph(cp) { return String.fromCodePoint(cp) }
+    // dismiss("check"|"backup"|"cleanup"): hide that alert; false when there is nothing of that kind to hide
+    function dismiss(what) {
+        const d = Object.assign({}, root.dismissed)
+        if (what === "check" && root.backupCheckFailed) d.check = root.checkKey
+        else if (what === "backup" && root.backupLate) d.backup = root.backupKey
+        else if (what === "cleanup" && root.cleanupDue) d.cleanupSkip = Date.now()
+        else return false
+        root.dismissed = d
+        Theme.writeFile(root.dismissedPath, JSON.stringify(d))
+        return true
+    }
     function refresh() { if (!checkProc.running) checkProc.running = true }
     function run(cmd) {
         Popups.hide(popup)
@@ -99,6 +120,15 @@ Item {
                 if (root.tpm === "failed") tpmNotice.running = true
             }
         }
+    }
+
+    FileView {
+        path: root.dismissedPath
+        printErrors: false                  // no file until the first dismiss
+        onLoaded: { try { root.dismissed = JSON.parse(text()) || {} } catch (e) { root.dismissed = {} } }
+        onLoadFailed: root.dismissed = {}
+        watchChanges: true
+        onFileChanged: reload()
     }
 
     // última limpeza
@@ -137,8 +167,18 @@ Item {
                 issues: root.issues, pacnew: root.pacnew, failed: { system: root.failedSys, user: root.failedUsr },
                 tpm: root.tpm, reenroll: root.reenroll, clean: root.clean,
                 cleanupDue: root.cleanupDue, lastCleanup: root.lastCleanup,
-                backup: root.backup, backupLate: root.backupLate
+                backup: root.backup, backupLate: root.backupLate,
+                backupCheckFailed: root.backupCheckFailed,
+                dismissed: { check: root.backupCheckFailed && !root.backupCheckShown,
+                             backup: root.backupLate && !root.backupLateShown,
+                             cleanupSkippedAt: root.cleanupSkip }
             })
+        }
+        function dismiss(what: string): string {
+            if (["check", "backup", "cleanup"].indexOf(what) < 0)
+                return JSON.stringify({ ok: false, error: "expected check, backup or cleanup" })
+            return root.dismiss(what) ? JSON.stringify({ ok: true, dismissed: what })
+                : JSON.stringify({ ok: false, error: "nothing to dismiss: no " + what + " alert right now" })
         }
         function refresh(): string { root.refresh(); return JSON.stringify({ ok: true, checkedAt: root.checkedAt }) }
     }
@@ -357,17 +397,22 @@ Item {
                 // --- backup (restic → NAS) ---
                 Section {
                     visible: root.backup.configured
-                    title: root.backupCheckFailed ? "Backup Check Failed"
-                         : !root.backupLate ? "Backup" : root.backup.ok ? "Backup Overdue" : "Backup Failed"
+                    title: root.backupCheckShown ? "Backup Check Failed"
+                         : !root.backupLateShown ? "Backup" : root.backup.ok ? "Backup Overdue" : "Backup Failed"
                     icon: 0xF0193                                    // cloud_upload
-                    tint: root.backupCheckFailed ? Theme.red : root.backupLate ? Theme.yellow : Theme.dim
+                    tint: root.backupCheckShown ? Theme.red : root.backupLateShown ? Theme.yellow : Theme.dim
                     Line { text: root.backupLine(); wrapMode: Text.Wrap; elide: Text.ElideNone }
-                    Line { text: root.checkLine(); wrapMode: Text.Wrap; elide: Text.ElideNone; opacity: root.backupCheckFailed ? 1 : 0.7 }
+                    Line { text: root.checkLine() + (root.backupCheckFailed && !root.backupCheckShown ? "  (dismissed)" : ""); wrapMode: Text.Wrap; elide: Text.ElideNone; opacity: root.backupCheckShown ? 1 : 0.7 }
                     RowLayout {
                         spacing: 6
                         Btn { label: "Run Now"; onClicked: root.run("barch backup run") }
                         Btn { label: "Check"; onClicked: root.run("barch backup check") }
                         Btn { label: "Snapshots"; onClicked: root.run("barch backup list") }
+                        Btn {
+                            visible: root.backupCheckShown || root.backupLateShown
+                            label: "Dismiss"
+                            onClicked: { if (root.backupCheckShown) root.dismiss("check"); if (root.backupLateShown) root.dismiss("backup") }
+                        }
                     }
                 }
 
@@ -381,12 +426,17 @@ Item {
                             + "   ·   journal " + root.clean.journal
                     }
                     Line {
+                        visible: root.cleanupSkip > root.lastCleanup && !root.cleanupDue
+                        text: "Skipped " + new Date(root.cleanupSkip).toLocaleDateString(Qt.locale("en_US"), "MMM d") + ": next reminder in " + root.cleanupDays + " days from then"
+                    }
+                    Line {
                         visible: root.lastCleanup > 0
                         text: "Last cleanup: " + new Date(root.lastCleanup).toLocaleDateString(Qt.locale("en_US"), "MMM d, yyyy")
                     }
                     RowLayout {
                         spacing: 6
                         Btn { label: "Clean Up"; onClicked: root.run("bash " + Quickshell.shellDir + "/health/clean.sh") }
+                        Btn { visible: root.cleanupDue; label: "Skip This Month"; onClicked: root.dismiss("cleanup") }
                     }
                 }
 

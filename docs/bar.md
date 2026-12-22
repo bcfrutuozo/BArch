@@ -30,7 +30,12 @@ The main pieces:
 - **Own notification server** with history, DND, sounds and app actions (the sound is Windows' own,
   `~/.local/share/sounds/barch/notify.wav` and an optional `critical.wav`, copied from `C:\Windows\Media` and kept
   out of the repo; without them the freedesktop theme's); privacy indicator
-  (mic, camera, screen sharing); ShadowPlay-style replay (off at login,
+  (screen sharing in red, camera in green, mic in yellow, in that order, in the clock island left of the time, only while an app
+  uses one; click for which apps; `privacy/privacy-info.sh`: PipeWire capture streams, `/dev/video*` holders and the
+  portal's screen casts (its node is `xdg-desktop-portal-hyprland`, `xdph-streaming-*` before), naming the apps that
+  read each source through PipeWire's links, leaving out barch-voice's listening and dictation, which have their own
+  indicator; while the screen is shared, a pulsing red frame goes around every monitor, click-through and above
+  fullscreen windows, `qs-share-frame`); ShadowPlay-style replay (off at login,
   Super+Alt+R turns it on, Alt+F10 saves); **microphone recording** (Super+R starts, Super+R again
   stops: `record/mic.sh`, `pw-record` from the default source into `~/Recording/<date>.wav`, 48 kHz
   mono 24-bit, a pulsing red mic with the time in the bar, click it to stop too; a notification with
@@ -108,11 +113,24 @@ The main pieces:
   Not shown while the pointer is on the bar's volume icon or its panel is open, nor for the jump a change
   of default device brings. The bar itself only carries the speaker icon (dim when muted; click for the
   panel with the level, devices, apps and microphone). `position: "center"` and `offset` in the file move it.
+- **Islands never overlap:** the left island keeps the workspaces and at least 80 px of window title, the
+  clock island keeps time, date and weather (the song's title in it takes only what is left, and hides below
+  40 px), the right island gets the rest. Past that its icons stop growing: the wheel over them scrolls the row
+  and an arrow says some are out of sight. The clock stays centered while there is room.
+- **Order of the right island** (`tray/ArrangeRow.qml`): tray apps (`tray/TrayIcon.qml`) and the bar's own
+  widgets in one row, in the order Bruno chose. **Right-click the power button** (or `barch tray arrange`) to
+  arrange it: the island's border lights up, drag any icon, right-click to finish (two idle minutes end it too).
+  The order is kept in `~/.local/state/quickshell/tray-order.json`, a JSON list of keys (`wifi`, `volume`,
+  `tray:nextcloud`; Wine apps by their title, `tray:battle.net`, since their id changes at every start), editable
+  by hand (read again on save) and listed or set with `barch tray [list] | order <key>... | reset`. What is not in
+  the list goes after it, as declared in `shell.qml` (tray apps first); the power button stays last. A new widget
+  needs an `objectName` there to take part. Apps that color their icon wrong can be made a silhouette in the bar's
+  text color (`Theme.monoTrayApps`, empty now: Nextcloud sends its blue cloud, readable in both modes).
 - **Smaller widgets:** power menu (Reload Hyprland, Lock, Suspend, Reboot and Shut Down, the last two
   with a second click to confirm); media player in the clock island (MPRIS, shows only while something plays);
   system monitor (CPU, RAM, GPU bars and, apart, download and upload: the physical interfaces summed, VPN tunnel and VMs left out, on a log scale up to the link speed; click for temperatures, VRAM, GPU power and the network speed in MB/s and Mb/s; right-click btop);
   disks (turns yellow/red as one fills; click a mount to open it); virtual machines (libvirt: start,
-  console, pause, reboot, shut down); AirPods (`pods/`, from [omarchy-pods](https://github.com/thisisgm/omarchy-pods): battery,
+  console, pause, reboot, shut down; hidden until a VM is defined, in virt-manager); AirPods (`pods/`, from [omarchy-pods](https://github.com/thisisgm/omarchy-pods): battery,
   listening mode; its daemon `librepods`/`librepods-ctl` is built into `~/.local` by `install.sh`
   at the commit pinned there, `PODS_COMMIT`); gamepads (`gamepad/`: shown while a Bluetooth
   controller is connected, its icon and battery read from BlueZ, the emptiest one when there are
