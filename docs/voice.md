@@ -24,8 +24,8 @@ once (punctuation included, up to `dictation_max_s`, 30 minutes) and the text is
 copied to the clipboard (`dictation_output`: `type`, `clipboard` or `both`, the default). A chime
 says it is done; a low one that nothing was heard (`dictation_wait_s` above 0: it gives up by itself after that long).
 **Super+Shift+D** cancels it without writing anything. It works while the voice control is paused,
-not while the session is locked (locking cancels it), and nothing is typed if it locks before the text is ready. The text
-shows next to the microphone for a few seconds.
+not while the session is locked (locking cancels it), and nothing is typed if it locks before the text is ready. The bar shows
+no text for a dictation, neither while it records nor after: only the microphone, red and pulsing.
 
 **Language.** By default the dictation uses the language the voice control listens in (`follow`), so
 changing that one changes both; the microphone's panel (right-click) has a second field, **Dictation

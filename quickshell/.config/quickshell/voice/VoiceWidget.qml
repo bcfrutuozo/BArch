@@ -58,9 +58,14 @@ Item {
     // a frase entendida fica visível 5 s depois de cada mudança
     property bool showHeard: false
     Timer { id: hide; interval: 5000; onTriggered: root.showHeard = false }
+    // a dictation's text is never shown either (it is typed and copied already): the bar keeps its size
+    property bool afterDictation: false
     Connections {
         target: Voice
+        function onDictatingChanged() { if (Voice.dictating) root.afterDictation = true }
         function onChangedChanged() {
+            if (Voice.dictating) return
+            if (root.afterDictation) { root.afterDictation = false; return }
             if (Voice.heard !== "" && (Voice.state === "processing" || Voice.state === "thinking" || Voice.state === "speaking" || Voice.state === "listening")) {
                 root.showHeard = Voice.heard !== ""
                 hide.restart()
@@ -97,8 +102,8 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""
-            text: Voice.state === "dictating" ? "dictating…"
-                : Voice.state === "transcribing" ? "writing…"
+            // dictation shows only the blinking red mic: no text, so the bar does not grow
+            text: Voice.dictating ? ""
                 : Voice.state === "wake" ? "listening…"
                 : Voice.state === "thinking" ? "asking Claude…"
                 : root.showHeard ? Voice.heard : ""

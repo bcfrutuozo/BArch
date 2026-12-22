@@ -163,7 +163,8 @@
         "event": "monitor.added"
       },
       "notify": "{name} conectado: {description}",
-      "cooldown": "30s"
+      "cooldown": "30s",
+      "enabled": false
     },
     {
       "id": "xwayland-primary",
@@ -183,7 +184,8 @@
         "event": "monitor.removed"
       },
       "notify": "{name} desconectado.",
-      "cooldown": "30s"
+      "cooldown": "30s",
+      "enabled": false
     },
     {
       "id": "boot-slow",
