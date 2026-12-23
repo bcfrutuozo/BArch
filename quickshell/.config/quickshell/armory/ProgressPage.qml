@@ -13,7 +13,7 @@ ColumnLayout {
     Component.onCompleted: Store.readMine()
 
     function clock(s) { return Math.floor(s / 60) + ":" + String(Math.floor(s) % 60).padStart(2, "0") }
-    function short(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n / 1000) + "k" }
+    function shortNumber(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n / 1000) + "k" }
 
     // the mistakes by how often; green when the last fights no longer have them
     component Mistakes: ColumnLayout {
@@ -108,7 +108,7 @@ ColumnLayout {
             readonly property var fight: b.fights[picked] ?? null
             title: b.boss
             subtitle: [b.difficulty, b.spec, b.tries + (b.tries === 1 ? " try" : " tries"), b.kills ? b.kills + (b.kills === 1 ? " kill" : " kills") : b.closest !== null ? "closest at " + b.closest + "%" : "",
-                "best " + page.short(b.best) + (b.healer ? " healing" : " damage"), b.fastest ? "fastest " + page.clock(b.fastest) : ""].filter(x => x).join(" · ")
+                "best " + page.shortNumber(b.best) + (b.healer ? " healing" : " damage"), b.fastest ? "fastest " + page.clock(b.fastest) : ""].filter(x => x).join(" · ")
 
             // one column a try: as high as the boss's health taken; the one under the mouse is told below
             Row {
@@ -140,7 +140,7 @@ ColumnLayout {
             Label {
                 visible: boss.fight !== null
                 text: boss.fight ? new Date(boss.fight.start * 1000).toLocaleDateString(Qt.locale("en_US"), "MMMM d") + ": " + (boss.fight.kill ? "kill" : boss.fight.left !== null ? "wipe at " + boss.fight.left + "%" : "wipe") + " in " + page.clock(boss.fight.seconds)
-                    + ", " + page.short(boss.fight.score) + " (#" + boss.fight.rank + " of " + boss.fight.of + "), " + boss.fight.dead + (boss.fight.dead === 1 ? " death" : " deaths") + (boss.fight.died ? ", one was yours" : "") : ""
+                    + ", " + page.shortNumber(boss.fight.score) + " (#" + boss.fight.rank + " of " + boss.fight.of + "), " + boss.fight.dead + (boss.fight.dead === 1 ? " death" : " deaths") + (boss.fight.died ? ", one was yours" : "") : ""
                 Layout.fillWidth: true
             }
             Label { visible: boss.fight !== null; text: boss.fight?.tips.join(" ") ?? ""; color: Ui.subtext; Layout.fillWidth: true }

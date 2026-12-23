@@ -316,6 +316,24 @@ def news(week: dict, before: dict | None) -> list[str]:
     return lines
 
 
+def held(path: Path):
+    """The file, locked until it is closed, or None when another process holds it. The system lets go of it when that
+    process ends, however it ends: a window closed halfway leaves nothing behind."""
+    f = path.open("a+b")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def update(force: bool, say) -> dict:
     reset = last_reset(time.time(), armory.region())
     path = WEEKS / f"{reset:%Y-%m-%d}.json.gz"
@@ -323,15 +341,12 @@ def update(force: bool, say) -> dict:
         return {"week": path.name[:10], "new": False, "news": []}
     if not reachable():
         return {}
-    lock = WEEKS / "updating"                                   # the timer and the open window at the same time
     WEEKS.mkdir(parents=True, exist_ok=True)
-    if lock.exists() and time.time() - lock.stat().st_mtime < 1800:
+    lock = held(WEEKS / "updating")                             # the timer and the open window at the same time
+    if not lock:
         return {}
-    lock.touch()
-    try:
+    with lock:
         return read_and_keep(reset, path, say)
-    finally:
-        lock.unlink(missing_ok=True)
 
 
 def read_and_keep(reset: datetime, path: Path, say) -> dict:

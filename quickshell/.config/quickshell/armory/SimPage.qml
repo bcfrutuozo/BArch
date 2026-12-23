@@ -21,7 +21,7 @@ ColumnLayout {
     Component.onCompleted: Store.readLast()
 
     function signed(n) { return (n > 0 ? "+" : "") + n.toFixed(1) + "%" }
-    function short(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : (n / 1e3).toFixed(1) + "k" }
+    function shortNumber(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : (n / 1e3).toFixed(1) + "k" }
 
     // what to put on, and the talents to import
     component Advice: ColumnLayout {
@@ -140,7 +140,7 @@ ColumnLayout {
             property bool open: false
             title: modelData.name
             stackBelow: 460
-            subtitle: "What you use now: " + page.short(modelData.worn) + " damage per second" + (better ? ". The best: " + page.short(modelData.best) + "." : ".")
+            subtitle: "What you use now: " + page.shortNumber(modelData.worn) + " damage per second" + (better ? ". The best: " + page.shortNumber(modelData.best) + "." : ".")
             headerItems: [
                 Label { text: fight.better ? page.signed(fight.modelData.gain) : "Already the best"; color: Ui.green; font.bold: true; font.pixelSize: Ui.fontSize + 5 },
                 UiButton { small: true; label: fight.open ? "Less" : "Details"; onClicked: fight.open = !fight.open }

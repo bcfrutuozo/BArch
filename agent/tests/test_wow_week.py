@@ -85,8 +85,10 @@ class Mine(unittest.TestCase):
                 first, second = w.update(False, lambda *_: None), w.update(False, lambda *_: None)
             self.assertEqual((first["news"], second["new"], len(reads)), (["Me, Holy: Mythic+: Head: New (40 of 50)"], False, 1))
             self.assertEqual(len(json.loads(json.dumps(w.show("paladin/holy", "mm")))["changes"]), 1)
-            Path(d, "updating").touch()
-            self.assertEqual(w.update(True, lambda *_: None), {})
+            with w.held(Path(d, "updating")):
+                self.assertEqual(w.update(True, lambda *_: None), {})
+            with mock.patch.object(w, "read_week", read):               # the file stays, the lock does not
+                self.assertTrue(w.update(True, lambda *_: None)["new"])
 
 
 if __name__ == "__main__":

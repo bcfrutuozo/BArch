@@ -48,6 +48,7 @@ ColumnLayout {
                                 anchors.centerIn: parent
                                 wrapMode: Text.NoWrap
                                 text: slot.modelData.open ? (slot.modelData.ilvl ? "󰄬 " + slot.modelData.ilvl : "󰄬") : slot.modelData.have + " / " + slot.modelData.need
+                                font.family: slot.modelData.open ? Ui.iconFont : Ui.font
                                 color: slot.modelData.open ? Ui.green : slot.modelData.have > 0 ? Ui.text : Ui.overlay
                             }
                         }
