@@ -37,6 +37,7 @@ class Plan:
         self.used: dict[str, float] = {}                        # the last time each cooldown was really used
         self.now = 0.0                                          # the log is known up to here
         self.peaks = list(peaks)
+        self.healer = False                                     # nothing to burst: only what is coming and the defensive
 
     def following(self, i: int) -> int | None:
         n = self.phases[i].get("next", i + 1)
@@ -112,7 +113,7 @@ class Plan:
         if self.now:                                            # ready for a while and not used: now, as soon as it is read
             at = max(at, self.now + LATE_S)
         potion = self.used["potion"] + POTION_S if "potion" in self.used else 0
-        while at < END_S:
+        while at < END_S and not self.healer:
             w = next((h for h in windows if -5 <= h["at"] - at <= HOLD_S), None)
             if w:
                 at = max(at, w["at"])
@@ -123,7 +124,7 @@ class Plan:
                         "detail": ". ".join(filter(None, [w["what"], w["detail"]])) if w else "", "guessed": bool(w and w["guessed"])})
             at += WINGS_S
         for w in windows:
-            if not any(abs(o["at"] - w["at"]) <= HOLD_S for o in out):
+            if not self.healer and not any(abs(o["at"] - w["at"]) <= HOLD_S for o in out):
                 out.append({"at": w["at"], "kind": "watch", "text": w["what"], "detail": w["detail"], "guessed": w["guessed"]})
         # the defensive: the heavy hits choose first
         taken = [self.used["guard"]] if "guard" in self.used else []

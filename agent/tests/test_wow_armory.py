@@ -179,5 +179,14 @@ class Advice(unittest.TestCase):
         self.assertNotIn("mine", a.compare_talents(None, {}))
 
 
+class Raiders(unittest.TestCase):
+    def test_their_count_comes_before_the_guide(self):
+        item = lambda n, c: {"name": f"I{n}", "id": n, "icon": "", "count": c, "tag": ""}                            # noqa: E731
+        best = {"slots": {"Back": [item(1, 43), item(2, 1)]}}
+        guide = {"lists": {"raid": [{"slot": "Back", "name": "I2", "id": 2, "source": "Boss"}]}}
+        first = lambda b: a.merged(b, guide, "raid")["Back"]["items"][0]["id"]                                     # noqa: E731
+        self.assertEqual((first(best), first({**best, "raiders": True})), (2, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

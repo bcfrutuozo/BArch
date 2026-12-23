@@ -78,7 +78,13 @@ ColumnLayout {
             visible: page.from !== null
             Layout.fillWidth: true
             text: !page.from ? "" : "To simulate: " + page.from.worn + " pieces worn, " + page.from.bags + " in the bags" + (page.from.vault > 0 ? ", " + page.from.vault + " in the vault" : "") + ", " + page.from.loadouts + " loadouts · "
-                + (page.from.from === "game" ? "written by the game " : page.from.from === "log" ? "from the last pull " : "from the official page, at the last logout ") + Store.when(page.from.at)
+                + (page.from.from === "game" ? "from the game " : page.from.from === "log" ? "from the last pull " : "from the official page, at the last logout ") + Store.when(page.from.at)
+        }
+        Label {
+            visible: page.from !== null && page.from.from === "game" && page.from.pve === 0
+            Layout.fillWidth: true
+            color: Ui.subtext
+            text: "Changed something? Type /barch in the game: this window follows by itself."
         }
         Label {
             visible: page.from !== null && page.from.from !== "game"
@@ -99,6 +105,12 @@ ColumnLayout {
                 color: Ui.sunken
                 Rectangle { width: track.width * (Store.simStep ? Store.simStep.done / Store.simStep.of : 0); height: track.height; radius: 3; color: Ui.accent }
             }
+        }
+        Label {
+            visible: (Store.sim?.source?.pve ?? 0) > 0
+            text: "You were in PvP gear when the game wrote this. The simulation starts from your last raid and dungeon set, seen " + Store.when(Store.sim?.source?.pve ?? 0) + "."
+            color: Ui.yellow
+            Layout.fillWidth: true
         }
         Label { visible: Store.simError !== ""; text: Store.simError; color: Ui.red; Layout.fillWidth: true }
         Label {

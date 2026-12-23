@@ -10,6 +10,7 @@ Rectangle {
     signal closed()
 
     readonly property var before: fight.before
+    readonly property var heal: fight.healing ?? null            // a healer's numbers instead of the damage
     readonly property color verdict: fight.kill ? Theme.green : Theme.red
     function clock(s) { return Math.floor(s / 60) + ":" + String(Math.floor(s) % 60).padStart(2, "0") }
     function short(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.round(n / 1000) + "k" }
@@ -90,13 +91,33 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 16
             Stat {
+                visible: card.heal !== null
+                name: "Healing"
+                value: card.short(card.heal?.hps ?? 0)
+                note: "#" + (card.heal?.rank ?? 0) + " of " + (card.heal?.healers ?? 0) + (card.before?.hps ? "\n" + card.change((card.heal?.hps ?? 0) / 1000, card.before.hps / 1000, "k") : "")
+            }
+            Stat {
+                visible: card.heal !== null
+                name: "Overhealing"
+                value: (card.heal?.over ?? 0) + "%"
+                note: card.heal && card.heal.others_over !== null ? "others " + card.heal.others_over + "%" : ""
+            }
+            Stat {
+                visible: card.heal !== null && card.heal.mana.end !== null
+                name: "Mana at the end"
+                value: (card.heal?.mana.end ?? 0) + "%"
+                tone: (card.heal?.mana.dry ?? null) !== null ? Theme.red : Theme.fg
+                note: (card.heal?.mana.others ?? null) !== null ? "others " + card.heal.mana.others + "%" : ""
+            }
+            Stat {
+                visible: card.heal === null
                 name: "DPS"
                 value: card.short(card.fight.dps)
                 note: "#" + card.fight.rank + " of " + card.fight.players
                     + (card.before ? "\n" + card.change(card.fight.dps / 1000, card.before.dps / 1000, "k") : "")
             }
             Stat {
-                visible: card.fight.holy_power.pct !== null
+                visible: card.heal === null && card.fight.holy_power.pct !== null
                 name: "Holy Power wasted"
                 value: card.fight.holy_power.pct + "%"
                 tone: card.fight.holy_power.pct >= 30 ? Theme.red : card.fight.holy_power.pct >= 20 ? Theme.yellow : Theme.green
@@ -109,6 +130,7 @@ Rectangle {
                 note: "at " + card.clock(card.fight.my_death ? card.fight.my_death.at : card.fight.lowest.at)
             }
             Stat {
+                visible: card.heal === null
                 name: "Potion"
                 value: card.fight.potion ? "Yes" : "No"
                 tone: card.fight.potion ? Theme.green : Theme.red
@@ -116,9 +138,10 @@ Rectangle {
         }
 
         Label {
-            visible: card.fight.cooldowns.length > 0
+            readonly property var cooldowns: card.heal ? card.heal.cooldowns : card.fight.cooldowns
+            visible: cooldowns.length > 0
             Layout.fillWidth: true
-            text: card.fight.cooldowns.map(c => c.name + " " + c.used + "/" + c.max).join("   ·   ")
+            text: cooldowns.map(c => c.name + " " + c.used + "/" + c.max).join("   ·   ")
             color: Theme.dim
         }
         Label {

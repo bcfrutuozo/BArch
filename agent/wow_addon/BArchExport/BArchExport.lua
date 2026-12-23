@@ -1,5 +1,6 @@
 -- BArch Export: asks the SimulationCraft addon for its text (what /simc shows) by itself and keeps it in the saved
--- variables, which the game writes at /reload and at logout; agent/wow_sim.py reads that file. Nothing is shown or sent.
+-- variables, which the game writes at /reload and at logout; agent/wow_sim.py reads that file. Nothing is sent: an addon cannot.
+-- /barch hands it over now: it reads the character and reloads the interface, and an open Armory follows the file.
 local frame = CreateFrame("Frame")
 local waiting = false
 
@@ -20,6 +21,11 @@ local function capture(field)
     BArchExportDB[key] = BArchExportDB[key] or {}
     BArchExportDB[key].at = time()
     BArchExportDB[key][field] = text
+    if field == "text" then                                   -- the ratings as the character has them, for the Armory's sheet
+        BArchExportDB[key].stats = table.concat({ GetCombatRating(CR_CRIT_MELEE or 9), GetCombatRating(CR_HASTE_MELEE or 18), GetCombatRating(CR_MASTERY or 26),
+            GetCombatRating(CR_VERSATILITY_DAMAGE_DONE or 29) }, "/")
+    end
+    return true
 end
 
 local function soon()
@@ -41,3 +47,10 @@ frame:SetScript("OnEvent", function(_, event)
         soon()
     end
 end)
+
+SLASH_BARCHARMORY1 = "/barch"
+SlashCmdList.BARCHARMORY = function()
+    if InCombatLockdown() then print("BArch Export: not in combat.") return end
+    if not capture("text") then print("BArch Export: the Simulationcraft addon gave nothing.") return end
+    ReloadUI()
+end

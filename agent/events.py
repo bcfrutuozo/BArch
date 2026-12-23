@@ -58,6 +58,7 @@ import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
 import psu  # noqa: E402  agent/psu.py
 import repo  # noqa: E402  agent/repo.py
+import wow_collection  # noqa: E402  agent/wow_collection.py
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 
 DEFAULTS = {
@@ -72,6 +73,7 @@ DEFAULTS = {
     "nas_grace_s": 900,          # a container down for less than this is a restart, not a problem
     "cert_warn_days": 10,
     "calendar_before_s": 600,    # calendar.soon comes this long before an event (agent/agenda.py)
+    "wow_before_s": 64800,       # wow.week comes this long before the game's weekly reset (agent/wow_collection.py)
     "fw_every_s": 300,           # the firewalls (agent/pfsense.py)
     "fw_auth_backoff_s": 3600,   # a refused key is not tried again for this long (the API bans a burst)
 }
@@ -1064,6 +1066,18 @@ class Daemon:
                 failed = True
             self.stop.wait(5)
 
+    def sample_wow(self) -> list[tuple[str, float]]:
+        """What is left of World of Warcraft's week, told once before each reset; the addon's file is read every ten minutes."""
+        if time.time() - getattr(self, "wow_at", 0) < 600:
+            return []
+        self.wow_at = time.time()
+        told = wow_collection.notice(wow_collection.data(), time.time(), float(self.cfg["wow_before_s"]))
+        if told and abs(told["reset"] - self.rules.state.get("wow_reset", 0)) > 86400:
+            self.rules.state["wow_reset"] = told["reset"]
+            self.rules.save_state()
+            self.emit("wow.week", {"text": told["text"], "hours": round((told["reset"] - time.time()) / 3600)})
+        return []
+
     def sample_fw(self) -> list[tuple[str, float]]:
         """The firewalls through their REST API (agent/pfsense.py; needs ~/.config/barch/pfsense.json,
         `barch fw setup`), each every `fw_every_s`: metrics fw.<site>.* and the events of
@@ -1325,7 +1339,7 @@ class Daemon:
                 self.cfg = self.rules.cfg
                 rows = []
                 for fn in (self.sample_system, self.sample_gpu, self.sample_net, self.sample_bar, self.sample_pods,
-                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_claude):
+                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_claude, self.sample_wow):
                     try:
                         rows += fn()
                     except Exception as e:  # noqa: BLE001

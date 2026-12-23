@@ -17,7 +17,11 @@ cmd_wow() {
     list)
       out=$(python3 -I "$REPO/agent/wow.py" list)
       show "$out" '.fights[] | "\(.start | strflocaltime("%Y-%m-%d %H:%M"))  \(.boss) (\(.difficulty)) #\(.try)  \(if .kill then "kill" else "\(.boss_hp)%" end)  \(.seconds)s  \(.dps) dps  waste \(.holy_power.pct // "-")%"' ;;
-    *) usage_error "wow last|list|show|hide" ;;
+    arena)
+      out=$(python3 -I "$REPO/agent/wow.py" arena) || rc=$?
+      show "$out" 'if .ok then .fight | "\(.bracket) against \(.vs | join(" + ")): \(if .won == true then "won" elif .won == false then "lost" else "no result" end), \(.seconds)s\n" + (.tips | map("  - " + .) | join("\n")) else .error end'
+      return "$rc" ;;
+    *) usage_error "wow last|list|arena|show|hide" ;;
   esac
 }
 
@@ -52,6 +56,27 @@ armory_week() {
   show "$out" 'if .new then "week of \(.week) read" + (if .news == [] then ": nothing changed for the specs I play" else "\n" + (.news | join("\n")) end) else "week of \(.week): already kept" end'
 }
 
+# what is left of the week, from the addon's file
+armory_vault() {
+  local out rc=0
+  out=$(python3 -I "$REPO/agent/wow_collection.py" vault) || rc=$?
+  show "$out" 'if .ok then (if .left == [] then "nothing left this week" else .left[] end) else .error end'
+  return "$rc"
+}
+
+# the key of Warcraft Logs' API, kept out of the repo and tried once
+armory_key() {
+  local id secret file="$HOME/.config/barch/warcraftlogs.json" out
+  [[ -t 0 ]] || die 1 "run it in a terminal, it asks for the key"
+  echo "Create a client at https://www.warcraftlogs.com/api/clients/ (any name; redirect URL: http://localhost)."
+  read -rp "Client ID: " id
+  read -rsp "Client secret: " secret; echo
+  [[ -n $id && -n $secret ]] || die 1 "the ID and the secret are needed"
+  (umask 077; mkdir -p "${file%/*}"; printf '%s\n%s' "$id" "$secret" | jq -Rs 'split("\n") | {id: .[0], secret: .[1]}' >"$file")
+  out=$(python3 -I "$REPO/agent/wow_logs.py") || { rm -f "$file"; die 1 "$(jq -r .error <<<"$out")"; }
+  echo "Connected: the raid mode now counts the top 50 raiders of Warcraft Logs."
+}
+
 cmd_armory() {
   local out rc=0 explain=0 mode exe
   case "${1:-}" in
@@ -59,10 +84,12 @@ cmd_armory() {
     addon) python3 -I "$REPO/agent/wow_simc.py" addon; return ;;
     sim) armory_sim; return ;;
     week) armory_week "${2:-}"; return ;;
+    vault) armory_vault; return ;;
+    key) armory_key; return ;;
   esac
   [[ ${1:-} != explain ]] || { explain=1; shift; }
   mode=${1:-raid}
-  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)(/[a-z]+)?$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon|week"
+  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)(/[a-z]+)?$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon|week|vault|key"
   mode=${mode%%/*}                                # the window also takes a tab: raid/week
   if [[ $explain == 1 ]]; then
     out=$(python3 -I "$REPO/agent/wow_armory.py" explain --mode "$mode") || rc=$?

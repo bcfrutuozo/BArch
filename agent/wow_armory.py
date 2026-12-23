@@ -7,8 +7,10 @@ and PvP, with what to change first (quickshell/armory shows it).
 
 Where it comes from, none with a key and each kept for a while (--fresh asks for the character again):
   - the official character page: gear, talents, ratings; the game updates it at logout;
+  - the BArch Export addon: what I wear, written at /barch (or /reload) and at logout;
   - the combat log: the set worn at the last pull, so the raid set does not wait for a logout;
   - murlok.io: what the top 50 of a spec use in Mythic+ and in each PvP bracket (asked by class and spec only);
+  - Warcraft Logs, only with a key (wow_logs.py): what the top 50 raiders wear;
   - method.gg: the raid lists, consumables and what the patch changed; Wowhead's tooltips: an item by its number.
 Only the official page is asked by the character's name. parsing and advice are pure (agent/tests/test_wow_armory.py).
 """
@@ -36,8 +38,10 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))       # python3 -I leaves it out
+import wow_logs  # noqa: E402
 import wow_place  # noqa: E402
 import wow_simc  # noqa: E402
+from wow_specs import SPECS  # noqa: E402
 
 GAME = wow_place.game_dir()
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "barch/wow"
@@ -46,21 +50,6 @@ MODES = {"raid": "Raid", "mm": "Mythic+", "solo": "Solo Shuffle", "2v2": "2v2", 
 PVP = {"solo", "2v2", "3v3", "blitz"}
 HOUR = 3600
 
-SPECS = {  # id: (class, spec, role)
-    62: ("mage", "arcane", "dps"), 63: ("mage", "fire", "dps"), 64: ("mage", "frost", "dps"),
-    65: ("paladin", "holy", "healer"), 66: ("paladin", "protection", "tank"), 70: ("paladin", "retribution", "dps"),
-    71: ("warrior", "arms", "dps"), 72: ("warrior", "fury", "dps"), 73: ("warrior", "protection", "tank"),
-    102: ("druid", "balance", "dps"), 103: ("druid", "feral", "dps"), 104: ("druid", "guardian", "tank"),
-    105: ("druid", "restoration", "healer"), 250: ("death-knight", "blood", "tank"), 251: ("death-knight", "frost", "dps"),
-    252: ("death-knight", "unholy", "dps"), 253: ("hunter", "beast-mastery", "dps"), 254: ("hunter", "marksmanship", "dps"),
-    255: ("hunter", "survival", "dps"), 256: ("priest", "discipline", "healer"), 257: ("priest", "holy", "healer"),
-    258: ("priest", "shadow", "dps"), 259: ("rogue", "assassination", "dps"), 260: ("rogue", "outlaw", "dps"),
-    261: ("rogue", "subtlety", "dps"), 262: ("shaman", "elemental", "dps"), 263: ("shaman", "enhancement", "dps"),
-    264: ("shaman", "restoration", "healer"), 265: ("warlock", "affliction", "dps"), 266: ("warlock", "demonology", "dps"),
-    267: ("warlock", "destruction", "dps"), 268: ("monk", "brewmaster", "tank"), 269: ("monk", "windwalker", "dps"),
-    270: ("monk", "mistweaver", "healer"), 577: ("demon-hunter", "havoc", "dps"), 581: ("demon-hunter", "vengeance", "tank"),
-    1467: ("evoker", "devastation", "dps"), 1468: ("evoker", "preservation", "healer"), 1473: ("evoker", "augmentation", "dps"),
-    1480: ("demon-hunter", "devourer", "dps")}
 ROLE = {(c, s): r for c, s, r in SPECS.values()}
 
 # the armory's name of a slot, the log's order, the guides' name
@@ -431,6 +420,11 @@ def log_set() -> dict | None:
                   "at": int(time.mktime(time.strptime(stamp[1], "%m/%d/%Y %H:%M:%S"))) if stamp else int(os.path.getmtime(path))}
 
 
+def from_addon(who: str) -> list[dict]:
+    import wow_sim                                         # it is built on this file: only here
+    return wow_sim.game_sets(who)
+
+
 def level(items: list[dict]) -> int:
     """As the game counts: a two-handed weapon is two pieces."""
     twice = [i["ilvl"] for i in items if i["slot"] == "weapon"] if not any(i["slot"] == "offhand" for i in items) else []
@@ -466,6 +460,8 @@ def merged(best: dict, guide: dict, mode: str) -> dict:
         for s in out.values():                                  # then what the top 50 wear, which is not only raid loot
             here = {i["id"] for i in s["items"]}
             s["items"] += [i for i in s.pop("rest", []) if i["id"] not in here]
+            if best.get("raiders"):                            # counted among raiders: what they wear comes before the guide's opinion
+                s["items"].sort(key=lambda i: -i["count"])
     if mode in ("raid", "mm"):
         for name, e in guide.get("enchants", {}).items():
             have = out.setdefault(name, {"items": [], "enchants": []})["enchants"]
@@ -587,7 +583,7 @@ def steps(rows: list[dict], stats: dict, best: dict, tier: dict, mode: str, seas
             raise_.append((-w, it["ilvl"], f"{r['label']} ({t[0]} {t[1]}/{t[2]})"))
         if goal:
             taken.add(goal["id"])
-            how = f"{goal['count']} {who} wear it" if goal["count"] else "Method's pick"
+            how = f"{goal['count']} {'of the top 50 raiders' if best.get('raiders') else who} wear it" if goal["count"] else "Method's pick"
             where = {"": "", "Crafted": " Crafted."}.get(goal.get("source", ""), f" From: {goal.get('source')}.")
             out.append({"kind": "item", "p": 20 + 12 * w + min(15, high - it["ilvl"]) + goal["count"] / 10, "slot": r["slot"], "item": {**goal, "ilvl": it["ilvl"]},
                         "title": f"{r['label']}: look for {goal['name']}", "why": f"{how}. It replaces {it['name']} ({it['ilvl']}).{where}"})
@@ -778,6 +774,11 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         sets = [{"spec": c["spec"]["slug"], "at": c["lastUpdatedTimestamp"]["epoch"] // 1000, "from": "site", "items": name_items(from_page(c), pool), "stats": page_stats(c)}]
         if log and slug(log["name"]) == name and SPECS.get(log["spec"], ("",))[0] == cls:
             sets.append({"spec": SPECS[log["spec"]][1], "at": log["at"], "from": "log", "items": name_items(log["items"], pool), "stats": log["stats"], "talents": log["talents"]})
+        for g in quiet(from_addon, who, default=[]):
+            if g["class"] == cls and g["items"]:
+                # an older addon did not say the ratings: the pieces' own, added up
+                items = name_items(g["items"], pool)
+                sets.append({**g, "items": items, "stats": g["stats"] or {k: sum(i["stats"].get(k, 0) for i in items) for k in STATS}})
         for s in sets:
             s["kind"], s["class"] = kind_of(s["items"]), cls
         now = max(sets, key=lambda s: s["at"])["spec"]
@@ -791,8 +792,12 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         ask = [pool.submit(quiet, fetch, u, k) for u, k in (
             (f"https://murlok.io/{cls}/{spec}/{bracket}", 8 * HOUR), (f"{base}/stats-races-and-consumables", 24 * HOUR), (f"{base}/gearing", 24 * HOUR),
             (base, 24 * HOUR), (f"{base}/talents", 24 * HOUR), (f"https://murlok.io/meta/{role}/{bracket}", 8 * HOUR))]
+        raiders = pool.submit(quiet, wow_logs.top, cls, spec, role, default={}) if mode == "raid" else None
         top, *guide, meta = [a.result() for a in ask]
         best = read_murlok(top) if top else {}
+        logs = raiders.result() if raiders else {}
+        if logs.get("slots"):                                  # raiders' own pieces instead of Mythic+'s
+            best["slots"], best["raiders"] = logs["slots"], True
         guide = read_method(*guide) if any(guide) else {}
         want = merged(best, guide, mode)
         legs = want.get("Legs", {}).get("enchants", [])
@@ -835,6 +840,7 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         "specs": [{"id": s["id"], "name": s["name"], "icon": s["icon"]["url"]} for s in c["specs"]],
         "set": {"at": worn["at"], "from": worn["from"], "ilvl": level(items), "stats": worn["stats"]} if worn else None,
         "rows": rows, "steps": steps(rows, worn["stats"], best, tier, mode, season) if worn else [], "references": references(best, season, mode), "tier": tier,
+        "raiders": {k: logs[k] for k in ("players", "raid", "level", "at")} if logs.get("slots") else None,
         "best": {k: best.get(k) for k in ("stats", "order", "gems", "embellishments", "races", "updated", "rating")},
         "talents": talents, "guide": {k: guide.get(k) for k in ("date", "patch", "order", "gems", "consumables", "strengths", "weaknesses", "changes", "talents", "tier", "builds")},
         "carry": [{**{k: b[k] for k in ("id", "list", "notes")}, "name": s["name"], "icon": s["icon"]["url"]} for b in carry for s in c["specs"] if s["id"] == b["id"]],

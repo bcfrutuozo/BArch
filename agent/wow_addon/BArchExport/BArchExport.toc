@@ -1,9 +1,10 @@
 ## Interface: 120105, 120107
 ## Title: BArch Export
-## Notes: Keeps the SimulationCraft export (gear, bags, talents) on disk for BArch Armory. Written at /reload and logout.
+## Notes: Keeps the SimulationCraft export, the mounts and achievements missing and the week's progress on disk for BArch Armory. Written at /reload and logout.
 ## Author: Bruno
-## Version: 1.0
+## Version: 1.2
 ## Dependencies: Simulationcraft
-## SavedVariables: BArchExportDB
+## SavedVariables: BArchExportDB, BArchCollectionDB
 
 BArchExport.lua
+Collection.lua

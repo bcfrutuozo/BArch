@@ -1,7 +1,7 @@
 // BArch Armory: my World of Warcraft character next to the best of its spec, in a window of its own, the same on Linux and
 // Windows. The pages are quickshell/armory, the work is agent/wow_armory.py.
 //
-//   barch-armory [raid|mm|solo|2v2|3v3|blitz[/steps|week|gear|sim|shop|talents|patch]] [--grab file.png] [--size 520x940]
+//   barch-armory [raid|mm|solo|2v2|3v3|blitz[/steps|week|mine|progress|gear|sim|shop|talents|patch|collection]] [--grab file.png] [--size 520x940]
 //                [--mouse "300,60! 200,400"]
 #include "appwindow.h"
 
@@ -26,7 +26,7 @@ int main(int argc, char *argv[]) {
     QCommandLineParser args;
     args.addHelpOption();
     args.addVersionOption();
-    args.addPositionalArgument("where", "Mode, or mode/tab: raid, mm, solo, 2v2, 3v3, blitz / steps, week, gear, sim, shop, talents, patch.", "[where]");
+    args.addPositionalArgument("where", "Mode, or mode/tab: raid, mm, solo, 2v2, 3v3, blitz / steps, week, mine, progress, gear, sim, shop, talents, patch, collection.", "[where]");
     args.addOption({"grab", "Draw the window, save it as a picture and quit.", "file"});
     args.addOption({"size", "The window's size, such as 520x940.", "size"});
     args.addOption({"mouse", "Where the pointer is in the picture: places in turn, with ! to click, such as \"300,60! 200,400\".", "places"});

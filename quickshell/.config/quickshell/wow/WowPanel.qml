@@ -1,5 +1,5 @@
 // WowPanel.qml — World of Warcraft's boss fights on the side monitor: the plan while one runs (FightPlan), what to do
-// better in the next pull when it ends (FightCard).
+// better in the next pull when it ends (FightCard); after an arena match, the same of it (MatchCard).
 // agent/wow.py follows the game's own combat log (/combatlog) while the game is open; the panel goes away by itself
 // at the next pull. Never takes the keyboard. `barch wow show|hide|last|list`.
 pragma ComponentBehavior: Bound
@@ -28,13 +28,16 @@ Scope {
         if (e.type === "start") {
             shown = false
             pull = Date.now() / 1000 - e.at < 1200 ? e : null      // an older one is only being read again
+        } else if (e.type === "arena") {
+            shown = false
+            pull = null
         } else if (e.type === "plan") {
             if (pull && pull.at === e.at) pull = { boss: pull.boss, at: pull.at, plan: e.plan }
         } else if (e.type === "reset") pull = null
         else if (e.fight) {
             fight = e.fight
             pull = null
-            if (e.type === "end") { shown = true; console.log("[wow]", e.fight.boss, "log", e.late, "s late") }
+            if (e.type === "end") { shown = true; console.log("[wow]", e.fight.boss ?? "arena", "log", e.late, "s late") }
         }
     }
 
@@ -66,13 +69,14 @@ Scope {
         active: root.shown && root.fight !== null && root.monitor !== ""
         SideWindow {
             screen: Screens.byName(root.monitor)
-            implicitHeight: card.implicitHeight
-            FightCard {
+            implicitHeight: card.item?.implicitHeight ?? 1
+            Loader {
                 id: card
                 anchors.fill: parent
-                fight: root.fight
-                onClosed: root.shown = false
+                sourceComponent: root.fight?.arena ? matchC : fightC
             }
+            Component { id: matchC; MatchCard { fight: root.fight; onClosed: root.shown = false } }
+            Component { id: fightC; FightCard { fight: root.fight; onClosed: root.shown = false } }
         }
     }
 

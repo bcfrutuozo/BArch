@@ -6,13 +6,17 @@ Bar 1.0 Bar.qml
 Card 1.0 Card.qml
 Carry 1.0 Carry.qml
 Changes 1.0 Changes.qml
+CollectionPage 1.0 CollectionPage.qml
 GearPage 1.0 GearPage.qml
 Hint 1.0 Hint.qml
 HintCard 1.0 HintCard.qml
 Icon 1.0 Icon.qml
 Label 1.0 Label.qml
+MinePage 1.0 MinePage.qml
+NoAddon 1.0 NoAddon.qml
 PatchPage 1.0 PatchPage.qml
 Picks 1.0 Picks.qml
+ProgressPage 1.0 ProgressPage.qml
 Side 1.0 Side.qml
 SimPage 1.0 SimPage.qml
 StepsPage 1.0 StepsPage.qml

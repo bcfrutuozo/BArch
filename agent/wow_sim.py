@@ -58,6 +58,7 @@ SLOT = {"head": "head", "neck": "neck", "shoulder": "shoulders", "back": "back",
         "waist": "waist", "leg": "legs", "foot": "feet", "leftFinger": "finger1", "rightFinger": "finger2", "leftTrinket": "trinket1",
         "rightTrinket": "trinket2", "weapon": "main_hand", "offhand": "off_hand"}
 LABEL = {SLOT[k]: label for k, _, _, label in armory.SLOTS}
+SAVED = "WTF/Account/*/SavedVariables/BArchExport.lua"
 SAME = {"shoulder": "shoulders", "wrist": "wrists", "hand": "hands", "leg": "legs", "foot": "feet"}
 PAIRS = {"finger": ("finger1", "finger2"), "trinket": ("trinket1", "trinket2")}
 ARMOR = {"cloth": 1, "leather": 2, "mail": 3, "plate": 4}
@@ -125,7 +126,7 @@ def exports(lua: str) -> dict[str, dict]:
         return re.sub(r"\\(n|.|\n)", lambda m: "\n" if m[1] == "n" else m[1], s, flags=re.S)
     out = {}
     for m in re.finditer(r'\["([^"\n]+/[^"\n]+/\d+)"\]\s*=\s*\{(.*?)\n\},?', lua, re.S):
-        fields = {k: string(v) for k, v in re.findall(r'\["(text|bank)"\]\s*=\s*"((?:[^"\\]|\\.)*)"', m[2], re.S)}
+        fields = {k: string(v) for k, v in re.findall(r'\["(text|bank|stats)"\]\s*=\s*"((?:[^"\\]|\\.)*)"', m[2], re.S)}
         at = re.search(r'\["at"\]\s*=\s*(\d+)', m[2])
         if fields.get("text") and at:
             out[m[1]] = {"at": int(at[1]), **fields}
@@ -154,6 +155,24 @@ def from_items(cls: str, spec: str, race: str, items: list[dict], loadouts: list
     active = next((l for l in loadouts if l.get("active")), loadouts[0] if loadouts else None)
     return {"class": cls.replace("-", "_"), "name": "", "worn": worn, "bags": [], "vault": [], "loadouts": [{**l, "from": "game"} for l in loadouts if l is not active],
             "base": [f"level={level}", f"race={re.sub(r'[^a-z]+', '_', race.lower())}", f"spec={spec.replace('-', '_')}"] + ([f"talents={active['code']}"] if active else [])}
+
+
+def out_of_pvp(got: dict, pve: dict | None) -> bool:
+    """The text was written in PvP gear, and the simulator only fights bosses: the last PvE set seen takes its place as what is
+    worn, and the PvP pieces go to the bags. False when nothing was changed."""
+    if armory.kind_of(list(got["worn"].values())) != "pvp" or not pve:
+        return False
+    owned = [*got["worn"].values(), *got["bags"]]
+    worn = {}
+    for slot, i in pve["worn"].items():
+        same = [o for o in owned if o["id"] == i["id"] and not any(o is w for w in worn.values())]
+        bonus = set(i["opts"].get("bonus_id", "").split("/"))
+        # the piece as it is now (upgraded since, another gem); sold or in the bank: as it was seen
+        worn[slot] = max(same, key=lambda o: len(bonus & set(o["opts"].get("bonus_id", "").split("/"))), default=i)
+    used = [id(w) for w in worn.values()]
+    got["bags"] = [{**o, "where": "bags"} for o in owned if id(o) not in used]
+    got["worn"] = {slot: {**i, "slot": slot, "where": "worn"} for slot, i in worn.items()}
+    return True
 
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -523,11 +542,33 @@ def all_round(simulate, got: dict, extra: list[str], fights: list[dict]) -> dict
 
 # ---- what to simulate ----
 
+def game_sets(who: str) -> list[dict]:
+    """What BArch Export saw the character wear, a set for each spec, as wow_armory.sheet wants them (names still to come)."""
+    realm, name = who.split("/")
+    places, out = {v: k for k, v in SLOT.items()}, []
+    numbers = lambda text: [int(x) for x in (text or "").split("/") if x.isdigit() and x != "0"]                     # noqa: E731
+    for f in Path(armory.GAME).glob(SAVED):
+        for k, e in exports(f.read_text(encoding="utf-8", errors="replace")).items():
+            r, n, s = k.split("/")
+            if armory.slug(r) != realm or n.lower() != name or int(s) not in armory.SPECS:
+                continue
+            items = [{"slot": places[slot], "id": i["id"], "ilvl": i["ilvl"], "enchant": int(i["opts"].get("enchant_id") or 0), "bonus": numbers(i["opts"].get("bonus_id")),
+                      "gems": numbers(i["opts"].get("gem_id")), "empty": 0} for slot, i in parse(e["text"])["worn"].items() if slot in places]
+            ratings = numbers_all(e.get("stats", ""))
+            out.append({"spec": armory.SPECS[int(s)][1], "class": armory.SPECS[int(s)][0], "at": e["at"], "from": "game", "items": items,
+                        "stats": dict(zip(armory.STATS, ratings)) if len(ratings) == 4 else {}})
+    return out
+
+
+def numbers_all(text: str) -> list[int]:
+    return [round(float(x)) for x in text.split("/") if re.fullmatch(r"\d+(\.\d+)?", x)]
+
+
 def exported(who: str, spec_id: int) -> dict | None:
     """The newest BArch Export of a character and spec."""
     realm, name = who.split("/")
     best = None
-    for f in Path(armory.GAME).glob("WTF/Account/*/SavedVariables/BArchExport.lua"):
+    for f in Path(armory.GAME).glob(SAVED):
         for k, e in exports(f.read_text(encoding="utf-8", errors="replace")).items():
             r, n, s = k.split("/")
             if armory.slug(r) == realm and n.lower() == name and int(s) == spec_id and (best is None or e["at"] > best["at"]):
@@ -553,10 +594,12 @@ def source(who: str | None, spec: str | None, pasted: str = "") -> dict:
         return {**at, "from": "paste", "at": int(time.time()), "got": got}
     number = next(n for n, (c, sp, _) in armory.SPECS.items() if (c, sp) == (cls, spec))
     e = exported(who, number)
+    worn = json.loads((armory.STATE / "sets.json").read_text(encoding="utf-8")).get(who, {}).get(f"{spec}/pve")
     if e:
         got = parse(e["text"])
-        return {**at, "from": "game", "at": e["at"], "got": with_bank(got, parse(e["bank"])) if e.get("bank") else got}
-    worn = json.loads((armory.STATE / "sets.json").read_text(encoding="utf-8")).get(who, {}).get(f"{spec}/pve")
+        got = with_bank(got, parse(e["bank"])) if e.get("bank") else got
+        swapped = out_of_pvp(got, from_items(cls, spec, s["character"]["race"], worn["items"], []) if worn else None)
+        return {**at, "from": "game", "at": e["at"], "got": got, "pve": worn["at"] if swapped else 0, "traits": worn.get("talents") if swapped else None}
     if not worn:
         raise ValueError("nothing to simulate yet: do a pull with /combatlog, or paste the text of /simc")
     return {**at, "from": worn["from"], "at": worn["at"], "traits": worn.get("talents"),
@@ -565,7 +608,7 @@ def source(who: str | None, spec: str | None, pasted: str = "") -> dict:
 
 def summary(src: dict) -> dict:
     got = src["got"]
-    return {"from": src["from"], "at": src["at"], "worn": len(got["worn"]), "bags": len(got["bags"]), "vault": len(got["vault"]), "loadouts": len(got["loadouts"]) + 1}
+    return {"from": src["from"], "at": src["at"], "pve": src.get("pve", 0), "worn": len(got["worn"]), "bags": len(got["bags"]), "vault": len(got["vault"]), "loadouts": len(got["loadouts"]) + 1}
 
 
 def kept(who: str, spec: str) -> Path:

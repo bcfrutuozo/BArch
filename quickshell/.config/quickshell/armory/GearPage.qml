@@ -8,6 +8,7 @@ ColumnLayout {
     readonly property var s: Store.sheet
     readonly property var quality: ["#9d9d9d", "#ffffff", "#1eff00", "#0070dd", "#a335ee", "#ff8000", "#e6cc80", "#e6cc80"]
     readonly property var mark: ({ ok: Ui.green, other: Ui.yellow, missing: Ui.red, optional: Ui.subtext, none: Ui.subtext })
+    readonly property var worn: s.rows.filter(r => r.item).map(r => r.item.id)
     spacing: 8
 
     Repeater {
@@ -16,7 +17,8 @@ ColumnLayout {
             id: row
             required property var modelData
             readonly property var it: modelData.item
-            readonly property var goal: modelData.top.find(t => !it || t.id !== it.id) ?? null
+            // never what is on already, in the other ring or trinket either
+            readonly property var goal: modelData.top.find(t => !page.worn.includes(t.id)) ?? null
             Layout.fillWidth: true
             implicitHeight: line.implicitHeight + 20
             radius: Ui.cardRadius
@@ -81,7 +83,7 @@ ColumnLayout {
                         spacing: 0
                         Label { text: row.goal?.name ?? ""; Layout.fillWidth: true }
                         Label {
-                            text: [row.goal?.count ? row.goal.count + " of 50" : "", row.goal?.source ?? ""].filter(x => x).join("  ·  ")
+                            text: [row.goal?.count ? row.goal.count + " of " + (Store.sheet?.raiders?.players ?? 50) : "", row.goal?.source ?? ""].filter(x => x).join("  ·  ")
                             visible: text !== ""
                             color: Ui.subtext
                             font.pixelSize: Ui.fontSize - 1

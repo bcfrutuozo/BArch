@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wow_sim as s  # noqa: E402
@@ -109,6 +110,35 @@ class Sets(unittest.TestCase):
     def ways(self, got):
         pools, out = s.candidates(got, "paladin", "retribution")
         return pools, s.choices(pools), out
+
+    def test_the_set_the_addon_saw(self):
+        text = 'paladin=\\"Me\\"\\n# Helm (321)\\nhead=,id=10,enchant_id=8,gem_id=5/0,bonus_id=1/2\\n### Gear from Bags\\n# Other (300)\\n# head=,id=11,bonus_id=3\\n'
+        lua = f'BArchExportDB = {{\n["Area 52/Me/70"] = {{\n["at"] = 7,\n["stats"] = "100/200/300/0",\n["text"] = "{text}",\n}},\n}}\n'
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "WTF/Account/1/SavedVariables/BArchExport.lua"
+            f.parent.mkdir(parents=True)
+            f.write_text(lua)
+            with mock.patch.object(s.armory, "GAME", d):
+                got = s.game_sets("area-52/me")
+                self.assertEqual(s.game_sets("area-52/other"), [])
+        self.assertEqual(got, [{"spec": "retribution", "class": "paladin", "at": 7, "from": "game",
+                                "items": [{"slot": "head", "id": 10, "ilvl": 321, "enchant": 8, "bonus": [1, 2], "gems": [5], "empty": 0}],
+                                "stats": {"Critical Strike": 100, "Haste": 200, "Mastery": 300, "Versatility": 0}}])
+
+    def test_pvp_gear_is_not_the_set_to_compare_with(self):
+        def i(slot, n, name, bonus="1/2", where="bags"):
+            return {"slot": slot, "id": n, "opts": {"id": str(n), "bonus_id": bonus}, "name": name, "ilvl": 1, "where": where}
+        slots = ("head", "neck", "back", "waist")
+        text = lambda: {"worn": {x: i(x, n, "Venomous Gladiator's Thing", where="worn") for n, x in enumerate(slots)},                       # noqa: E731
+                        "bags": [i("head", 10, "Raid Helm", "1/9"), i("head", 10, "Raid Helm", "1/3"), i("finger1", 11, "Ring")]}
+        pve = {"worn": {"head": i("head", 10, "Raid Helm", "1/3"), "finger2": i("finger2", 11, "Ring"), "waist": i("waist", 3, "Venomous Gladiator's Thing"), "neck": i("neck", 99, "In the bank")}}
+        got = text()
+        self.assertTrue(s.out_of_pvp(got, pve))
+        self.assertEqual({k: (v["id"], v["opts"]["bonus_id"], v["slot"], v["where"]) for k, v in got["worn"].items()},
+                         {"head": (10, "1/3", "head", "worn"), "finger2": (11, "1/2", "finger2", "worn"), "waist": (3, "1/2", "waist", "worn"), "neck": (99, "1/2", "neck", "worn")})
+        self.assertEqual(sorted((b["id"], b["opts"]["bonus_id"]) for b in got["bags"]), [(0, "1/2"), (1, "1/2"), (2, "1/2"), (10, "1/9")])
+        self.assertFalse(s.out_of_pvp(got, pve))                          # raid gear now, with one PvP piece
+        self.assertFalse(s.out_of_pvp(text(), None))
 
     def test_who_can_wear_it(self):
         self.assertEqual(self.ways(ready(i11={"armor": 1}))[2], 1)

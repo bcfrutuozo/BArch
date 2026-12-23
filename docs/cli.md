@@ -21,6 +21,7 @@ barch packages [<page>]            # Control's Packages section: installed, orph
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
 barch armory week [--force]       # reads the best of all 40 WoW specs for the week, and what changed since the last (Tuesdays, by itself)
+barch armory vault                # what is left of the week: Great Vault, quests to hand in; key: a Warcraft Logs key, for the top 50 raiders
 barch armory sim                  # SimulationCraft over every set I can make of what I own; simc: (re)build it; addon: its addon into the game
 barch clip [<file>]                # Clip: crop, turn, mirror and trim a video, preview it, save it (see apps.md)
 barch clip info <file>             # size as displayed, fps, codec, HDR, rotation, audio
@@ -68,7 +69,7 @@ barch failure <unit> [--system]    # what OnFailure= calls: log + notification (
 barch failure list [<unit>] · dismiss|delete [<unit>|all]   # the saved logs: seen (kept, no longer counted) or removed
 barch snapshot list                # safety snapshot pairs of the agent sessions
 barch aur review                   # verdict on the pending AUR updates
-barch wow [last|list|show|hide]    # World of Warcraft: the last boss fights, from the combat log (see apps.md)
+barch wow [last|list|arena|show|hide]  # World of Warcraft: the last boss fights and arena match, from the combat log (see apps.md)
 barch calendar connect|sync|event|edit|new|delete   # the mail server's calendar (CalDAV) in the bar's agenda (see bar.md)
 barch finance import [--dry-run]   # C6 Bank statements → Firefly (see finance.md)
 barch player [browse] [albums|artists|tracks|genres|queue|favorites|recent|lyrics|stats|viz|eq|settings]   # the Player (see player.md)

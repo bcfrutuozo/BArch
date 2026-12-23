@@ -46,6 +46,8 @@ Desktop (through the bar):
   armory explain [<mode>]     the same told by Claude
   armory sim                  SimulationCraft over every set I can make of what I own, raid and Mythic+
   armory week [--force]       reads the best of all 40 specs for the week (Tuesday, by itself) and what changed
+  armory vault                what is left of the week on each character: Great Vault, quests to hand in (BArch Export addon)
+  armory key                  asks for a free Warcraft Logs key: the raid mode then counts the top 50 raiders
   armory simc | addon         builds SimulationCraft or its newest source (after a patch) | puts its addon in the game
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file
@@ -336,6 +338,7 @@ Media:
 Games:
   wow [last|list]             World of Warcraft's last boss fight and what to do better; the fights kept
                               (from the game's combat log: /combatlog, advanced logging on)
+  wow arena                   the last arena match and what to do better
   wow show|hide               the last one on the side monitor (it shows by itself when a fight ends)
 
 Calendar:

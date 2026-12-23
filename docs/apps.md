@@ -172,9 +172,16 @@ After each boss fight a panel on the side monitor (`quickshell/wow/`) says up to
 the damage and its place in the raid, the Holy Power lost, the lowest health, the potion, the cooldowns used out of those that
 fitted, what killed you and the comparison with the previous try; the plan takes its place at the next pull. `agent/wow.py` reads the text file the
 game writes (`/combatlog` at each login, **Advanced Combat Logging** on), as Warcraft Logs does, and nothing of the
-game itself; the bar runs it only while the game is open. Fights under 20 seconds are left out; the last 300 are kept in
+game itself; the bar runs it only while the game is open. Fights under 20 seconds are left out; the last 1000 are kept in
 `~/.local/state/barch/wow/history.jsonl` (`barch wow list`). The bar's log says how
-late the game wrote the end of the fight. The advice is written for a Retribution paladin.
+late the game wrote the end of the fight. The advice is written for a Retribution paladin and for healers: these get (`agent/wow_heal.py`)
+their healing and overhealing next to the other healers of the raid, the mana, the cooldowns that fitted and who died while one that
+saves was ready; the plan leaves out the burst.
+
+After an **arena** match (2v2, 3v3, and each round of a Solo Shuffle) the panel says what killed you, which defensives were still ready,
+what you were controlled by and for how long (`agent/wow_arena.py`, `barch wow arena`); matches go to `arenas.jsonl`. "Ready" goes by the
+guides' cooldowns and by what was seen pressed: a talent not taken cannot be told. The BArch Export addon turns the combat log on in
+raids, arenas and Mythic dungeons and off again on leaving, unless it was already on.
 
 ### Armory
 
@@ -200,6 +207,25 @@ when another set or build became the best. `barch-armory.timer` does it on Tuesd
 notification tells what changed in the specs I play; on Windows (and whenever it is late) the window does it on opening. It takes
 some ten minutes, one page a second to each site; 26 weeks stay in `~/.local/state/barch/wow/weeks/`. `barch armory week` runs it by hand.
 
+**Progress** puts the nights together (`agent/wow_progress.py`): each boss try by try, the mistakes that come back and whether the later
+half of the fights still has them; in the arena modes, the record against each composition. The fights are read on Linux, so on Windows it is empty.
+
+**My week** and **Collection** come from the BArch Export addon (`agent/wow_addon/BArchExport/Collection.lua`, read by
+`agent/wow_collection.py`), written by the game at `/reload` and at logout. My week: the Great Vault, raids done, keystone, weekly quests
+and capped currencies of each character of the highest level. Collection: the mounts that drop in raids and dungeons with who can still try
+this week, the other mounts missing, and the achievements at 40% or more. The account's part is read once a session, half a minute after
+entering the world, a little at each frame and never in combat; `/barchexport` does it at once. Eighteen hours before the reset, `wow.week`
+(`barch-events`) notifies what is left, of the characters that played that week; `barch armory vault` prints it.
+
+**The top 50 raiders**: Warcraft Logs is the only source of one and needs a free key. `barch armory key` asks for it, tries it and keeps it
+in `~/.config/barch/warcraftlogs.json`; the raid mode then counts what those players wear (Mythic, or Heroic while few did it), read once a
+day by class and spec, never by character (`agent/wow_logs.py`), and that count comes before the guide's list. Enchantments, gems and talents stay Mythic+'s, and This week does not use it.
+
+**Following the game**: an addon cannot send anything out while the game runs; the game writes its file only when the interface reloads or at
+logout. `/barch` in the game (or a macro with it on the action bar) reads the character and reloads at once, and an open Armory sees the
+file and refreshes every tab, the pieces to simulate included. Not in combat. A set with four PvP pieces or more counts as the PvP one, so
+changing gear never mixes the two.
+
 **Simulation** answers it with the character's own pieces, through [SimulationCraft](https://github.com/simulationcraft/simc)
 (GPL 3; `agent/wow_simc.py` fetches its official source and builds it in `~/.local/share/barch/simc`: `barch armory simc`, again
 after each patch). `agent/wow_sim.py` runs eight fights (raid: one target, movement, two targets, waves of adds; Mythic+: a
@@ -213,13 +239,15 @@ without the big cache. Under half a percent is noise, and the simulator plays wi
 What the character owns comes from two addons (`barch armory addon` puts them in the game, which loads them when it starts): the
 official Simulationcraft one and BArch Export (`agent/wow_addon`), which keeps its text for the game to write at `/reload` or
 logout, the bank included once it was opened. Without them, **Paste /simc** takes the text from the clipboard, and with neither
-the simulation uses what was worn at the last pull, talents included, without the bags. The last result is kept in
+the simulation uses what was worn at the last pull, talents included, without the bags. When that text was written in PvP gear (four pieces or more), the
+simulation starts from the last PvE set seen and the PvP pieces count as bags. The last result is kept in
 `~/.local/state/barch/wow/sim-*.json`; `barch armory sim` runs it from a terminal. SimulationCraft does not cover healers or PvP.
 
 The side bar has every character of the account with its portrait, the specs by their icons, the modes with the score of each and
 the raid progress. The arrow at its top closes it to a column of pictures (kept between runs); in a window narrower than 860
-pixels it is always closed and the arrow opens it over the page. Narrower than 760, the tabs become icons and the cards one
-column. The mouse over an item, a gem or a talent opens its tooltip: items from Wowhead with the exact piece's level, enchantment and gems,
+pixels it is always closed and the arrow opens it over the page. With less than 700 beside it, the tabs become icons; narrower
+still, the cards go to one column. What does not fit scrolls sideways: the tabs with the wheel over them, the page (when it has
+less than 360 pixels) with Shift and the wheel, a touchpad or the bar at the bottom. The mouse over an item, a gem or a talent opens its tooltip: items from Wowhead with the exact piece's level, enchantment and gems,
 talents from murlok.io.
 
 The window is a program of its own, `barch-armory`, built with BArch Control (`barch control build`; on Windows

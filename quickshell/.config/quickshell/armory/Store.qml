@@ -109,6 +109,49 @@ Singleton {
         readWeek.running = true
     }
 
+    // ---- the account: the addon's file (agent/wow_collection.py) and the nights kept (agent/wow.py) ----
+    property var collection: null                    // {ready, places, others, nearly, characters...}
+    property var progress: null                      // {bosses, arenas, mistakes, fights}
+    property string mineError: ""
+    function readMine() {
+        if (!readCollection.running) readCollection.running = true
+        if (!readProgress.running) readProgress.running = true
+    }
+    Process {
+        id: readCollection
+        command: ["python3", "-I", Quickshell.env("BARCH_REPO") + "/agent/wow_collection.py", "show"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = { ok: false, error: "no answer" }
+                try { r = JSON.parse(text) } catch (e) {}
+                store.mineError = r.ok ? "" : r.error
+                if (r.ok) store.collection = r
+            }
+        }
+    }
+    Process {
+        id: readProgress
+        command: ["python3", "-I", Quickshell.env("BARCH_REPO") + "/agent/wow.py", "progress"]
+        stdout: StdioCollector { onStreamFinished: { try { store.progress = JSON.parse(text) } catch (e) {} } }
+    }
+
+    // the game wrote the addon's file (/barch, /reload, a logout): everything follows what is worn now
+    FileView {
+        path: store.collection?.file ?? ""
+        watchChanges: true
+        printErrors: false
+        onFileChanged: written.restart()
+    }
+    Timer {
+        id: written
+        interval: 1500                                // the game writes some files one after the other
+        onTriggered: {
+            store.load(false)
+            store.readMine()
+            if (store.sim !== null) store.readLast()
+        }
+    }
+
     // ---- the window: the side bar open or closed, kept ----
     property bool sideOpen: true
     function setSide(open) { sideOpen = open; look.setText(JSON.stringify({ side: open })) }
