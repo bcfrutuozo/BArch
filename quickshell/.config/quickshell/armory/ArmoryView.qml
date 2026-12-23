@@ -10,9 +10,16 @@ Rectangle {
     id: root
 
     property string page: "steps"
-    readonly property var pages: [{ id: "steps", label: "Summary" }, { id: "gear", label: "Gear" },
-        { id: "sim", label: "Simulation" }, { id: "shop", label: "Enchants, gems, consumables" }, { id: "talents", label: "Talents" }, { id: "patch", label: "The spec in the patch" }]
+    readonly property var pages: [{ id: "steps", label: "Summary", icon: "󰄬" }, { id: "week", label: "This week", icon: "󰃭" }, { id: "gear", label: "Gear", icon: "󰒘" },
+        { id: "sim", label: "Simulation", icon: "󰃬" }, { id: "shop", label: "Consumables", icon: "󰂖" }, { id: "talents", label: "Talents", icon: "󰙅" }, { id: "patch", label: "The spec in the patch", icon: "󰈙" }]
     readonly property var s: Store.sheet
+    // narrow: the side bar stays closed and opens over the page
+    readonly property bool narrow: width < 860
+    readonly property bool slim: width < 760                    // the tabs too are only their glyphs
+    readonly property int wide: 236
+    readonly property int closed: 62
+    property bool peek: false
+    onNarrowChanged: peek = false
     color: Ui.base
 
     // "raid", "raid/gear" or "": the mode, the tab; opening asks the character's page again
@@ -27,98 +34,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: 250
-            color: Ui.raised
-            ColumnLayout {
-                anchors { fill: parent; margins: 14 }
-                spacing: 4
-                RowLayout {
-                    spacing: 12
-                    Icon { source: root.s?.character.avatar ?? ""; size: 60; edge: Ui.accent }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        Label { text: root.s?.character.name ?? "Armory"; font.pixelSize: Ui.fontSize + 6; font.bold: true; Layout.fillWidth: true }
-                        Label { text: root.s ? root.s.character.realm + " · " + root.s.character.level : ""; color: Ui.subtext }
-                    }
-                }
-                Label { visible: text !== ""; text: root.s?.character.guild ?? ""; color: Ui.subtext; Layout.topMargin: 4; Layout.fillWidth: true }
-
-                Label { text: "Spec"; color: Ui.subtext; Layout.topMargin: 14 }
-                Repeater {
-                    model: root.s?.specs ?? []
-                    Rectangle {
-                        id: spec
-                        required property var modelData
-                        readonly property bool current: root.s?.spec === modelData.id
-                        Layout.fillWidth: true
-                        implicitHeight: 38
-                        radius: Ui.radius
-                        color: current ? Ui.surface : sm.containsMouse ? Ui.faint : "transparent"
-                        RowLayout {
-                            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-                            spacing: 10
-                            Icon { source: spec.modelData.icon; size: 26 }
-                            Label { text: spec.modelData.name; color: spec.current ? Ui.accent : Ui.text; Layout.fillWidth: true }
-                            Badge { visible: root.s?.character.now === spec.modelData.id; text: "in use"; tint: Ui.green }
-                        }
-                        MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Store.choose("spec", spec.modelData.id) }
-                    }
-                }
-
-                Label { text: "Mode"; color: Ui.subtext; Layout.topMargin: 14 }
-                Repeater {
-                    model: Store.modes
-                    Rectangle {
-                        id: mode
-                        required property var modelData
-                        readonly property bool current: Store.mode === modelData.id
-                        readonly property int score: root.s?.character[modelData.id] ?? 0
-                        Layout.fillWidth: true
-                        implicitHeight: 34
-                        radius: Ui.radius
-                        color: current ? Ui.surface : mm.containsMouse ? Ui.faint : "transparent"
-                        RowLayout {
-                            anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                            spacing: 10
-                            Text { text: mode.modelData.icon; color: mode.current ? Ui.accent : Ui.subtext; font.family: Ui.iconFont; font.pixelSize: 16; Layout.preferredWidth: 20; horizontalAlignment: Text.AlignHCenter }
-                            Label { text: mode.modelData.label; color: mode.current ? Ui.accent : Ui.text; Layout.fillWidth: true }
-                            Label { visible: mode.score > 0; text: mode.score; color: Ui.subtext }
-                        }
-                        MouseArea { id: mm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Store.choose("mode", mode.modelData.id) }
-                    }
-                }
-
-                Label { visible: raids.count > 0; text: "Progress"; color: Ui.subtext; Layout.topMargin: 14 }
-                Repeater {
-                    id: raids
-                    model: (root.s?.character.raids ?? []).filter(r => r.best !== "")
-                    Label {
-                        required property var modelData
-                        text: modelData.name + "\n" + modelData.best
-                        font.pixelSize: Ui.fontSize
-                        Layout.fillWidth: true
-                    }
-                }
-                Item { Layout.fillHeight: true }
-                Repeater {
-                    model: (root.s?.characters ?? []).filter(c => c.id !== root.s?.character.id).slice(0, 4)
-                    Rectangle {
-                        id: other
-                        required property var modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 28
-                        radius: Ui.radius
-                        color: om.containsMouse ? Ui.faint : "transparent"
-                        Label { anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 10 } text: "See " + other.modelData.name; color: Ui.subtext }
-                        MouseArea { id: om; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Store.choose("who", other.modelData.id) }
-                    }
-                }
-            }
-        }
-        Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Ui.surface }
+        Item { Layout.fillHeight: true; Layout.preferredWidth: root.narrow || !Store.sideOpen ? root.closed : root.wide }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -126,25 +42,26 @@ Rectangle {
             spacing: 0
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 18
+                Layout.margins: root.slim ? 10 : 18
                 Layout.bottomMargin: 8
-                spacing: 6
+                spacing: root.slim ? 2 : 6
                 Repeater {
                     model: root.pages
                     Rectangle {
                         id: tab
                         required property var modelData
                         readonly property bool current: root.page === modelData.id
-                        implicitWidth: tl.implicitWidth + 26
+                        implicitWidth: tl.implicitWidth + (root.slim ? 18 : 26)
                         implicitHeight: 34
                         radius: Ui.radius
                         color: current ? Ui.surface : tm.containsMouse ? Ui.faint : "transparent"
-                        Label { id: tl; anchors.centerIn: parent; text: tab.modelData.label; color: tab.current ? Ui.accent : Ui.text; wrapMode: Text.NoWrap }
+                        Label { id: tl; anchors.centerIn: parent; text: root.slim && !tab.current ? tab.modelData.icon : tab.modelData.label; font.family: root.slim && !tab.current ? Ui.iconFont : Ui.font; font.pixelSize: root.slim && !tab.current ? 18 : Ui.fontSize + 1; color: tab.current ? Ui.accent : Ui.text; wrapMode: Text.NoWrap }
                         MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.page = tab.modelData.id; flick.contentY = 0 } }
+                        Tip { text: root.slim && !tab.current ? tab.modelData.label : ""; when: tm.containsMouse; delay: 250 }
                     }
                 }
                 Item { Layout.fillWidth: true }
-                UiButton { label: Store.busy ? "Loading…" : "Refresh"; icon: "󰑐"; enabledBtn: !Store.busy; onClicked: Store.load(true) }
+                UiButton { label: root.slim ? "" : Store.busy ? "Loading…" : "Refresh"; tooltip: root.slim ? "Refresh" : ""; icon: "󰑐"; enabledBtn: !Store.busy; onClicked: Store.load(true) }
             }
             Label {
                 Layout.leftMargin: 20; Layout.rightMargin: 20; Layout.bottomMargin: 8
@@ -166,13 +83,14 @@ Rectangle {
                 opacity: Store.busy && root.s !== null ? 0.5 : 1
                 Loader {
                     id: body
-                    x: 18
-                    width: flick.width - 36
+                    x: root.slim ? 10 : 18
+                    width: flick.width - 2 * x
                     active: root.s !== null
-                    sourceComponent: root.page === "gear" ? gearC : root.page === "sim" ? simC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
+                    sourceComponent: root.page === "gear" ? gearC : root.page === "week" ? weekC : root.page === "sim" ? simC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
                 }
                 Component { id: stepsC; StepsPage {} }
                 Component { id: gearC; GearPage {} }
+                Component { id: weekC; WeekPage {} }
                 Component { id: simC; SimPage {} }
                 Component { id: shopC; PatchPage { shopping: true } }
                 Component { id: talentsC; TalentsPage {} }
@@ -188,5 +106,14 @@ Rectangle {
             }
         }
     }
+    MouseArea { anchors.fill: parent; visible: root.peek; onClicked: root.peek = false }
+    Side {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        open: root.narrow ? root.peek : Store.sideOpen
+        width: open ? root.wide : root.closed
+        onToggled: root.narrow ? root.peek = !root.peek : Store.setSide(!Store.sideOpen)
+        onChosen: root.peek = false
+    }
+    HintCard {}
     Label { anchors.centerIn: parent; visible: root.s === null && Store.busy; text: "Looking for your character…"; color: Ui.subtext; font.pixelSize: 18 }
 }

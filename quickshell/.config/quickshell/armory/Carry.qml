@@ -15,16 +15,20 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             spacing: 10
-            Label { text: row.modelData.kind; color: Ui.subtext; Layout.preferredWidth: 110 }
+            Label { text: row.modelData.kind; color: Ui.subtext; Layout.preferredWidth: carry.width < 480 ? 74 : 110 }
             Repeater {
                 model: row.modelData.items
                 Icon {
+                    id: food
                     required property var modelData
+                    Hint { item: food.modelData }
                     source: modelData.icon ?? ""
                     size: carry.small ? 22 : 30
                 }
             }
-            Label { text: row.modelData.detail || row.modelData.items.map(i => i.name).join(" or "); font.bold: !carry.small; Layout.fillWidth: true }
+            Label { text: row.modelData.detail || row.modelData.items.map(i => i.name).join(" or "); font.bold: !carry.small; Layout.fillWidth: true
+                Hint { item: row.modelData.items[0] ?? null }
+            }
         }
     }
     Repeater {

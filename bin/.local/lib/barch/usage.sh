@@ -45,6 +45,7 @@ Desktop (through the bar):
                               top players of its spec, what to change first; mode: raid|mm|solo|2v2|3v3|blitz
   armory explain [<mode>]     the same told by Claude
   armory sim                  SimulationCraft over every set I can make of what I own, raid and Mythic+
+  armory week [--force]       reads the best of all 40 specs for the week (Tuesday, by itself) and what changed
   armory simc | addon         builds SimulationCraft or its newest source (after a patch) | puts its addon in the game
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file

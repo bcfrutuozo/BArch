@@ -16,6 +16,14 @@ ColumnLayout {
     spacing: 14
 
     Card {
+        readonly property var news: Store.week && Store.week.spec === Store.mySpec && Store.week.mode === page.s.mode ? Store.week.changes : []
+        visible: news.length > 0
+        title: "New this week among the best"
+        subtitle: "The heaviest changes since the last reset; the rest is in This week."
+        Changes { items: Store.week?.changes.slice(0, 3) ?? [] }
+    }
+
+    Card {
         title: page.s.set ? "What to do first" : "No gear seen yet"
         subtitle: page.s.set ? "From what matters most to what matters least." : ""
         Label {
@@ -47,6 +55,8 @@ ColumnLayout {
                     Label { text: step.modelData.title; font.bold: true; font.pixelSize: Ui.fontSize + 2; Layout.fillWidth: true }
                     Label { text: step.modelData.why; color: Ui.subtext; Layout.fillWidth: true }
                 }
+                Icon { visible: source !== ""; source: step.modelData.item?.icon ?? ""; size: 34 }
+                Hint { item: Store.goalOf(step.modelData.item ?? null, 0) }
             }
         }
     }
@@ -54,6 +64,7 @@ ColumnLayout {
     Card {
         visible: page.s.set !== null && page.stats.length > 0
         title: "Secondary stats"
+        stackBelow: 520
         subtitle: page.aim ? "Yours and, in gray, " + page.aim.who + ". Its order: " + page.stats.join(" > ") + "." : ""
         headerItems: Repeater {
             model: page.references.length > 1 ? page.references : []
@@ -67,7 +78,7 @@ ColumnLayout {
         }
         GridLayout {
             Layout.fillWidth: true
-            columns: 2
+            columns: page.width < 520 ? 1 : 2
             columnSpacing: 28
             rowSpacing: 12
             Repeater {
@@ -87,6 +98,7 @@ ColumnLayout {
 
     Card {
         title: "Full analysis"
+        stackBelow: 480
         subtitle: "Claude explains your spec in the patch and each step, only from what is in this sheet. Takes about 20 seconds."
         headerItems: UiButton {
             label: Store.telling ? "Writing…" : Store.told ? "Done" : "Explain"

@@ -40,6 +40,9 @@ FINE = 0.12
 GUESSES = 60                   # the best sets by the sum of their pieces are never lost in the first, noisy pass
 TURNS = 4000                   # and for the worth of the stats, which a target error makes ten times longer
 NOISY = {"dungeon": 3.0, "adds": 3.0}         # these vary far more: the same precision would take ten times as long
+CLOSE = 0.5                    # % of damage: sets closer than this are the same, and the one with fewer changes is told
+IDLE = 0.15                    # % a piece has to bring to be worth putting on
+TOP = 90                       # the guides' builds spend the points of this level
 TOO_LOW = 30                   # item levels under what is worn: not a candidate
 
 FIGHTS = [  # id, group, name, options
@@ -136,7 +139,7 @@ def with_bank(got: dict, bank: dict) -> dict:
     return got
 
 
-def from_items(cls: str, spec: str, race: str, items: list[dict], loadouts: list[dict]) -> dict:
+def from_items(cls: str, spec: str, race: str, items: list[dict], loadouts: list[dict], level: int = 90) -> dict:
     """The same out of the numbers of the combat log or the character page: what is worn, nothing in the bags."""
     worn = {}
     for i in items:
@@ -150,7 +153,7 @@ def from_items(cls: str, spec: str, race: str, items: list[dict], loadouts: list
         worn[slot] = {"slot": slot, "id": i["id"], "opts": o, "name": i.get("name", ""), "ilvl": i["ilvl"], "where": "worn"}
     active = next((l for l in loadouts if l.get("active")), loadouts[0] if loadouts else None)
     return {"class": cls.replace("-", "_"), "name": "", "worn": worn, "bags": [], "vault": [], "loadouts": [{**l, "from": "game"} for l in loadouts if l is not active],
-            "base": ["level=90", f"race={re.sub(r'[^a-z]+', '_', race.lower())}", f"spec={spec.replace('-', '_')}"] + ([f"talents={active['code']}"] if active else [])}
+            "base": [f"level={level}", f"race={re.sub(r'[^a-z]+', '_', race.lower())}", f"spec={spec.replace('-', '_')}"] + ([f"talents={active['code']}"] if active else [])}
 
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -300,6 +303,12 @@ def item_line(slot: str, i: dict) -> str:
     return f"{slot}=," + ",".join(f"{k}={v}" for k, v in i["opts"].items())
 
 
+def tip_of(i: dict) -> dict:
+    """What a tooltip needs to show this very piece."""
+    many = lambda k: [int(x) for x in i["opts"].get(k, "").split("/") if x and x != "0"]                           # noqa: E731
+    return {"id": i["id"], "bonus": many("bonus_id"), "ench": int(i["opts"].get("enchant_id", "0").split("/")[0]), "gems": many("gem_id"), "ilvl": i["ilvl"]}
+
+
 def changes(gear: dict, worn: dict) -> list[dict]:
     """What to put on and in place of what: a ring that only moved to the other hand is no change."""
     out = []
@@ -311,13 +320,13 @@ def changes(gear: dict, worn: dict) -> list[dict]:
             if i:
                 slot = next((s for s in worn if w and worn[s] is w), k)
                 out.append({"slot": LABEL.get(slot, k), "name": i["name"], "ilvl": i["ilvl"], "icon": i["use"]["icon"], "quality": i["use"]["quality"],
-                            "where": i["where"], "instead": w["name"] if w else "", "instead_ilvl": w["ilvl"] if w else 0})
+                            "where": i["where"], "tip": tip_of(i), "old": tip_of(w) if w else None, "instead": w["name"] if w else "", "instead_ilvl": w["ilvl"] if w else 0})
     return out
 
 
 def profile(got: dict, extra: list[str]) -> list[str]:
     worn = [item_line(s, i) for s, i in got["worn"].items()]
-    return [f'{got["class"]}="me"', *got["base"], "position=back", *extra, *worn]
+    return [f'{got["class"].replace("_", "")}="me"', *got["base"], "position=back", *extra, *worn]
 
 
 # ---- running ----
@@ -363,7 +372,7 @@ class Simulator:
             r = subprocess.run([str(self.exe), str(asked)], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=folder, check=False, **how)
             self.ran += 1 + len(more or {})
             if not told.exists():
-                why = [l for l in (r.stderr + r.stdout).split("\n") if "rror" in l]
+                why = [l for l in (r.stderr + r.stdout).split("\n") if "rror" in l or "Unknown option" in l]
                 raise ValueError("SimulationCraft: " + (why[0].strip()[:300] if why else f"exit {r.returncode}"))
             return json.loads(told.read_text(encoding="utf-8"))["sim"]
 
@@ -383,6 +392,12 @@ class Simulator:
 
 def damage(sim: dict) -> tuple[float, dict[str, float]]:
     return sim["players"][0]["collected_data"]["dps"]["mean"], {r["name"]: r["mean"] for r in (sim.get("profilesets") or {}).get("results", [])}
+
+
+def simplest(options: list[tuple[float, int, object]], same: float = CLOSE):
+    """Of [(damage, changes, what)], the one with fewest changes among those as good as the best."""
+    top = max(o[0] for o in options)
+    return min((o for o in options if o[0] >= top * (1 - same / 100)), key=lambda o: (o[1], -o[0]))
 
 
 def pct(new: float, old: float) -> float:
@@ -430,13 +445,32 @@ def one_fight(simulate, got: dict, pools: dict, unique: set, fight: tuple, extra
                 _, by = damage(simulate(lines + talk, error * rough, {f"s{n}": lift(g) or ["position=back"] for n, g in enumerate(best)}))
                 order = [int(n[1:]) for n, _ in sorted(by.items(), key=lambda x: -x[1])[:go_on]]
                 best = [best[n] for n in dict.fromkeys(order + (list(range(min(GUESSES, len(every)))) if best is every else []))]
-    # the best ones again, with the two best loadouts
+    # the best ones again, and what is worn, with the two best loadouts
+    if worn not in best:
+        best = [*best, worn]
     tell(f"{title}: the best again")
     last = {f"f{n}_{m}": [f"talents={l['code']}"] + [x for x in lift(g) if not x.startswith("talents=")] for n, g in enumerate(best) for m, l in enumerate(ranked[:2])}
     base, by = damage(simulate(lines, fine, last))
-    top = max(by, key=by.get)
-    n, m = map(int, top[1:].split("_"))
-    gear, build, dps = (best[n], ranked[m], by[top]) if by[top] > base else (worn, next(l for l in ranked if l["code"] == now), base)
+    mine = next(l for l in ranked if l["code"] == now)
+    options = [(base, 0, (worn, mine))]
+    for name, dps in by.items():
+        n, m = map(int, name[1:].split("_"))
+        options.append((dps, len(changes(best[n], worn)) + (ranked[m]["code"] != now), (best[n], ranked[m])))
+    dps, _, (gear, build) = simplest(options)
+    # pieces that came along without bringing anything stay off
+    slots = [k for k in dict.fromkeys(kind(s) for s in gear) if changes({s: i for s, i in gear.items() if kind(s) == k}, {s: i for s, i in worn.items() if kind(s) == k})]
+    back = lambda kinds: dressed({**{s: i for s, i in gear.items() if kind(s) not in kinds}, **{s: i for s, i in worn.items() if kind(s) in kinds}}, worn, unique)      # noqa: E731
+    without = {k: g for k in slots if (g := back([k]))}
+    if len(without) > 1:
+        code = [f"talents={build['code']}"]
+        wear = lambda g: code + [item_line(s, i) for s, i in g.items()]                                            # noqa: E731
+        ref, by = damage(simulate(lines + wear(gear), fine, {f"w{n}": wear(g) for n, g in enumerate(without.values())}))
+        idle = [k for n, k in enumerate(without) if pct(ref, by.get(f"w{n}", 0) or ref) < IDLE]
+        lean = back(idle) if idle else None
+        if lean:
+            _, by = damage(simulate(lines, fine, {"lean": wear(lean)}))
+            if by["lean"] >= dps * (1 - CLOSE / 100):
+                gear, dps = lean, by["lean"]
     final = profile({**got, "worn": gear, "base": [l for l in got["base"] if not l.startswith("talents=")] + [f"talents={build['code']}"]}, extra) + opts
     # what to drink, and what a point of each stat is worth now and in that set
     tell(f"{title}: consumables and stats")
@@ -450,7 +484,7 @@ def one_fight(simulate, got: dict, pools: dict, unique: set, fight: tuple, extra
     for (k, n), gain in single.items():
         if k == "vault":
             i = names[n]
-            ones.append({"slot": LABEL.get(i["slot"], k), "name": i["name"], "ilvl": i["ilvl"], "icon": i["use"]["icon"], "quality": i["use"]["quality"], "where": "vault", "gain": gain, "instead": worn[i["slot"]]["name"]})
+            ones.append({"slot": LABEL.get(i["slot"], k), "name": i["name"], "ilvl": i["ilvl"], "icon": i["use"]["icon"], "quality": i["use"]["quality"], "where": "vault", "tip": tip_of(i), "gain": gain, "instead": worn[i["slot"]]["name"]})
         elif len(diff := changes(alone[(k, n)], worn)) == 1:
             ones.append({**diff[0], "gain": gain})
     seen = {}
@@ -466,7 +500,8 @@ def one_fight(simulate, got: dict, pools: dict, unique: set, fight: tuple, extra
 
 def all_round(simulate, got: dict, extra: list[str], fights: list[dict]) -> dict:
     """The set that loses least over the fights of a group, for one who does not change gear at each pull."""
-    ways = {}
+    now = next((l.split("=", 1)[1] for l in got["base"] if l.startswith("talents=")), "")
+    ways = {"worn": {"_gear": got["worn"], "_talents": {"name": "The one in use", "code": now, "from": "game"}}}
     for f in fights:
         ways.setdefault(json.dumps([[s, i["opts"]] for s, i in f["_gear"].items()] + [f["_talents"]["code"]]), f)
     out = {}
@@ -480,8 +515,7 @@ def all_round(simulate, got: dict, extra: list[str], fights: list[dict]) -> dict
             _, by = damage(simulate(profile(got, extra) + opts, FINE * 1.5 * NOISY.get(f["id"], 1), {str(n): [f"talents={w['_talents']['code']}"] + [item_line(s, i) for s, i in w["_gear"].items()] for n, w in enumerate(ways.values())}))
             for n, w in enumerate(ways):
                 total[w] += pct(by[str(n)], f["worn"]) / len(inside)
-        w = max(total, key=total.get)
-        now = next((l.split("=", 1)[1] for l in got["base"] if l.startswith("talents=")), "")
+        w = simplest([(100 + v, len(changes(ways[k]["_gear"], got["worn"])) + (ways[k]["_talents"]["code"] != now), k) for k, v in total.items()])[2]
         out[group] = {"gain": round(total[w], 2), "changes": changes(ways[w]["_gear"], got["worn"]),
                       "talents": {**{k: ways[w]["_talents"][k] for k in ("name", "code", "from")}, "change": ways[w]["_talents"]["code"] != now}}
     return out
@@ -506,6 +540,8 @@ def source(who: str | None, spec: str | None, pasted: str = "") -> dict:
     s = armory.sheet(who, spec, "raid", False)
     who, spec = s["character"]["id"], s["spec"]
     cls = armory.slug(s["character"]["class"])
+    if armory.ROLE[(cls, spec)] == "healer":
+        raise ValueError("SimulationCraft only simulates damage: there is no simulation for healers; the other tabs work for them")
     at = {"who": who, "spec": spec, "class": cls, "guide": s["guide"], "saved": s["loadouts"]}
     if pasted:
         got = parse(pasted)
@@ -523,8 +559,8 @@ def source(who: str | None, spec: str | None, pasted: str = "") -> dict:
     worn = json.loads((armory.STATE / "sets.json").read_text(encoding="utf-8")).get(who, {}).get(f"{spec}/pve")
     if not worn:
         raise ValueError("nothing to simulate yet: do a pull with /combatlog, or paste the text of /simc")
-    return {**at, "from": "log", "at": worn["at"], "traits": worn.get("talents"),
-            "got": from_items(cls, spec, s["character"]["race"], worn["items"], s["loadouts"])}
+    return {**at, "from": worn["from"], "at": worn["at"], "traits": worn.get("talents"),
+            "got": from_items(cls, spec, s["character"]["race"], worn["items"], s["loadouts"], s["character"]["level"])}
 
 
 def summary(src: dict) -> dict:
@@ -540,8 +576,6 @@ def run(who: str | None, spec: str | None, pasted: str, only: list[str], say) ->
     began = time.time()
     say(0, 1, "reading the character")
     src = source(who, spec, pasted)
-    if armory.ROLE[(src["class"], src["spec"])] == "healer":
-        raise ValueError("SimulationCraft does not simulate healers")
     got = src["got"]
     simulate = Simulator()
     everything = [*got["worn"].values(), *got["bags"], *got["vault"]]
@@ -567,9 +601,10 @@ def run(who: str | None, spec: str | None, pasted: str, only: list[str], say) ->
         if used:
             got["loadouts"] += [{"name": "The active one on the official page", "code": now, "from": "game"}] if now else []
             got["base"], now = [*rest, f"talents={used}"], used
+    level = int(next((l.split("=")[1] for l in got["base"] if l.startswith("level=")), 90))
     loadouts = list({build(l["code"]): l for l in
-                     [*({**b, "from": "Method", "for": ("raid",) if "Raid" in b["name"] else ("mm",) if "Mythic" in b["name"] else ("raid", "mm")} for b in reversed(src["guide"].get("builds") or [])),
-                      *([{"name": "SimulationCraft's raid build", "code": season["talents"], "from": "SimulationCraft"}] if season.get("talents") else []),
+                     [*({**b, "from": "Method", "for": b["for"]} for b in reversed(src["guide"].get("builds") or []) if level >= TOP),
+                      *([{"name": "SimulationCraft's raid build", "code": season["talents"], "from": "SimulationCraft"}] if season.get("talents") and level >= TOP else []),
                       *got["loadouts"]] if build(l["code"]) != build(now)}.values())
     fights = [f for f in FIGHTS if not only or f[0] in only]
     parts, done = 5 * len(fights) + 1, 0

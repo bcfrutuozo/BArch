@@ -77,6 +77,9 @@ class Reading(unittest.TestCase):
         for bad in ("output", "input", "html", "region", "Me"):
             self.assertNotIn(bad, told)
 
+    def test_the_names_the_simulator_gives(self):
+        self.assertEqual(s.profile({**ready(), "class": "death_knight"}, [])[0], 'deathknight="me"')
+
     def test_exports(self):
         lua = 'BArchExportDB = {\n["Realm/Me/70"] = {\n["at"] = 5,\n["text"] = "a\\nb=\\"c\\"\\\\",\n["bank"] = "x",\n},\n["Realm/Me/65"] = {\n["at"] = 6,\n["text"] = "h",\n},\n}\n'
         self.assertEqual(s.exports(lua), {"Realm/Me/70": {"at": 5, "text": 'a\nb="c"\\', "bank": "x"}, "Realm/Me/65": {"at": 6, "text": "h"}})
@@ -143,6 +146,10 @@ class Sets(unittest.TestCase):
         got = ready(**made)
         self.assertIsNone(s.dressed(got["worn"], got["worn"], set()))
 
+    def test_few_changes_when_it_is_the_same(self):
+        self.assertEqual(s.simplest([(100.0, 0, "worn"), (100.3, 4, "four"), (100.2, 1, "one")])[2], "worn")
+        self.assertEqual(s.simplest([(100.0, 0, "worn"), (102.0, 4, "four"), (101.8, 1, "one")])[2], "one")
+
     def test_too_many_sets(self):
         ways = {"a": [0, 1, 2], "b": [0, 1, 2]}
         self.assertEqual(s.narrowed(ways, {("a", 1): 5, ("a", 2): -1, ("b", 1): 0, ("b", 2): 3}, 4), {"a": [0, 2], "b": [0, 1]})
@@ -187,6 +194,9 @@ class Season(unittest.TestCase):
             got = s.wow_simc.season_profile("demon-hunter", "havoc", Path(d))
             self.assertEqual((got["stats"]["Haste"], got["talents"], got["lines"]), (832, "X2", ["potion=p_2"]))
             self.assertEqual(s.wow_simc.season_profile("mage", "fire", Path(d)), {})
+            Path(d, "MID3").mkdir()                                                             # a new season without this spec
+            got = s.wow_simc.season_profile("demon-hunter", "havoc", Path(d))
+            self.assertEqual((got["stats"], got["talents"], got["lines"]), ({}, "", ["potion=p_2"]))
 
 
 if __name__ == "__main__":

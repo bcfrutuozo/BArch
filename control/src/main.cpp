@@ -9,6 +9,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 
@@ -23,6 +24,9 @@ int main(int argc, char *argv[]) {
     QGuiApplication::setApplicationName("BArch Control");
     QGuiApplication::setApplicationVersion("0.1.0");
     QGuiApplication::setDesktopFileName("barch-control");
+#ifdef Q_OS_WIN
+    QGuiApplication::setWindowIcon(QIcon(":/icons/barch-control.ico"));
+#endif
 
     appwindow::prepare();
     // the sections run the repo's scripts (video.py, books.py, barch)

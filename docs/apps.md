@@ -191,6 +191,15 @@ each spec are kept in `~/.local/state/barch/wow/sets.json`, so the raid advice s
 publishes a readable top 50 of raiders: there the lists are Method's and the counts are Mythic+'s, and the window says so.
 The secondary stats compare with either of two: SimulationCraft's own raid profile or the top 50 in Mythic+; the mode's comes first.
 
+**This week**: the game resets every Tuesday, and `agent/wow_week.py` then reads again what the best of all 40 specs play: the
+top 50 in Mythic+, Solo Shuffle, 2v2, 3v3 and Blitz, and for raid Method's guide and SimulationCraft's profile. The tab shows
+what changed since the week before (hero tree, talents, stats, pieces, enchantments, gems, consumables), the best of the spec now
+and how each spec moved among those of its role, for mine or any other of the game. Fewer than 8 of the 50 players changing
+their minds is not told. It also brings SimulationCraft up to date and simulates again the characters already simulated, saying
+when another set or build became the best. `barch-armory.timer` does it on Tuesdays at 15:30 UTC and after a boot, and a
+notification tells what changed in the specs I play; on Windows (and whenever it is late) the window does it on opening. It takes
+some ten minutes, one page a second to each site; 26 weeks stay in `~/.local/state/barch/wow/weeks/`. `barch armory week` runs it by hand.
+
 **Simulation** answers it with the character's own pieces, through [SimulationCraft](https://github.com/simulationcraft/simc)
 (GPL 3; `agent/wow_simc.py` fetches its official source and builds it in `~/.local/share/barch/simc`: `barch armory simc`, again
 after each patch). `agent/wow_sim.py` runs eight fights (raid: one target, movement, two targets, waves of adds; Mythic+: a
@@ -206,6 +215,12 @@ official Simulationcraft one and BArch Export (`agent/wow_addon`), which keeps i
 logout, the bank included once it was opened. Without them, **Paste /simc** takes the text from the clipboard, and with neither
 the simulation uses what was worn at the last pull, talents included, without the bags. The last result is kept in
 `~/.local/state/barch/wow/sim-*.json`; `barch armory sim` runs it from a terminal. SimulationCraft does not cover healers or PvP.
+
+The side bar has every character of the account with its portrait, the specs by their icons, the modes with the score of each and
+the raid progress. The arrow at its top closes it to a column of pictures (kept between runs); in a window narrower than 860
+pixels it is always closed and the arrow opens it over the page. Narrower than 760, the tabs become icons and the cards one
+column. The mouse over an item, a gem or a talent opens its tooltip: items from Wowhead with the exact piece's level, enchantment and gems,
+talents from murlok.io.
 
 The window is a program of its own, `barch-armory`, built with BArch Control (`barch control build`; on Windows
 `control\build-windows.bat`, which leaves **WoW Armory** in the Start menu), from the same pages on both systems. The game is

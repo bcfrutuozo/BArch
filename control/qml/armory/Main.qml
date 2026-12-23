@@ -6,7 +6,7 @@ import BArch.Armory
 Window {
     id: win
     property string where: ""
-    readonly property bool ready: !Store.busy && !Store.simReading          // --grab waits for it
+    readonly property bool ready: !Store.busy && !Store.simReading && !Store.weekReading && (Store.week !== null || Store.error !== "")          // --grab waits for it
 
     // another start of the program asks this one instead (appwindow.cpp)
     function summon(to) {
@@ -18,7 +18,7 @@ Window {
 
     title: "BArch Armory"
     width: 1280; height: 860
-    minimumWidth: 980; minimumHeight: 560
+    minimumWidth: 420; minimumHeight: 420
     visible: true
     color: view.color
     Component.onCompleted: view.open(where)

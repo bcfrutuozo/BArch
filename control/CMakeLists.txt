@@ -3,6 +3,9 @@
 # Quickshell types they use. See README.md.
 cmake_minimum_required(VERSION 3.24)
 project(barch-control VERSION 0.1.0 LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)          # the programs' icons (icons/*.rc)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -288,8 +291,8 @@ target_link_libraries(barch-control PRIVATE
 
 # ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
 barch_section(section_armory BArch.Armory armory
-    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml
-    PAGES ArmoryView.qml Bar.qml Carry.qml GearPage.qml Icon.qml Label.qml PatchPage.qml Picks.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml)
+    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml
+    PAGES ArmoryView.qml Bar.qml Carry.qml Changes.qml GearPage.qml Hint.qml HintCard.qml Icon.qml Label.qml PatchPage.qml Picks.qml Side.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml WeekPage.qml)
 qt_add_executable(barch-armory WIN32 src/armory/main.cpp)
 qt_add_qml_module(barch-armory
     URI BArch.ArmoryApp
@@ -300,6 +303,14 @@ qt_add_qml_module(barch-armory
 set_source_files_properties(qml/armory/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
 target_link_libraries(barch-armory PRIVATE appwindow Qt6::Qml
     compat_core compat_coreplugin compat_io compat_ioplugin section_armory section_armoryplugin)
+
+# their pictures: on Linux the desktop entries in ../apps, on Windows inside the program and on its window
+foreach(app IN ITEMS barch-control barch-armory)
+    qt_add_resources(${app} icon PREFIX /icons BASE icons FILES icons/${app}.ico)
+    if(WIN32)
+        target_sources(${app} PRIVATE icons/${app}.rc)
+    endif()
+endforeach()
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
 # SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.

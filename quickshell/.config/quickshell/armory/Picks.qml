@@ -18,6 +18,7 @@ ColumnLayout {
             required property int index
             Layout.fillWidth: true
             spacing: 10
+            Hint { item: Store.goalOf(row.modelData, Store.sheet?.set?.ilvl); ability: row.modelData.id ? "" : row.modelData.name }
             Icon { visible: (row.modelData.icon ?? "") !== ""; source: row.modelData.icon ?? ""; size: 28 }
             Label { text: row.modelData.name; font.bold: row.index === 0; Layout.fillWidth: true }
             Label { visible: (row.modelData.count ?? 0) > 0; text: row.modelData.count + "×"; color: Ui.subtext }

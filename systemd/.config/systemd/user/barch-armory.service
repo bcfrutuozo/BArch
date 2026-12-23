@@ -1,0 +1,11 @@
+# World of Warcraft resets on Tuesdays: what the best of every spec play is read again (agent/wow_week.py, docs/apps.md).
+# Nothing to do when this week is already kept; 75 = the sites cannot be reached now, or it is being read already.
+[Unit]
+Description=BArch Armory: the week's best of every WoW spec
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/barch armory week
+SuccessExitStatus=75
+Nice=19
+TimeoutStartSec=60min

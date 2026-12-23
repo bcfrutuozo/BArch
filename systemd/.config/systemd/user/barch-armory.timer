@@ -1,0 +1,11 @@
+# After the reset (15:00 UTC on Tuesdays), and a while after each boot for the weeks that began with the machine off or in Windows
+[Unit]
+Description=BArch Armory: every Tuesday after the reset
+
+[Timer]
+OnCalendar=Tue *-*-* 15:30:00 UTC
+OnBootSec=10min
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

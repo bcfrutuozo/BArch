@@ -34,16 +34,36 @@ armory_sim() {
     (.fights[] | "\(.name): \(.worn) -> \(.best) (\(.gain | sign)). \(set)"), (.rounded | to_entries[] | "one set for \(if .key == "mm" then "Mythic+" else "raid" end): \(.value.gain | sign). \(.value | set)")'
 }
 
+# the week of every spec (agent/wow_week.py); what changed for the ones I play is told once
+armory_week() {
+  local line out="" rc=0 news
+  [[ ${1:-} == "" || $1 == --force ]] || usage_error "armory week [--force]"
+  while IFS= read -r line; do
+    if [[ $(jq -r .type <<<"$line") == progress ]]; then [[ ! -t 2 ]] || jq -r '"\(.done)/\(.of) \(.text)"' <<<"$line" >&2; else out=$line; fi
+  done < <(python3 -I "$REPO/agent/wow_week.py" update ${1:+"$1"})
+  if [[ $(jq -r '.type // ""' <<<"$out") != "done" ]]; then
+    [[ $out != *"cannot be reached"* ]] || rc=75
+    die "$((rc ? rc : 1))" "$(jq -r '.error // "no answer"' <<<"${out:-null}")"
+  fi
+  news=$(jq -r '.news | join("\n")' <<<"$out")
+  if [[ $news && $(jq -r .new <<<"$out") == true ]]; then
+    "$REPO/bin/.local/bin/barch" notify "WoW: what changed this week" "$news" --app "BArch Armory" --action "Open=barch armory raid/week" >/dev/null || true
+  fi
+  show "$out" 'if .new then "week of \(.week) read" + (if .news == [] then ": nothing changed for the specs I play" else "\n" + (.news | join("\n")) end) else "week of \(.week): already kept" end'
+}
+
 cmd_armory() {
   local out rc=0 explain=0 mode exe
   case "${1:-}" in
     simc) python3 -I "$REPO/agent/wow_simc.py" update; return ;;
     addon) python3 -I "$REPO/agent/wow_simc.py" addon; return ;;
     sim) armory_sim; return ;;
+    week) armory_week "${2:-}"; return ;;
   esac
   [[ ${1:-} != explain ]] || { explain=1; shift; }
   mode=${1:-raid}
-  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon"
+  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)(/[a-z]+)?$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon|week"
+  mode=${mode%%/*}                                # the window also takes a tab: raid/week
   if [[ $explain == 1 ]]; then
     out=$(python3 -I "$REPO/agent/wow_armory.py" explain --mode "$mode") || rc=$?
     show "$out" 'if .ok then .text else .error end'

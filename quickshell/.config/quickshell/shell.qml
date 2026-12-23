@@ -227,10 +227,7 @@ ShellRoot {
 
           // apps abertos em cada workspace: id → [classes] (sem repetir), para os ícones
           property var apps: ({})
-          function iconFor(cls) {
-            const e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(cls) : null
-            return Quickshell.iconPath(e && e.icon ? e.icon : (cls || "").toLowerCase(), "application-x-executable")
-          }
+          function iconFor(cls) { return AppIcons.of(cls || "") }
           Process {
             id: wsAppsProc
             command: ["hyprctl", "clients", "-j"]

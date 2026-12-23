@@ -24,6 +24,7 @@ declare -A PACKAGES=(
   [calendar]=".config/khal"
   [audio]=".config/pipewire .config/wireplumber"
   [obs]=".local/share/applications/obs-stream.desktop .local/share/applications/obs-guitarra.desktop"
+  [apps]=".local/share/applications/barch-armory.desktop .local/share/applications/barch-control.desktop .local/share/icons/hicolor/scalable/apps/barch-armory.svg .local/share/icons/hicolor/scalable/apps/barch-control.svg"
   [clip]=".local/share/applications/barch-clip.desktop"
   [spotify]=".local/share/applications/spotify-launcher.desktop"
   [whatsapp]=".local/share/applications/barch-whatsapp.desktop"

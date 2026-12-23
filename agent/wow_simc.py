@@ -34,15 +34,17 @@ def binary() -> Path:
 
 
 def season_profile(cls: str, spec: str, folder: Path = HOME / "src/profiles") -> dict:
-    """SimulationCraft's own raid profile of the spec: {stats, talents, lines (consumables)}."""
+    """SimulationCraft's own raid profile of the spec: {stats, talents, lines (consumables)}. Not every spec has one of the
+    season yet: of an older one only the consumables serve."""
     title = lambda s: "_".join(w.capitalize() for w in re.split(r"[-_]", s))                                       # noqa: E731
     found = sorted(folder.glob(f"MID*/MID*_{title(cls)}_{title(spec)}.simc"), key=lambda p: int(re.search(r"MID(\d+)", p.name)[1]))
     if not found:
         return {}
     text = found[-1].read_text(encoding="utf-8")
     num = lambda n: int((re.search(rf"^# gear_{n}_rating=(\d+)", text, re.M) or [0, 0])[1])                       # noqa: E731
-    return {"stats": {"Critical Strike": num("crit"), "Haste": num("haste"), "Mastery": num("mastery"), "Versatility": num("versatility")},
-            "talents": (re.search(r"^talents=([\w/+=]+)$", text, re.M) or ["", ""])[1],
+    now = max(int(re.search(r"MID(\d+)", p.name)[1]) for p in folder.glob("MID*")) == int(re.search(r"MID(\d+)", found[-1].name)[1])
+    return {"stats": {} if not now else {"Critical Strike": num("crit"), "Haste": num("haste"), "Mastery": num("mastery"), "Versatility": num("versatility")},
+            "talents": "" if not now else (re.search(r"^talents=([\w/+=]+)$", text, re.M) or ["", ""])[1],
             "lines": re.findall(r"^((?:potion|flask|food|augmentation|temporary_enchant)=[\w:/]+)$", text, re.M)}
 
 

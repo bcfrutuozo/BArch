@@ -15,10 +15,7 @@ Item {
     implicitWidth: row.implicitWidth
     implicitHeight: Math.max(row.implicitHeight, 18)
 
-    function iconFor(cls) {
-        const e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(cls) : null
-        return Quickshell.iconPath(e && e.icon ? e.icon : (cls || "").toLowerCase(), "application-x-executable")
-    }
+    function iconFor(cls) { return AppIcons.of(cls || "") }
 
     WindowMenu { id: menu }
 

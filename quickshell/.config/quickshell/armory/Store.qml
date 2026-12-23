@@ -12,9 +12,9 @@ Singleton {
     property string spec: ""                         // empty: the one in use
     property string mode: "raid"
     readonly property var modes: [
-        { id: "raid", label: "Raid", icon: "󰞇" }, { id: "mm", label: "Mythic+", icon: "󰔛" },
-        { id: "solo", label: "Solo Shuffle", icon: "󰓥" }, { id: "2v2", label: "Arena 2v2", icon: "󰓥" },
-        { id: "3v3", label: "Arena 3v3", icon: "󰓥" }, { id: "blitz", label: "Blitz", icon: "󰓥" }
+        { id: "raid", label: "Raid", icon: "󰞇", tag: "Raid" }, { id: "mm", label: "Mythic+", icon: "󰔛", tag: "M+" },
+        { id: "solo", label: "Solo Shuffle", icon: "󰓥", tag: "Solo" }, { id: "2v2", label: "Arena 2v2", icon: "󰓥", tag: "2v2" },
+        { id: "3v3", label: "Arena 3v3", icon: "󰓥", tag: "3v3" }, { id: "blitz", label: "Blitz", icon: "󰓥", tag: "Blitz" }
     ]
     property var sheet: null
     property string error: ""
@@ -43,6 +43,7 @@ Singleton {
         if (store[what] === value) return
         store[what] = value
         if (what === "who") spec = ""
+        if (what !== "mode") watched = ""
         told = ""; toldError = ""
         tellAgain = false
         tell.running = false                         // Windows may let it finish: its answer is dropped below
@@ -88,6 +89,83 @@ Singleton {
     }
     function stopSim() { runSim.running = false }
 
+    // ---- the week (agent/wow_week.py) ----
+    property var week: null                          // {week, before, due, changes, sims, best, moves, specs...}
+    property string watched: ""                      // class/spec seen in This week; empty: mine
+    readonly property string mySpec: sheet ? sheet.character.class.toLowerCase().replace(/ /g, "-") + "/" + sheet.spec : ""
+    property var weekStep: null
+    property string weekError: ""
+    property bool weekTried: false                   // once for each time the program is open
+    property bool weekAgain: false
+    readonly property bool updating: runWeek.running
+    readonly property bool weekReading: readWeek.running
+    readonly property string weekly: Quickshell.env("BARCH_REPO") + "/agent/wow_week.py"
+    onSheetChanged: Qt.callLater(showWeek)             // mySpec follows the sheet, after this
+    function watch(id) { watched = id; showWeek() }
+    function showWeek() {
+        if (mySpec === "") return
+        if (readWeek.running) { weekAgain = true; return }
+        readWeek.command = ["python3", "-I", weekly, "show", "--mode", mode, "--spec", watched || mySpec]
+        readWeek.running = true
+    }
+
+    // ---- the window: the side bar open or closed, kept ----
+    property bool sideOpen: true
+    function setSide(open) { sideOpen = open; look.setText(JSON.stringify({ side: open })) }
+    FileView {
+        id: look
+        path: Quickshell.env("HOME") + "/.local/state/barch/wow/window.json"
+        blockLoading: true
+        printErrors: false
+    }
+    Component.onCompleted: { try { sideOpen = JSON.parse(look.text()).side !== false } catch (e) {} }
+
+    // ---- tooltips (Hint, HintCard) ----
+    property var hinted: null                        // the Hint under the mouse
+    property var tips: ({})                          // the items' already read
+    property var tipWanted: null
+    function hint(h) { hinted = h }
+    function unhint(h) { if (hinted === h) hinted = null }
+    function tipKey(i) { return JSON.stringify([i.id, i.bonus ?? [], i.ench ?? 0, i.gems ?? [], i.ilvl ?? 0]) }
+    // a piece worn, as a tooltip wants it
+    function pieceOf(it) { return it ? { id: it.id, bonus: it.bonus, ench: it.enchant, gems: it.gems, ilvl: it.ilvl } : null }
+    // one of a list: shown at the item level I wear, so that both can be compared
+    function goalOf(it, ilvl) { return it && it.id ? { id: it.id, ilvl: it.ilvl ?? ilvl ?? 0 } : null }
+    // the number of a consumable, gem or enchantment known only by its name
+    readonly property var named: {
+        const out = {}
+        for (const b of sheet?.carry ?? []) for (const k of b.list) for (const i of k.items) out[i.name] = i.id
+        for (const k in sheet?.best.gems ?? {}) for (const g of sheet.best.gems[k]) out[g.name] = g.id
+        return out
+    }
+    function fetchTip(i) {
+        if (tips[tipKey(i)]) return
+        tipWanted = i
+        if (!askTip.running) nextTip()
+    }
+    function nextTip() {
+        const i = tipWanted
+        tipWanted = null
+        if (!i || tips[tipKey(i)]) return
+        askTip.key = tipKey(i)
+        askTip.command = ["python3", "-I", script, "tip", "--ref", JSON.stringify(i)]
+        askTip.running = true
+    }
+    Process {
+        id: askTip
+        property string key: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = { error: "no answer" }
+                try { r = JSON.parse(text) } catch (e) {}
+                const all = Object.assign({}, store.tips)
+                all[askTip.key] = r
+                store.tips = all
+            }
+        }
+        onExited: Qt.callLater(store.nextTip)
+    }
+
     function when(epoch) {
         const min = Math.round((Date.now() / 1000 - epoch) / 60)
         return min < 2 ? "just now" : min < 90 ? min + " min ago" : min < 48 * 60 ? Math.round(min / 60) + " h ago" : Math.round(min / 1440) + " days ago"
@@ -105,6 +183,34 @@ Singleton {
             }
         }
         onExited: if (store.again) { store.again = false; Qt.callLater(() => store.load(false)) }
+    }
+    Process {
+        id: readWeek
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (store.weekAgain) return
+                try { store.week = JSON.parse(text) } catch (e) { return }
+                if (store.week.due && !store.weekTried) {         // the timer does it on Linux; Windows, and a week begun with the machine off, here
+                    store.weekTried = true
+                    store.weekError = ""
+                    runWeek.command = ["python3", "-I", store.weekly, "update"]
+                    runWeek.running = true
+                }
+            }
+        }
+        onExited: if (store.weekAgain) { store.weekAgain = false; Qt.callLater(store.showWeek) }
+    }
+    Process {
+        id: runWeek
+        stdout: SplitParser {
+            onRead: line => {
+                let e = null
+                try { e = JSON.parse(line) } catch (x) { return }
+                if (e.type === "progress") store.weekStep = e
+                else if (e.type === "error") store.weekError = "This week: " + e.error + "."
+            }
+        }
+        onExited: { store.weekStep = null; store.showWeek() }
     }
     FileView { id: paste; blockLoading: true; printErrors: false }
     Process {

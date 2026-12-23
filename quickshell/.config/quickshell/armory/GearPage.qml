@@ -23,21 +23,26 @@ ColumnLayout {
             color: Ui.raised
             border.width: 1
             border.color: Ui.surface
-            RowLayout {
+            GridLayout {
                 id: line
+                readonly property bool stacked: row.width < 640
+                columns: stacked ? 2 : 4
+                columnSpacing: 12
+                rowSpacing: 6
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
-                spacing: 12
-                Icon { source: row.it?.icon ?? ""; size: 44; edge: row.it ? page.quality[row.it.quality] ?? Ui.surface : Ui.surface }
+                Icon { source: row.it?.icon ?? ""; size: 44; edge: row.it ? page.quality[row.it.quality] ?? Ui.surface : Ui.surface; Hint { item: Store.pieceOf(row.it) } }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 5
                     spacing: 1
                     Label { text: row.modelData.label + (row.it ? "  ·  " + row.it.ilvl + (row.it.track ? "  ·  " + row.it.track[0] + " " + row.it.track[1] + "/" + row.it.track[2] : "") : ""); color: Ui.subtext; font.pixelSize: Ui.fontSize - 1 }
-                    Label { text: row.it ? row.it.name : "—"; font.bold: true; Layout.fillWidth: true }
+                    Label { text: row.it ? row.it.name : "—"; font.bold: true; Layout.fillWidth: true; Hint { item: Store.pieceOf(row.it) } }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 5
+                    Layout.column: line.stacked ? 1 : 2
+                    Layout.row: line.stacked ? 1 : 0
                     spacing: 2
                     Label {
                         readonly property var e: row.modelData.enchant ?? null
@@ -45,6 +50,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: !e ? "" : e.state === "missing" ? "No enchantment" : e.mine === "" ? "Enchantment optional" : e.mine.replace(/^Enchant [\w ]+? - /, "")
                         color: e ? page.mark[e.state] : Ui.subtext
+                        Hint { item: Store.goalOf(row.modelData.enchants.find(x => x.name === parent.e?.mine) ?? null, 0) }
                     }
                     Repeater {
                         model: row.modelData.gems ?? []
@@ -53,6 +59,7 @@ ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true
                             spacing: 6
+                            Hint { item: gem.modelData }
                             Icon { source: gem.modelData.icon; size: 18 }
                             Label { text: gem.modelData.name; color: page.mark[gem.modelData.state]; Layout.fillWidth: true }
                         }
@@ -62,7 +69,10 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 6
+                    Layout.column: line.stacked ? 1 : 3
+                    Layout.row: line.stacked ? 2 : 0
                     spacing: 10
+                    Hint { item: row.modelData.wanted === true ? null : Store.goalOf(row.goal, row.it?.ilvl) }
                     Label { visible: row.modelData.wanted === true; text: "Among the best"; color: Ui.green; Layout.fillWidth: true }
                     Icon { visible: row.modelData.wanted !== true && row.goal !== null; source: row.goal?.icon ?? ""; size: 32 }
                     ColumnLayout {

@@ -114,6 +114,31 @@ class Advice(unittest.TestCase):
         self.assertEqual([s["kind"] for s in self.told([item("neck", 1, track=["Myth", 2, 6])], w)], ["item"])
         self.assertEqual([s["kind"] for s in self.told([item("neck", 10, track=["Myth", 2, 6])], w)], ["upgrade"])
 
+    def test_guides_written_in_lines(self):
+        link = lambda n, x: f'<a href="https://www.wowhead.com/item={n}/x">{x}</a>'                                  # noqa: E731
+        stats = f'<div id="enchants"><h2>Enchants</h2></div><p><b>Boots: {link(1, "Dexterity")}</b></p> <p><strong>Weapon:</strong> {link(2, "Rite")} or {link(3, "Acuity")}</p><div class="guide-section-title" id="gems"><h2>Gems</h2></div>'
+        gear = f'<h3>Overall Best in Slot Gear for Me</h3><p>Note.</p><table><tr><td>Head</td><td>{link(4, "Helm")}</td><td>Boss</td></tr></table>'
+        got = a.read_method(stats, gear, "", "")
+        self.assertEqual({k: [i["name"] for i in v["best"] + v["other"]] for k, v in got["enchants"].items()}, {"Feet": ["Dexterity"], "Main Hand": ["Rite", "Acuity"]})
+        self.assertEqual([r["name"] for r in got["lists"]["all"]], ["Helm"])
+
+    def test_which_mode_a_build_is_for(self):
+        for name, want_ in (("Templar Single Target (Raid)", ["raid"]), ("Herald (Raid Cleave & Mythic+)", ["raid", "mm"]), ("Slayer - AoE / Mythic+", ["mm"]),
+                            ("Flameshaper ST", ["raid"]), ("Trickster M+", ["mm"]), ("Wildstalker", ["raid", "mm"])):
+            self.assertEqual(a.build_for(name), want_)
+
+    def test_tooltip_lines(self):
+        tip = ('<table><tr><td><!--n--><b class="q4">Helm</b><br><span class="q">Item Level <!--ilvl-->321</span><table><tr><td>Head</td><th><span class="q1">Plate</span></th></tr></table>'
+               '<span class="q2">+58 Haste &amp; more</span><div class="whtt-sellprice">Sell Price: <span class="moneygold">4</span></div>Requires Level 90<br>Radiance (0/5)</td></tr></table>')
+        got = a.tip_lines(tip)
+        self.assertEqual([(a.flat(x["left"]), a.flat(x["right"])) for x in got], [("Helm", ""), ("Item Level 321", ""), ("Head", "Plate"), ("+58 Haste & more", ""), ("Requires Level 90", ""), ("Radiance", "")])
+        self.assertEqual(got[0]["left"], '<font color="#a335ee"><b>Helm</b></font>')
+        self.assertIn("&amp;", got[3]["left"])
+
+    def test_abilities(self):
+        page = '<tr><td><div id="x"><img alt="i" src="u.jpg"> Judgment </div></td><td>Instant</td><td class="artifact">Judges the <b>target</b>.</td></tr><tr><th>Effect</th></tr>'
+        self.assertEqual(a.read_abilities(page), {"Judgment": {"icon": "u.jpg", "how": "Instant", "text": "Judges the target."}})
+
     def test_references(self):
         best, season = {"stats": {"Haste": {"rating": 900}}}, {"stats": {"Haste": 700}}
         self.assertEqual([(r["id"], r["stats"]) for r in a.references(best, season, "raid")], [("raid", {"Haste": 700}), ("mm", {"Haste": 900})])

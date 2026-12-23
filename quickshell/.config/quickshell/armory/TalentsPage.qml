@@ -8,7 +8,7 @@ ColumnLayout {
     id: page
     readonly property var s: Store.sheet
     readonly property var t: s.talents
-    readonly property var builds: (s.guide.builds ?? []).filter(b => s.mode === "raid" ? /Raid/.test(b.name) : s.mode === "mm" ? /Mythic/.test(b.name) : false)
+    readonly property var builds: (s.guide.builds ?? []).filter(b => b.for.includes(s.mode))
     property string copied: ""
     spacing: 14
 
@@ -57,7 +57,7 @@ ColumnLayout {
         title: "Most used talents"
         GridLayout {
             Layout.fillWidth: true
-            columns: 3
+            columns: Math.max(1, Math.floor(page.width / 250))
             columnSpacing: 18
             rowSpacing: 6
             Repeater {
@@ -68,6 +68,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     spacing: 8
+                    Hint { ability: tal.modelData.name }
                     Icon { source: tal.modelData.icon; size: 26 }
                     Label { text: tal.modelData.name; Layout.fillWidth: true }
                     Label { text: tal.modelData.count; color: Ui.subtext }

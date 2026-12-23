@@ -1,0 +1,11 @@
+# The picture and name of the BArch Control's window in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Control
+Comment=The system, the machine, the NAS and the media in one window
+Exec=barch control
+Icon=barch-control
+Terminal=false
+NoDisplay=true
+Categories=System;
+StartupWMClass=barch-control

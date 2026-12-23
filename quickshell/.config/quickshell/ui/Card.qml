@@ -7,6 +7,7 @@ Rectangle {
     id: card
     property string title: ""
     property string subtitle: ""
+    property int stackBelow: 0       // narrower than this, the header's buttons go under the title
     default property alias body: bodyLayout.data
     property alias headerItems: headerRow.data
 
@@ -21,14 +22,16 @@ Rectangle {
         id: col
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
         spacing: 10
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 10
+            columnSpacing: 10
+            rowSpacing: 8
+            columns: card.width < card.stackBelow ? 1 : 2
             visible: card.title !== "" || headerRow.children.length > 0
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-                Text { text: card.title; visible: text !== ""; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize + 1; font.bold: true }
+                Text { text: card.title; visible: text !== ""; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize + 1; font.bold: true; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 Text { text: card.subtitle; visible: text !== ""; color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 1; wrapMode: Text.Wrap; Layout.fillWidth: true }
             }
             RowLayout { id: headerRow; spacing: 6 }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2f63"/><stop offset="1" stop-color="#1b1830"/></linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9a4ff"/><stop offset="1" stop-color="#7a4fd6"/></linearGradient>
+    <linearGradient id="au" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7a0"/><stop offset="1" stop-color="#e0a437"/></linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)"/>
+  <path d="M64 22c12 8 24 11 37 11v31c0 22-15 36-37 45-22-9-37-23-37-45V33c13 0 25-3 37-11z" fill="url(#sh)" stroke="url(#au)" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M64 22v87c22-9 37-23 37-45V33c-13 0-25-3-37-11z" fill="#1b1830" opacity=".18"/>
+  <path d="M64 34l7 9v35H57V43z" fill="#f8f8f2"/><path d="M64 34l7 9v35h-7z" fill="#c9cbe0"/>
+  <rect x="45" y="76" width="38" height="7" rx="3.500" fill="url(#au)"/>
+  <rect x="60" y="83" width="8" height="12" fill="#5a3b1c"/><circle cx="64" cy="98" r="5" fill="url(#au)"/>
+</svg>

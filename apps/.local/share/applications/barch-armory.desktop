@@ -1,0 +1,11 @@
+# The picture and name of the WoW Armory's window in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=WoW Armory
+Comment=My World of Warcraft character against the best of its spec
+Exec=barch armory
+Icon=barch-armory
+Terminal=false
+NoDisplay=true
+Categories=Game;
+StartupWMClass=barch-armory

@@ -28,7 +28,7 @@ ColumnLayout {
         subtitle: page.s.mode === "raid" ? "The first is the raid guide's; the numbers are the top 50's in Mythic+." : "How many of the top 50 use each (rings count twice)."
         GridLayout {
             Layout.fillWidth: true
-            columns: 2
+            columns: page.width < 560 ? 1 : 2
             columnSpacing: 28
             rowSpacing: 16
             Repeater {
@@ -39,7 +39,7 @@ ColumnLayout {
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
                     title: modelData.group === "Rings" ? "Rings" : modelData.label
-                    items: modelData.enchants.map(e => ({ name: e.name.replace(/^Enchant [\w ]+? - /, ""), count: e.count }))
+                    items: modelData.enchants.map(e => ({ name: e.name.replace(/^Enchant [\w ]+? - /, ""), count: e.count, id: e.id }))
                 }
             }
         }
@@ -79,7 +79,7 @@ ColumnLayout {
                     Icon { source: other.modelData.icon; size: 26 }
                     Label { text: other.modelData.name; font.bold: true }
                 }
-                Carry { Layout.fillWidth: true; Layout.leftMargin: 36; bag: other.modelData; small: true }
+                Carry { Layout.fillWidth: true; Layout.leftMargin: page.width < 560 ? 0 : 36; bag: other.modelData; small: true }
             }
         }
     }
