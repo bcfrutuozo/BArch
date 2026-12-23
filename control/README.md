@@ -119,8 +119,8 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   again (`docs/theme.md`). The choice is made in the **Look** section (`qml/ThemePage.qml`, `qml/WallpaperPage.qml`,
   `src/machine/lookmodel.*`).
 - `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the
-  bar's robot of `quickshell/claude` (`docs/bar.md`). The robot is in the taskbar's ink, Fluent's caution yellow from
-  70 % and critical red from 90 % of any limit; its tooltip has the session and the week; a click opens
+  bar's robot of `quickshell/claude` (`docs/bar.md`). The robot has the bar's color (`levels.h`: green to
+  red as the five-hour window goes, red from 90 % of any limit, in the palette of the mode); its tooltip has the session and the week; a click opens
   `qml/claude/Panel.qml` above it (each limit with its reset, the plan, where the week went, extra usage). The panel is
   Windows 11's own look, not the bar's palette: a flyout like the volume and network ones (WinUI's sizes and colors,
   Segoe UI Variable and Segoe Fluent Icons, the system's light or dark and its accent, `look.h`), on the solid
@@ -133,7 +133,9 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
 - `src/inboxtray/` (`barch-inbox`, Windows, a Widgets tray icon, no QML): what waits for a decision in the music and
   video pipelines, the music and video lines of the bar's Inbox (`quickshell/inbox`, `docs/bar.md`): the music review
   queue, the library albums to decide, the dub jobs in review; and the Scimitar's battery from `mouse.json`, one thing
-  to do at 20% or under, always in the menu, with a warning at 20% and at 10% once each per discharge. The total on the accent over inbox-arrow-down, only while
+  to do at 20% or under, always in the menu, with a warning at 20% and at 10% once each per discharge.
+  The mouse also has its own icon while it answers, in the color of its battery as in the bar (faded asleep, a bolt on the cable;
+  a click opens the Keys page). The total on the accent over inbox-arrow-down, only while
   there is something; the tooltip lists each source, a click opens BArch Control on the first one with something (the
   menu on any), and a notification says what grew. Every two minutes with `music.json` and `video.json` (read each
   time); `inbox.h` is the counting, covered by `tests/test_inbox.cpp`. The first run registers it at logon (**Start

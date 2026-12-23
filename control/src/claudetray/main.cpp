@@ -1,11 +1,12 @@
 // barch-claude (Windows): the Claude plan's usage in the tray, as the bar's robot shows it on Linux
-// (quickshell/claude/ClaudeUsage.qml). The icon is the same robot, in the taskbar's ink, Fluent's caution yellow from
-// 70 % and its critical red from 90 % (of any limit), the five-hour window in its tooltip; a click opens the panel
+// (quickshell/claude/ClaudeUsage.qml). The icon is the same robot in the same color (levels.h: green to red as the
+// five-hour window goes, red from 90 % of any limit), the window in its tooltip; a click opens the panel
 // (qml/claude/Panel.qml) with each limit, when it resets, the plan and where the week went. Every five minutes, and on
 // open when the last answer is older than a minute. Unlike the bar, the panel is Windows 11's own look (look.h): a
 // flyout over the tray in the system's mode and accent, Segoe UI Variable.
 //
 //   barch-claude          with one already running, opens its panel
+#include "levels.h"
 #include "look.h"
 #include "model.h"
 #include "usage.h"
@@ -16,7 +17,6 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include <QMenu>
-#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -38,28 +38,12 @@ constexpr const wchar_t *kClass = L"BArchClaudeSignal";
 constexpr const char *kRun = R"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)";
 constexpr const char *kRunName = "BArchClaude";
 
-// the bar's robot: in the taskbar's ink, yellow from 70 % and red from 90 % of any limit; faded without an answer
-QIcon drawIcon(const QVariantMap &u, bool ok) {
-    const int lv = claude::level(u["worst"].toDouble());
-    const bool dark = !SystemLook::lightTaskbar();
-    QColor ink = lv == 2 ? SystemLook::critical(dark) : lv == 1 ? SystemLook::caution(dark) : QColor(dark ? "#ffffff" : "#1b1b1b");
+// the bar's robot in the bar's color: green with the five-hour window untouched, yellow half way, red near its end or
+// once any limit passes 90 %; the taskbar's ink, faded, without an answer
+QIcon drawIcon(const QVariantMap &u, bool ok, const levels::Tones &tones) {
+    QColor ink = u.contains("session") ? levels::color(claude::left(u), tones) : QColor(SystemLook::lightTaskbar() ? "#1b1b1b" : "#ffffff");
     if (!ok) ink.setAlphaF(0.45);
-    const QString robot = QString::fromUcs4(U"\U000F06A9");
-    QIcon icon;
-    for (int size : {16, 20, 24, 32, 40, 48, 64}) {
-        QPixmap pm(size, size);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        p.setRenderHint(QPainter::TextAntialiasing);
-        QFont f("Symbols Nerd Font");
-        f.setPixelSize(qRound(size * 0.92));
-        p.setFont(f);
-        p.setPen(ink);
-        p.drawText(pm.rect(), Qt::AlignCenter, robot);
-        p.end();
-        icon.addPixmap(pm);
-    }
-    return icon;
+    return levels::icon(U'\U000F06A9', ink);
 }
 
 QString remaining(const QVariantMap &l, double checkedAt) {
@@ -129,8 +113,9 @@ int main(int argc, char *argv[]) {
     QObject::connect(refresh, &QAction::triggered, [&] { model.refresh(true); });
     QObject::connect(quit, &QAction::triggered, &app, &QApplication::quit);
 
+    levels::Tones tones = levels::read(!SystemLook::lightTaskbar());
     const auto paint = [&] {
-        tray.setIcon(drawIcon(model.usage(), model.usage().contains("session") && model.error().isEmpty()));
+        tray.setIcon(drawIcon(model.usage(), model.usage().contains("session") && model.error().isEmpty(), tones));
         tray.setToolTip(tooltip(model));
     };
     QObject::connect(&model, &UsageModel::changed, paint);
@@ -209,6 +194,15 @@ int main(int argc, char *argv[]) {
     QObject::connect(&every, &QTimer::timeout, [&] { model.refresh(true); });
     every.start(5 * 60 * 1000);
     QTimer::singleShot(1500, [&] { model.refresh(true); });
+    // the palette: theme.json is written after Windows says the mode changed, and with another choice in Look
+    QTimer theme;
+    QObject::connect(&theme, &QTimer::timeout, [&] {
+        const levels::Tones now = levels::read(!SystemLook::lightTaskbar());
+        if (now == tones) return;
+        tones = now;
+        paint();
+    });
+    theme.start(3000);
     // the "resets in" of the tooltip moves on between answers
     QTimer tick;
     QObject::connect(&tick, &QTimer::timeout, [&] { tray.setToolTip(tooltip(model)); });

@@ -20,9 +20,6 @@ public:
 
     // the taskbar's mode (the tray icon's ink), which may differ from the apps'
     static bool lightTaskbar();
-    // Fluent's caution and critical colors, for the panel and the tray icon
-    static QColor caution(bool dark) { return dark ? QColor("#fce100") : QColor("#9d5d00"); }
-    static QColor critical(bool dark) { return dark ? QColor("#ff99a4") : QColor("#c42b1c"); }
 
     // reads the mode and the accent again, and gives the window DWM's frame for them
     void refresh();

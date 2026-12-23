@@ -4,11 +4,13 @@
 // barch-lightsd last read it, mousestate.h). A tray icon with the total, only while there is something
 // (inbox-arrow-down in the taskbar's ink, the count on the accent); its tooltip lists each source, a click opens BArch
 // Control on the first one, the menu on any (the battery is always there); a notification says what grew, and when the
-// battery reaches 20 % and 10 %. Asks every two minutes with the URLs and tokens of ~/.config/barch/music.json and
+// battery reaches 20 % and 10 %. The mouse has an icon of its own while it answers, in the color of its battery (levels.h,
+// the bar's), with a bolt on its cable. Asks every two minutes with the URLs and tokens of ~/.config/barch/music.json and
 // video.json (read again each time); a NAS asleep only leaves the icon as it was.
 //
 //   barch-inbox          with one already running, asks again now
 #include "inbox.h"
+#include "levels.h"
 #include "look.h"
 
 #include <QAction>
@@ -150,6 +152,33 @@ int main(int argc, char *argv[]) {
         tray.setVisible(total > 0);          // as the bar's: only while there is something
     };
 
+    // the mouse, as the bar's widget: while it answers, or sleeps with the last level it said (faded)
+    QSystemTrayIcon mouseTray;
+    mouseTray.setContextMenu(&menu);
+    int mouseLevel = -1;
+    QString mouseDrawn;
+    const auto paintMouse = [&] {
+        const mousestate::State s = mousestate::read();
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        const bool cable = s.link == "cable", asleep = s.link == "asleep";
+        if (s.link == "receiver" && s.battery >= 0) mouseLevel = s.battery;
+        const bool on = mousestate::fresh(s, now) && (cable || (mouseLevel >= 0 && (asleep || s.link == "receiver")));
+        if (on) {
+            const levels::Tones t = levels::read(!SystemLook::lightTaskbar());
+            QColor ink = cable ? t.green : levels::color(mouseLevel, t);
+            if (asleep) ink.setAlphaF(0.45);
+            const QString drawn = ink.name(QColor::HexArgb) + (cable ? "+" : "");
+            if (drawn != mouseDrawn) mouseTray.setIcon(levels::icon(U'\U000F037D', ink, cable));
+            mouseDrawn = drawn;
+            const QString last = (cable || asleep) && mouseLevel >= 0 ? QString(" (last %1%)").arg(mouseLevel) : QString();
+            mouseTray.setToolTip("Scimitar: " + mousestate::describe(s, now) + last);
+        }
+        if (mouseTray.isVisible() != on) mouseTray.setVisible(on);
+    };
+    QObject::connect(&mouseTray, &QSystemTrayIcon::activated, [&](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger) openPage("machine/keys");
+    });
+
     // one round: the three answers, then the icon; a source that does not answer keeps its last count
     int pending = 0;
     QList<inbox::Source> round;
@@ -228,6 +257,10 @@ int main(int argc, char *argv[]) {
     CreateWindowExW(0, kClass, L"", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr);
 
     paint();
+    paintMouse();
+    QTimer mouseEvery;          // a small file: the cable, the level and the palette show within seconds
+    QObject::connect(&mouseEvery, &QTimer::timeout, [&] { paintMouse(); });
+    mouseEvery.start(3000);
     QTimer every;
     QObject::connect(&every, &QTimer::timeout, [&] { refreshNow(); });
     every.start(2 * 60 * 1000);

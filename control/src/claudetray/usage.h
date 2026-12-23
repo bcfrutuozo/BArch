@@ -90,7 +90,9 @@ inline QVariantMap view(const QJsonObject &oauth, const QJsonObject &d, const QD
     return out;
 }
 
-// the level of a percentage: 0 normal, 1 from 70 %, 2 from 90 %
-inline int level(double percent) { return percent >= 90 ? 2 : percent >= 70 ? 1 : 0; }
+// what the icon's color stands for: how much of the five-hour window is left, nothing once any limit passes 90 %
+inline double left(const QVariantMap &u) {
+    return u["worst"].toDouble() >= 90 ? 0 : 100 - u["session"].toMap()["percent"].toDouble();
+}
 
 }  // namespace claude

@@ -1,3 +1,4 @@
+#include "levels.h"
 #include "usage.h"
 
 #include <QJsonDocument>
@@ -38,7 +39,7 @@ int main() {
         CHECK(scoped.size() == 1 && scoped[0].toMap()["label"] == "Fable");
         CHECK(scoped[0].toMap()["allowance_percent_of_weekly"].toInt() == 20);
         CHECK(!scoped[0].toMap()["resets_in_s"].isValid());
-        CHECK(v["worst"].toDouble() == 91 && claude::level(v["worst"].toDouble()) == 2);
+        CHECK(v["worst"].toDouble() == 91 && claude::left(v) == 0);
         const auto b = v["breakdown"].toList();
         CHECK(b.size() == 2 && b[1].toMap()["name"] == "chat");
         CHECK(v["extra_usage"].toMap()["enabled"].toBool() && v["extra_usage"].toMap()["used"].toDouble() == 3.5);
@@ -50,13 +51,19 @@ int main() {
         CHECK(v["session"].toMap()["percent"].toDouble() == 75);
         CHECK(v["session"].toMap()["resets_in_s"].toLongLong() == 3600);
         CHECK(v["week"].toMap()["percent"].toDouble() == 30);
-        CHECK(claude::level(v["worst"].toDouble()) == 1);
+        CHECK(claude::left(v) == 25);
         CHECK(!v.contains("extra_usage"));
     }
     {   // nothing known: no session, no week
         const auto v = claude::view(QJsonObject{}, QJsonObject{}, now);
         CHECK(!v.contains("session") && v["limits"].toList().isEmpty() && v["worst"].toDouble() == 0);
     }
-    CHECK(claude::level(69.9) == 0 && claude::level(70) == 1 && claude::level(90) == 2);
+    {   // the bar's colors: the palette's three, and between them
+        const levels::Tones t = levels::tones(json(R"({"colors": {"green": "#00ff00", "yellow": "#ffff00", "red": "#ff0000"}})"), true);
+        CHECK(levels::color(100, t) == QColor("#00ff00") && levels::color(57.5, t) == QColor("#ffff00"));
+        CHECK(levels::color(15, t) == QColor("#ff0000") && levels::color(0, t) == QColor("#ff0000"));
+        CHECK(levels::color(78.75, t) == QColor("#80ff00"));
+        CHECK(levels::tones(QJsonObject{}, true).green == QColor("#50fa7b") && levels::tones(QJsonObject{}, false).red == QColor("#d20f39"));
+    }
     return failed ? 1 : 0;
 }
