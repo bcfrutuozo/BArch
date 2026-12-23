@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))       # python3 -I leaves it out
 import wow_place  # noqa: E402
+import wow_simc  # noqa: E402
 
 GAME = wow_place.game_dir()
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "barch/wow"
@@ -311,13 +312,14 @@ def from_log(line: str) -> dict | None:
     gear = next((lists_of(p) for p in parts if re.match(r"\[\(\d+,\d+,\(", p)), None)
     if gear is None:
         return None
+    talents = next((lists_of(p) for p in parts if re.match(r"\[\(\d+,\d+,\d+\)", p)), [])
     items = []
     for key, at, *_ in SLOTS:
         if at < len(gear) and gear[at][0]:
             number, ilvl, ench, bonus, gems = gear[at][:5]
             items.append({"slot": key, "id": number, "ilvl": ilvl, "enchant": ench[0] if ench else 0, "bonus": bonus,
                           "gems": gems[0::2], "empty": 0})
-    return {"guid": m[1], "spec": n[-1], "items": items,
+    return {"guid": m[1], "spec": n[-1], "items": items, "talents": [t[1:3] for t in talents],
             "stats": {"Critical Strike": n[-13], "Haste": n[-8], "Mastery": n[-6], "Versatility": n[-3]}}
 
 
@@ -451,7 +453,19 @@ def tier_of(items: list[dict], best: dict) -> dict:
     return {"wanted": name or "Class set", "have": len(on), "lack": [label for n, label in group.values() if n in slots and n not in on]}
 
 
-def steps(rows: list[dict], stats: dict, best: dict, tier: dict, mode: str) -> list[dict]:
+def references(best: dict, season: dict, mode: str) -> list[dict]:
+    """What to compare the secondary stats with. Nobody publishes a top 50 of raiders: in raid it is the profile SimulationCraft ships."""
+    top = {k: v["rating"] for k, v in (best.get("stats") or {}).items()}
+    raid = season.get("stats") or {}
+    if mode in PVP:
+        out = [{"id": mode, "label": MODES[mode], "who": "the average of the top 50", "stats": top}]
+    else:
+        out = [{"id": "raid", "label": "Raid", "who": "SimulationCraft's raid profile", "stats": raid},
+               {"id": "mm", "label": "Mythic+", "who": "the average of the top 50 in Mythic+", "stats": top}]
+    return [r for r in out if any(r["stats"].values())]
+
+
+def steps(rows: list[dict], stats: dict, best: dict, tier: dict, mode: str, season: dict | None = None) -> list[dict]:
     """What to do, the cheapest and heaviest first: [{kind, title, why, slot}]."""
     out = []
     who = "of the top 50 in Mythic+" if mode == "raid" else "of the top 50"             # nobody publishes a top 50 of raiders
@@ -501,13 +515,15 @@ def steps(rows: list[dict], stats: dict, best: dict, tier: dict, mode: str) -> l
     if raise_:
         out.append({"kind": "upgrade", "p": 65, "slot": "", "title": "Upgrade these pieces", "why": ", ".join(x for *_, x in sorted(raise_)) + "."})
     # the balance of the secondary stats, by share: the totals grow with the gear
-    want = {k: v["rating"] for k, v in best.get("stats", {}).items()}
+    aim = references(best, season or {}, mode)
+    aim = next((r for r in aim if r["id"] == mode), aim[0] if aim else {"stats": {}, "who": ""})
+    want = aim["stats"]
     if stats and sum(want.values()) and sum(stats.values()):
         gap = {k: want.get(k, 0) / sum(want.values()) - stats.get(k, 0) / sum(stats.values()) for k in STATS}
         low, over = max(gap, key=gap.get), min(gap, key=gap.get)
         if gap[low] >= 0.1:
-            out.append({"kind": "stats", "p": 72, "slot": "", "title": f"Too little {low}, too much {over}",
-                        "why": f"You: {stats.get(low, 0)} and {stats.get(over, 0)}. The average {who}: {want.get(low, 0)} and {want.get(over, 0)}. Prefer pieces with {low}."})
+            out.append({"kind": "stats", "p": 15, "slot": "", "title": f"Too little {low}, too much {over}",
+                        "why": f"You: {stats.get(low, 0)} and {stats.get(over, 0)}. {aim['who'][0].upper() + aim['who'][1:]}: {want.get(low, 0)} and {want.get(over, 0)}. Between two pieces of the same level, prefer {low}."})
     out.sort(key=lambda s: -s["p"])
     return [{k: v for k, v in s.items() if k != "p"} for s in out]
 
@@ -654,7 +670,7 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         cls = c["class"]["slug"]
         sets = [{"spec": c["spec"]["slug"], "at": c["lastUpdatedTimestamp"]["epoch"] // 1000, "from": "site", "items": name_items(from_page(c), pool), "stats": page_stats(c)}]
         if log and slug(log["name"]) == name and SPECS.get(log["spec"], ("",))[0] == cls:
-            sets.append({"spec": SPECS[log["spec"]][1], "at": log["at"], "from": "log", "items": name_items(log["items"], pool), "stats": log["stats"]})
+            sets.append({"spec": SPECS[log["spec"]][1], "at": log["at"], "from": "log", "items": name_items(log["items"], pool), "stats": log["stats"], "talents": log["talents"]})
         for s in sets:
             s["kind"] = kind_of(s["items"])
         now = max(sets, key=lambda s: s["at"])["spec"]
@@ -693,6 +709,7 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
     ranks = read_meta(meta) if meta else []
     ratings = c.get("pvp", {}).get("ratings", {})
     shuffle = [s for s in ratings.get("shuffle", {}).get("specs", []) if s["specialization"]["slug"] == spec]
+    season = wow_simc.season_profile(cls, spec)
     talents = compare_talents(next((s for s in c["specs"] if s["id"] == spec), None), best)
     return {
         "ok": True, "mode": mode, "spec": spec, "role": role, "characters": everyone,
@@ -704,11 +721,13 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
                                 for r in c.get("pve", {}).get("raids", [])][-3:]},
         "specs": [{"id": s["id"], "name": s["name"], "icon": s["icon"]["url"]} for s in c["specs"]],
         "set": {"at": worn["at"], "from": worn["from"], "ilvl": level(items), "stats": worn["stats"]} if worn else None,
-        "rows": rows, "steps": steps(rows, worn["stats"], best, tier, mode) if worn else [], "tier": tier,
+        "rows": rows, "steps": steps(rows, worn["stats"], best, tier, mode, season) if worn else [], "references": references(best, season, mode), "tier": tier,
         "best": {k: best.get(k) for k in ("stats", "order", "gems", "embellishments", "races", "updated", "rating")},
         "talents": talents, "guide": {k: guide.get(k) for k in ("date", "patch", "order", "gems", "consumables", "strengths", "weaknesses", "changes", "talents", "tier", "builds")},
         "carry": [{**{k: b[k] for k in ("id", "list", "notes")}, "name": s["name"], "icon": s["icon"]["url"]} for b in carry for s in c["specs"] if s["id"] == b["id"]],
         "leading": leading,
+        "loadouts": [{"name": f"Loadout {n} ({(l.get('heroTalentTree') or {}).get('name', '')})", "code": l.get("talentLoadoutCode", ""), "active": l.get("active", False)}
+                     for n, l in enumerate(next((s for s in c["specs"] if s["id"] == spec), {}).get("loadouts", []), 1) if l.get("talentLoadoutCode")],
         "rank": {"place": ranks.index(pretty) + 1, "of": len(ranks), "first": ranks[:3], "in": MODES["mm" if mode == "raid" else mode]} if pretty in ranks else None,
         "sources": [u for u, ok in ((f"https://murlok.io/{cls}/{spec}/{bracket}", best), (base, guide)) if ok]}
 

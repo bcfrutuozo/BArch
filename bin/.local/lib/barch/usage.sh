@@ -44,6 +44,8 @@ Desktop (through the bar):
   armory [<mode>]             BArch Armory (Windows too): my World of Warcraft character against the
                               top players of its spec, what to change first; mode: raid|mm|solo|2v2|3v3|blitz
   armory explain [<mode>]     the same told by Claude
+  armory sim                  SimulationCraft over every set I can make of what I own, raid and Mythic+
+  armory simc | addon         builds SimulationCraft or its newest source (after a patch) | puts its addon in the game
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file
                               next to the original, or over it with the original in the trash)

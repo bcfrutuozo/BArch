@@ -40,6 +40,8 @@ C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-sy
 C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml\armory --qmldir ..\quickshell\.config\quickshell\armory --qmldir ..\quickshell\.config\quickshell\ui build\windows\dist\barch-armory.exe || exit /b 1
 rem barch-claude: the same Qt next to it, plus Widgets (its tray icon)
 C:\Qt\6.10.3\msvc2022_64\bin\windeployqt.exe --release --no-translations --no-system-d3d-compiler --no-opengl-sw --qmldir qml\claude build\windows\dist\barch-claude.exe || exit /b 1
+rem SimulationCraft for the Armory (agent\wow_simc.py): its newest source, built only when it changed; the rest works without it
+python -X utf8 ..\agent\wow_simc.py update || echo warning: SimulationCraft was not built, the Armory's Simulation tab stays off
 rem the Start menu entries for BArch Control and the Armory (rewritten each build: follows the repo wherever it is)
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs')+'\BArch Control.lnk'); $s.TargetPath='%~dp0build\windows\dist\barch-control.exe'; $s.WorkingDirectory='%~dp0build\windows\dist'; $s.Description='BArch Control'; $s.Save()" || exit /b 1
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs')+'\WoW Armory.lnk'); $s.TargetPath='%~dp0build\windows\dist\barch-armory.exe'; $s.WorkingDirectory='%~dp0build\windows\dist'; $s.Description='WoW Armory'; $s.Save()" || exit /b 1

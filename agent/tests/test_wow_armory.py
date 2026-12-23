@@ -114,12 +114,18 @@ class Advice(unittest.TestCase):
         self.assertEqual([s["kind"] for s in self.told([item("neck", 1, track=["Myth", 2, 6])], w)], ["item"])
         self.assertEqual([s["kind"] for s in self.told([item("neck", 10, track=["Myth", 2, 6])], w)], ["upgrade"])
 
+    def test_references(self):
+        best, season = {"stats": {"Haste": {"rating": 900}}}, {"stats": {"Haste": 700}}
+        self.assertEqual([(r["id"], r["stats"]) for r in a.references(best, season, "raid")], [("raid", {"Haste": 700}), ("mm", {"Haste": 900})])
+        self.assertEqual([r["id"] for r in a.references(best, {}, "raid")], ["mm"])            # the simulator is not on this machine
+        self.assertEqual([r["id"] for r in a.references(best, season, "2v2")], ["2v2"])
+
     def test_gems_and_stats(self):
         best = {"gems": {"Eversong Diamond": [{"name": "Diamond", "id": 5, "count": 47}], "Prismatic": [{"name": "Peridot", "id": 6, "count": 179}]},
                 "stats": {"Mastery": {"rating": 1200}, "Haste": {"rating": 800}}}
         worn = [item("neck", 10, gem_items=[{"id": 7, "name": "Old", "icon": ""}])]
         got = self.told(worn, want("Neck", ("Best", 10, 47, "")), best, {"Mastery": 300, "Haste": 1300})
-        self.assertEqual([s["title"] for s in got], ["The unique gem is missing (Eversong Diamond)", "Too little Mastery, too much Haste", "Change the gems"])
+        self.assertEqual([s["title"] for s in got], ["The unique gem is missing (Eversong Diamond)", "Change the gems", "Too little Mastery, too much Haste"])
         self.assertIn("Mythic+", self.told(worn, {}, best, {"Mastery": 300, "Haste": 1300}, mode="raid")[-1]["why"] + str(self.told(worn, want("Neck", ("Best", 10, 47, "")), best, {"Mastery": 300, "Haste": 1300}, mode="raid")))
 
     def test_tier(self):

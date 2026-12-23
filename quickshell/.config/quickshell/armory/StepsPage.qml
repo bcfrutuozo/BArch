@@ -7,7 +7,12 @@ ColumnLayout {
     id: page
     readonly property var s: Store.sheet
     readonly property var glyph: ({ enchant: "󰂓", gem: "󰮋", item: "󰞇", upgrade: "󰁞", stats: "󰄧" })
-    readonly property var stats: (s.best.order ?? []).filter(n => s.best.stats && s.best.stats[n])
+    // raid and Mythic+ ask for different stats: the mode's own first, the other a click away
+    property string against: ""
+    readonly property var references: s.references ?? []
+    readonly property var aim: references.find(r => r.id === against) ?? references.find(r => r.id === s.mode) ?? references[0] ?? null
+    readonly property var stats: aim ? Object.keys(aim.stats).sort((a, b) => aim.stats[b] - aim.stats[a]) : []
+    onSChanged: against = ""
     spacing: 14
 
     Card {
@@ -49,7 +54,17 @@ ColumnLayout {
     Card {
         visible: page.s.set !== null && page.stats.length > 0
         title: "Secondary stats"
-        subtitle: "Yours and, in gray, the average of the top 50" + (page.s.mode === "raid" ? " in Mythic+" : "") + ". Their order: " + page.stats.join(" > ") + "."
+        subtitle: page.aim ? "Yours and, in gray, " + page.aim.who + ". Its order: " + page.stats.join(" > ") + "." : ""
+        headerItems: Repeater {
+            model: page.references.length > 1 ? page.references : []
+            UiButton {
+                required property var modelData
+                small: true
+                label: modelData.label
+                primary: page.aim?.id === modelData.id
+                onClicked: page.against = modelData.id
+            }
+        }
         GridLayout {
             Layout.fillWidth: true
             columns: 2
@@ -63,8 +78,8 @@ ColumnLayout {
                     Layout.preferredWidth: 1
                     name: modelData
                     mine: page.s.set?.stats[modelData] ?? 0
-                    best: page.s.best.stats[modelData].rating
-                    widest: Math.max(...page.stats.map(n => Math.max(page.s.set?.stats[n] ?? 0, page.s.best.stats[n].rating)))
+                    best: page.aim?.stats[modelData] ?? 0
+                    widest: Math.max(...page.stats.map(n => Math.max(page.s.set?.stats[n] ?? 0, page.aim?.stats[n] ?? 0)))
                 }
             }
         }

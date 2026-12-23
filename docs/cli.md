@@ -20,6 +20,7 @@ barch backup browse [<page>]       # Control's Backup section: snapshots, files,
 barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
+barch armory sim                  # SimulationCraft over every set I can make of what I own; simc: (re)build it; addon: its addon into the game
 barch clip [<file>]                # Clip: crop, turn, mirror and trim a video, preview it, save it (see apps.md)
 barch clip info <file>             # size as displayed, fps, codec, HDR, rotation, audio
 barch clip export <file> [--crop W:H:X:Y] [--rotate 90|180|270] [--flip h|v|hv] [--from T] [--to T] [-o OUT] [--replace]

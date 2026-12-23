@@ -142,7 +142,8 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
 - `src/appwindow.*`: what the programs with a window share: Vulkan, fonts, the repo's folder, one window per program, `--grab`.
 - `src/armory/`, `qml/armory/` (`barch-armory`, Linux and Windows): the World of Warcraft Armory (`docs/apps.md`), its pages in
-  `../quickshell/armory`, its work in `../agent/wow_armory.py`. `barch-armory raid/gear` opens a mode and a tab.
+  `../quickshell/armory`, its work in `../agent/wow_armory.py`
+  and, for the Simulation tab, `../agent/wow_sim.py` (SimulationCraft itself is built by `../agent/wow_simc.py`, outside the repo). `barch-armory raid/gear` opens a mode and a tab.
 - `qml/`: the sidebar and what surrounds a section's pages.
 - The pages, `Store.qml` and the shared controls are the ones in `../quickshell`, not copies:
   `barch_section()` in `CMakeLists.txt` builds a QML module out of an app's files. These folders

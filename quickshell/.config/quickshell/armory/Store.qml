@@ -57,6 +57,37 @@ Singleton {
         tell.running = true
     }
 
+    // ---- the simulation (agent/wow_sim.py) ----
+    property var sim: null                           // {ready, source, why, paste, result}: what there is to simulate and the last result
+    property string simError: ""
+    property var simStep: null                       // {done, of, text} while it runs
+    readonly property bool simulating: runSim.running
+    readonly property bool simReading: readSim.running
+    property bool readAgain: false
+    readonly property string simulator: Quickshell.env("BARCH_REPO") + "/agent/wow_sim.py"
+    function simOf(what) {
+        return ["python3", "-I", simulator, what].concat(sheet ? ["--character", sheet.character.id, "--spec", sheet.spec] : [])
+    }
+    function readLast() {
+        if (readSim.running) { readAgain = true; return }
+        readSim.command = simOf("last")
+        readSim.running = true
+    }
+    function simulate(pasted) {
+        if (simulating || !sim) return
+        simError = ""
+        simStep = null
+        if (pasted) {
+            const text = Quickshell.clipboardText
+            if (!/^talents=/m.test(text)) { simError = "The clipboard does not have the text of /simc: type /simc in the game, press Ctrl+C, and click here again."; return }
+            paste.path = sim.paste
+            paste.setText(text)
+        }
+        runSim.command = simOf("run").concat(pasted ? ["--file", sim.paste] : [])
+        runSim.running = true
+    }
+    function stopSim() { runSim.running = false }
+
     function when(epoch) {
         const min = Math.round((Date.now() / 1000 - epoch) / 60)
         return min < 2 ? "just now" : min < 90 ? min + " min ago" : min < 48 * 60 ? Math.round(min / 60) + " h ago" : Math.round(min / 1440) + " days ago"
@@ -74,6 +105,29 @@ Singleton {
             }
         }
         onExited: if (store.again) { store.again = false; Qt.callLater(() => store.load(false)) }
+    }
+    FileView { id: paste; blockLoading: true; printErrors: false }
+    Process {
+        id: readSim
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (store.readAgain) return
+                try { store.sim = JSON.parse(text) } catch (e) {}
+            }
+        }
+        onExited: if (store.readAgain) { store.readAgain = false; Qt.callLater(store.readLast) }
+    }
+    Process {
+        id: runSim
+        stdout: SplitParser {
+            onRead: line => {
+                let e = null
+                try { e = JSON.parse(line) } catch (x) { return }
+                if (e.type === "progress") store.simStep = e
+                else if (e.type === "error") store.simError = e.error
+            }
+        }
+        onExited: { store.simStep = null; store.readLast() }
     }
     Process {
         id: tell

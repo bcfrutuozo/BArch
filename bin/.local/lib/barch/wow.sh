@@ -23,11 +23,27 @@ cmd_wow() {
 
 # armory [mode] · armory explain [mode]: my character against the best of its spec (quickshell/armory, agent/wow_armory.py).
 # The window is a program of control/, the same on Windows; one already open comes to the front
+# every combination of what the character owns, in SimulationCraft; the progress goes to stderr
+armory_sim() {
+  local line out=""
+  while IFS= read -r line; do
+    if [[ $(jq -r .type <<<"$line") == progress ]]; then jq -r '"\(.done)/\(.of) \(.text)"' <<<"$line" >&2; else out=$line; fi
+  done < <(python3 -I "$REPO/agent/wow_sim.py" run)
+  [[ $(jq -r '.type // ""' <<<"$out") == "done" ]] || die 1 "$(jq -r '.error // "no answer"' <<<"${out:-null}")"
+  show "$(jq -c .result <<<"$out")" 'def sign: (if . > 0 then "+" else "" end) + "\(.)%"; def set: (if .changes == [] then "keep the gear" else ([.changes[] | "\(.slot): \(.name)"] | join(", ")) end) + "; " + (if .talents.change then "talents: \(.talents.name)" else "keep the talents" end);
+    (.fights[] | "\(.name): \(.worn) -> \(.best) (\(.gain | sign)). \(set)"), (.rounded | to_entries[] | "one set for \(if .key == "mm" then "Mythic+" else "raid" end): \(.value.gain | sign). \(.value | set)")'
+}
+
 cmd_armory() {
   local out rc=0 explain=0 mode exe
+  case "${1:-}" in
+    simc) python3 -I "$REPO/agent/wow_simc.py" update; return ;;
+    addon) python3 -I "$REPO/agent/wow_simc.py" addon; return ;;
+    sim) armory_sim; return ;;
+  esac
   [[ ${1:-} != explain ]] || { explain=1; shift; }
   mode=${1:-raid}
-  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode]"
+  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon"
   if [[ $explain == 1 ]]; then
     out=$(python3 -I "$REPO/agent/wow_armory.py" explain --mode "$mode") || rc=$?
     show "$out" 'if .ok then .text else .error end'

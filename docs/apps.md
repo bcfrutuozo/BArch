@@ -189,10 +189,28 @@ at logout), the set worn at the last pull from the combat log, murlok.io (top 50
 consumables, what changed) and Wowhead's tooltips. Only the official page is asked by name. The last PvE and PvP sets of
 each spec are kept in `~/.local/state/barch/wow/sets.json`, so the raid advice survives a logout in PvP gear. Nobody
 publishes a readable top 50 of raiders: there the lists are Method's and the counts are Mythic+'s, and the window says so.
+The secondary stats compare with either of two: SimulationCraft's own raid profile or the top 50 in Mythic+; the mode's comes first.
+
+**Simulation** answers it with the character's own pieces, through [SimulationCraft](https://github.com/simulationcraft/simc)
+(GPL 3; `agent/wow_simc.py` fetches its official source and builds it in `~/.local/share/barch/simc`: `barch armory simc`, again
+after each patch). `agent/wow_sim.py` runs eight fights (raid: one target, movement, two targets, waves of adds; Mythic+: a
+stretch of dungeon, five targets, ten, the boss) and in each tries the loadouts saved in the game and the guide's builds, each
+piece by itself (the Great Vault's too), every allowed combination (over 2500, the pieces that lose most are left out, and
+**Details** says so), the best ones again with more precision, then the potions, the flasks and what a point of each stat is
+worth. It ends with one set for the whole raid and one for the dungeon. New pieces get the enchantment and gem of the one they
+replace; no more than two embellishments, one unique gem. While the game runs it stays, at the lowest priority, on the cores
+without the big cache. Under half a percent is noise, and the simulator plays without a mistake.
+
+What the character owns comes from two addons (`barch armory addon` puts them in the game, which loads them when it starts): the
+official Simulationcraft one and BArch Export (`agent/wow_addon`), which keeps its text for the game to write at `/reload` or
+logout, the bank included once it was opened. Without them, **Paste /simc** takes the text from the clipboard, and with neither
+the simulation uses what was worn at the last pull, talents included, without the bags. The last result is kept in
+`~/.local/state/barch/wow/sim-*.json`; `barch armory sim` runs it from a terminal. SimulationCraft does not cover healers or PvP.
+
 The window is a program of its own, `barch-armory`, built with BArch Control (`barch control build`; on Windows
 `control\build-windows.bat`, which leaves **WoW Armory** in the Start menu), from the same pages on both systems. The game is
 found by `agent/wow_place.py`: `/games` here; on Windows its registry key, then the local disks (`BARCH_WOW_DIR` to say
-where). Windows needs Python (winget), and Claude Code for **Explain**. Each system keeps its own `sets.json`.
+where). Windows needs Python (winget), and Claude Code for **Explain**; `build-windows.bat` builds SimulationCraft too (needs git). Each system keeps its own `sets.json`.
 Opening it asks the character page again; the other pages are kept 8 to 24 hours in `~/.cache/barch/wow`. When a site changes
 its page, that part comes empty: the parsers (`read_*`) are the place to fix, with their tests in `agent/tests`.
 

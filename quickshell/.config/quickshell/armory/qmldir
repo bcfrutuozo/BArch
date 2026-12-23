@@ -10,6 +10,7 @@ Icon 1.0 Icon.qml
 Label 1.0 Label.qml
 PatchPage 1.0 PatchPage.qml
 Picks 1.0 Picks.qml
+SimPage 1.0 SimPage.qml
 StepsPage 1.0 StepsPage.qml
 TalentsPage 1.0 TalentsPage.qml
 Tip 1.0 Tip.qml

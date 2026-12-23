@@ -11,7 +11,7 @@ Rectangle {
 
     property string page: "steps"
     readonly property var pages: [{ id: "steps", label: "Summary" }, { id: "gear", label: "Gear" },
-        { id: "shop", label: "Enchants, gems, consumables" }, { id: "talents", label: "Talents" }, { id: "patch", label: "The spec in the patch" }]
+        { id: "sim", label: "Simulation" }, { id: "shop", label: "Enchants, gems, consumables" }, { id: "talents", label: "Talents" }, { id: "patch", label: "The spec in the patch" }]
     readonly property var s: Store.sheet
     color: Ui.base
 
@@ -169,10 +169,11 @@ Rectangle {
                     x: 18
                     width: flick.width - 36
                     active: root.s !== null
-                    sourceComponent: root.page === "gear" ? gearC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
+                    sourceComponent: root.page === "gear" ? gearC : root.page === "sim" ? simC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
                 }
                 Component { id: stepsC; StepsPage {} }
                 Component { id: gearC; GearPage {} }
+                Component { id: simC; SimPage {} }
                 Component { id: shopC; PatchPage { shopping: true } }
                 Component { id: talentsC; TalentsPage {} }
                 Component { id: patchC; PatchPage {} }
@@ -183,7 +184,7 @@ Rectangle {
                 visible: root.s !== null
                 color: Ui.overlay
                 font.pixelSize: Ui.fontSize - 2
-                text: "Sources: the official WoW site, your combat log, murlok.io (" + (root.s?.best.updated || "no date") + "), Method (" + (root.s?.guide.date || "no date") + "), Wowhead."
+                text: "Sources: the official WoW site, your combat log, murlok.io (" + (root.s?.best.updated || "no date") + "), Method (" + (root.s?.guide.date || "no date") + "), Wowhead, SimulationCraft."
             }
         }
     }

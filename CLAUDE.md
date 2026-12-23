@@ -102,6 +102,9 @@ reusing the widget's own functions.
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
   comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --grab out.png`, off screen.
+  Its simulations are `agent/wow_sim.py` over SimulationCraft (GPL 3, source and build in `~/.local/share/barch/simc`, never in the
+  repo; `barch armory simc` updates it). Only the lines of a `/simc` text in its allow list may reach the simulator, whose
+  options read and write files; talents come from the game or the log, since the official page can mark another loadout as active.
 - **Voice control** (`quickshell/voice/`): `voice.py` is the daemon, `commands.json` the intents in
   Portuguese (regex on normalized text: lower case, no accents); `languages.json` the other languages
   it can listen in (`barch voice lang`), which skip the table and go straight to Claude. Test a sentence with
