@@ -2,8 +2,8 @@
 
 This repository is Bruno's whole Arch Linux desktop. Everything here is live: the usual paths
 (`~/.config/hypr`, `~/.config/quickshell`, ...) are symlinks into this repo, so an edit here
-changes the running system immediately. Talk to Bruno in Brazilian Portuguese; code, comments
-and commit messages stay in English, like the rest of the repo.
+changes the running system immediately. Talk to Bruno in Brazilian Portuguese; code, comments,
+commit messages and everything the desktop shows (apps, panels, notifications) stay in English, like the rest of the repo.
 
 @README.md
 
@@ -99,6 +99,9 @@ reusing the widget's own functions.
   with `readlink -f` (`Quickshell.shellDir/../../../..` only works physically, the shell dir is a symlink).
   `hypridle.conf` and `hyprsunset.conf` are edited by the Hyprland section's Idle and Night
   light pages (hyprlang parser in `hypr/hypr.js`, comments kept).
+- **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
+  `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
+  comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --grab out.png`, off screen.
 - **Voice control** (`quickshell/voice/`): `voice.py` is the daemon, `commands.json` the intents in
   Portuguese (regex on normalized text: lower case, no accents); `languages.json` the other languages
   it can listen in (`barch voice lang`), which skip the table and go straight to Claude. Test a sentence with

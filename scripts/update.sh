@@ -65,7 +65,7 @@ steps_linux() {
   if touched '^agent/.*\.py$'; then systemctl --user try-restart barch-events.service || rc=1; fi
   if touched '^packages/|^scripts/lib\.sh$|^install\.sh$'; then warn "Packages or links changed: ./install.sh"; fi
   if touched '^system/'; then warn "System files changed: ./scripts/apply-system.sh"; fi
-  if touched '^control/(src|qml|CMake|build-linux)|^quickshell/\.config/quickshell/(ui|center|hypr|packages|backup|torrents|music|video|books)/' && [[ -d control/build/linux ]]; then
+  if touched '^control/(src|qml|CMake|build-linux)|^quickshell/\.config/quickshell/(ui|center|hypr|packages|backup|torrents|music|video|books|armory)/' && [[ -d control/build/linux ]]; then
     step "Building BArch Control"
     bash control/build-linux.sh || { warn "BArch Control was not built: barch control build"; rc=1; }
   fi
@@ -76,7 +76,7 @@ steps_linux() {
 
 steps_windows() {
   local rc=0 code
-  if touched '^control/(src|qml|CMake|build-windows)|^quickshell/\.config/quickshell/(ui|center|torrents|music|video|books)/'; then
+  if touched '^control/(src|qml|CMake|build-windows)|^quickshell/\.config/quickshell/(ui|center|torrents|music|video|books|armory)/'; then
     step "Building BArch Control"
     MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c "$(cygpath -w "$REPO/control/build-windows.bat")" || { warn "The build failed (is BArch Control open?)"; rc=1; }
   fi

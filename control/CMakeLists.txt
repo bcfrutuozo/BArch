@@ -271,6 +271,10 @@ if(NOT WIN32)
 endif()
 
 # ---- the app
+qt_add_library(appwindow STATIC src/appwindow.cpp src/appwindow.h)
+target_include_directories(appwindow PUBLIC src)
+target_link_libraries(appwindow PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::QuickControls2)
+
 qt_add_executable(barch-control WIN32 src/main.cpp)
 qt_add_qml_module(barch-control
     URI BArch.Control
@@ -280,7 +284,22 @@ qt_add_qml_module(barch-control
     QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/linux/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
+    appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
+
+# ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
+barch_section(section_armory BArch.Armory armory
+    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml
+    PAGES ArmoryView.qml Bar.qml Carry.qml GearPage.qml Icon.qml Label.qml PatchPage.qml Picks.qml StepsPage.qml Store.qml TalentsPage.qml)
+qt_add_executable(barch-armory WIN32 src/armory/main.cpp)
+qt_add_qml_module(barch-armory
+    URI BArch.ArmoryApp
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/ArmoryApp"
+    DEPENDENCIES QtQuick
+    QML_FILES qml/armory/Main.qml)
+set_source_files_properties(qml/armory/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+target_link_libraries(barch-armory PRIVATE appwindow Qt6::Qml
+    compat_core compat_coreplugin compat_io compat_ioplugin section_armory section_armoryplugin)
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
 # SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.
@@ -297,6 +316,7 @@ if(WIN32)
         set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
     endforeach()
     qt_add_resources(barch-control fonts PREFIX /fonts FILES ${fonts})
+    qt_add_resources(barch-armory fonts PREFIX /fonts FILES ${fonts})
 endif()
 
 # the Claude plan's usage in the tray (on Linux the bar's robot, quickshell/claude): Qt Widgets only for the tray icon;

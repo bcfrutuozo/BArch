@@ -77,6 +77,8 @@ source "$LIB/backup.sh"
 source "$LIB/finance.sh"
 # shellcheck source=../lib/barch/calendar.sh
 source "$LIB/calendar.sh"
+# shellcheck source=../lib/barch/wow.sh
+source "$LIB/wow.sh"
 # shellcheck source=../lib/barch/bootstick.sh
 source "$LIB/bootstick.sh"
 
@@ -103,6 +105,7 @@ case $cmd in
   control) cmd_control "$@" ;;
   packages) cmd_packages "$@" ;;
   mixer) cmd_mixer "$@" ;;
+  armory) cmd_armory "$@" ;;
   clip) cmd_clip "$@" ;;
   hdr) cmd_hdr "$@" ;;
   sdr) cmd_sdr "$@" ;;
@@ -147,6 +150,7 @@ case $cmd in
   backup) cmd_backup "$@" ;;
   finance) cmd_finance "$@" ;;
   calendar) cmd_calendar "$@" ;;
+  wow) cmd_wow "$@" ;;
   bootstick) cmd_bootstick "$@" ;;
   help | -h | --help) usage ;;
   *) usage_error "unknown command '$cmd'" ;;

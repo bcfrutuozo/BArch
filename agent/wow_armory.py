@@ -1,0 +1,779 @@
+#!/usr/bin/env python3
+"""barch armory: my World of Warcraft character against what the best players of the same spec wear, for raid, Mythic+
+and PvP, with what to change first (quickshell/armory shows it).
+
+    wow_armory.py sheet [--character realm/name] [--spec slug] [--mode raid|mm|solo|2v2|3v3|blitz] [--fresh]
+    wow_armory.py explain [same options]        the sheet told by Claude (kept until the sheet changes)
+
+Where it comes from, none with a key and each kept for a while (--fresh asks for the character again):
+  - the official character page: gear, talents, ratings; the game updates it at logout;
+  - the combat log: the set worn at the last pull, so the raid set does not wait for a logout;
+  - murlok.io: what the top 50 of a spec use in Mythic+ and in each PvP bracket (asked by class and spec only);
+  - method.gg: the raid lists, consumables and what the patch changed; Wowhead's tooltips: an item by its number.
+Only the official page is asked by the character's name. parsing and advice are pure (agent/tests/test_wow_armory.py).
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import glob
+import gzip
+import hashlib
+import html
+import json
+import mmap
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))       # python3 -I leaves it out
+import wow_place  # noqa: E402
+
+GAME = wow_place.game_dir()
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "barch/wow"
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "barch/wow"
+MODES = {"raid": "Raid", "mm": "Mythic+", "solo": "Solo Shuffle", "2v2": "2v2", "3v3": "3v3", "blitz": "Blitz"}
+PVP = {"solo", "2v2", "3v3", "blitz"}
+HOUR = 3600
+
+SPECS = {  # id: (class, spec, role)
+    62: ("mage", "arcane", "dps"), 63: ("mage", "fire", "dps"), 64: ("mage", "frost", "dps"),
+    65: ("paladin", "holy", "healer"), 66: ("paladin", "protection", "tank"), 70: ("paladin", "retribution", "dps"),
+    71: ("warrior", "arms", "dps"), 72: ("warrior", "fury", "dps"), 73: ("warrior", "protection", "tank"),
+    102: ("druid", "balance", "dps"), 103: ("druid", "feral", "dps"), 104: ("druid", "guardian", "tank"),
+    105: ("druid", "restoration", "healer"), 250: ("death-knight", "blood", "tank"), 251: ("death-knight", "frost", "dps"),
+    252: ("death-knight", "unholy", "dps"), 253: ("hunter", "beast-mastery", "dps"), 254: ("hunter", "marksmanship", "dps"),
+    255: ("hunter", "survival", "dps"), 256: ("priest", "discipline", "healer"), 257: ("priest", "holy", "healer"),
+    258: ("priest", "shadow", "dps"), 259: ("rogue", "assassination", "dps"), 260: ("rogue", "outlaw", "dps"),
+    261: ("rogue", "subtlety", "dps"), 262: ("shaman", "elemental", "dps"), 263: ("shaman", "enhancement", "dps"),
+    264: ("shaman", "restoration", "healer"), 265: ("warlock", "affliction", "dps"), 266: ("warlock", "demonology", "dps"),
+    267: ("warlock", "destruction", "dps"), 268: ("monk", "brewmaster", "tank"), 269: ("monk", "windwalker", "dps"),
+    270: ("monk", "mistweaver", "healer"), 577: ("demon-hunter", "havoc", "dps"), 581: ("demon-hunter", "vengeance", "tank"),
+    1467: ("evoker", "devastation", "dps"), 1468: ("evoker", "preservation", "healer"), 1473: ("evoker", "augmentation", "dps"),
+    1480: ("demon-hunter", "devourer", "dps")}
+ROLE = {(c, s): r for c, s, r in SPECS.values()}
+
+# the armory's name of a slot, the log's order, the guides' name
+SLOTS = [("head", 0, "Head", "Head"), ("neck", 1, "Neck", "Neck"), ("shoulder", 2, "Shoulders", "Shoulders"),
+         ("back", 14, "Back", "Back"), ("chest", 4, "Chest", "Chest"), ("wrist", 8, "Wrist", "Wrist"),
+         ("hand", 9, "Hands", "Hands"), ("waist", 5, "Waist", "Waist"), ("leg", 6, "Legs", "Legs"),
+         ("foot", 7, "Feet", "Feet"), ("leftFinger", 10, "Rings", "Ring 1"), ("rightFinger", 11, "Rings", "Ring 2"),
+         ("leftTrinket", 12, "Trinkets", "Trinket 1"), ("rightTrinket", 13, "Trinkets", "Trinket 2"),
+         ("weapon", 15, "Main Hand", "Weapon"), ("offhand", 16, "Off Hand", "Off hand")]
+GUIDE_SLOT = {"cloak": "Back", "gloves": "Hands", "belt": "Waist", "boots": "Feet", "ring": "Rings", "ring 1": "Rings",
+              "ring 2": "Rings", "rings": "Rings", "trinket": "Trinkets", "trinket 1": "Trinkets", "trinket 2": "Trinkets",
+              "weapon": "Main Hand", "main hand": "Main Hand", "main-hand": "Main Hand", "off hand": "Off Hand",
+              "off-hand": "Off Hand", "offhand": "Off Hand", "bracers": "Wrist", "bracer": "Wrist", "wrists": "Wrist",
+              "shoulder": "Shoulders", "helm": "Head", "leg": "Legs", "pants": "Legs", "amulet": "Neck"}
+STATS = ("Critical Strike", "Haste", "Mastery", "Versatility")
+WEIGHT = {"Main Hand": 3, "Trinkets": 2}                       # how much a slot matters next to the others
+PVP_NAME = re.compile(r"\b(Gladiator|Competitor|Aspirant|Combatant)'s\b")
+
+
+# ---- text ----
+
+def flat(s: str) -> str:
+    """The text of a piece of HTML."""
+    s = re.sub(r"<(script|style|svg)\b.*?</\1>", " ", s, flags=re.S)
+    return re.sub(r" ([,.;:!?)])(?=\s|$)", r"\1", re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s)))).strip()
+
+
+def bare(name: str) -> str:
+    """An enchantment by the same name wherever it comes from."""
+    name = re.sub(r"\|A:.*?\|a", "", name).replace("’", "'")
+    name = re.sub(r"^\s*Enchanted:\s*", "", name)
+    return re.sub(r"^\s*Enchant [\w ]+? - ", "", name).strip().lower()
+
+
+def slug(name: str) -> str:
+    name = unicodedata.normalize("NFC", name).lower().replace("'", "").replace("’", "")
+    return re.sub(r"\s+", "-", name.strip())
+
+
+def where_from(text: str) -> str:
+    return text.replace("’", "'")
+
+
+def icon(name: str) -> str:
+    return f"https://wow.zamimg.com/images/wow/icons/large/{name.lower()}.jpg" if name else ""
+
+
+# ---- reading each source ----
+
+def read_page(page: str) -> dict:
+    """The character out of the official page."""
+    m = re.search(r"characterProfileInitialState\s*=\s*", page)
+    if not m:
+        raise ValueError("the character page changed, or there is no such character")
+    return json.JSONDecoder().raw_decode(page, m.end())[0]
+
+
+def read_tooltip(d: dict) -> dict:
+    """What matters of a Wowhead tooltip of a worn item."""
+    t = d.get("tooltip", "")
+    one = lambda p: (re.search(p, t, re.S) or [None, ""])[1]                       # noqa: E731
+    track = re.search(r"Upgrade Level: ([\w ]+?) <!--uindex-->(\d+)/(\d+)", t)
+    drop = re.search(r"Dropped by: (.*?)<", t)
+    return {"name": html.unescape(d.get("name", "")), "icon": icon(d.get("icon", "")), "quality": d.get("quality", 1),
+            "ilvl": int(one(r"<!--ilvl-->(\d+)") or 0), "enchant": flat(one(r"<!--ee[\d:]+-->(.*?)</span>")),
+            "track": [track[1], int(track[2]), int(track[3])] if track else None,
+            "set": html.unescape(one(r'href="/item-set=[^"]*"[^>]*>([^<]+)<')), "source": flat(drop[1]) if drop else "",
+            "empty": len(re.findall(r">\s*Prismatic Socket\s*<", t)), "use": flat(one(r"<!--useText:0:1-->(.*?)<!--useText:1-->")),
+            "stats": {n: int(v.replace(",", "")) for v, n in re.findall(r"<!--rtg\d+-->([\d,]+) ([A-Z][A-Za-z ]+?)<", t) if n in STATS}}
+
+
+def read_murlok(page: str) -> dict:
+    """Top 50: {slots: {Head: [{name, id, icon, count, tag}]}, enchants, gems, embellishments, stats, talents, hero, races}."""
+    def part(title: str) -> str:
+        m = re.search(r"<h2>\s*" + title, page)
+        if not m:
+            return ""
+        end = page.find("<h2", m.end())
+        return page[m.end():end if end > 0 else None]
+
+    def cards(text: str) -> list[dict]:
+        out = []
+        for li in re.split(r'<li class="vi-poppable', text)[1:]:
+            name = re.search(r"<h[34][^>]*>(.*?)</h[34]>", li, re.S)
+            tags = [flat(x) for x in re.findall(r'<li class="vi-media-object[^>]*>(.*?)</li>', li, re.S)]
+            counts = [int(x) for x in tags if x.isdigit()]
+            if not name or not counts:
+                continue
+            number, img = re.search(r"item=(\d+)", li), re.search(r'<img [^>]*src="([^"]+)"', li)
+            out.append({"name": flat(name[1]), "id": int(number[1]) if number else 0, "icon": img[1] if img else "",
+                        "count": counts[-1], "tag": next((x for x in tags if x and not x.isdigit()), "")})
+        return out
+
+    def grouped(text: str) -> dict:
+        bits = re.split(r"<h3>([^<]+)</h3>", text)
+        return {flat(k): cards(v) for k, v in zip(bits[1::2], bits[2::2]) if cards(v)}
+
+    stats = {}
+    for pct, name, rating in re.findall(r"<span>(\d+)% ([^<]+)</span>\s*<span[^>]*>\+([\d,]+)</span>", part("Stat Priority")):
+        stats[flat(name)] = {"pct": int(pct), "rating": int(rating.replace(",", ""))}
+    talents = {}
+    build = part("Talent Build")
+    marks = [(m.start(), flat(m[1])) for m in re.finditer(r"<h3[^>]*>(.*?)</h3>", build, re.S)]
+    for (at, title), (end, _) in zip(marks, marks[1:] + [(len(build), "")]):
+        found = re.findall(r'<img alt="([^"]+)"[^>]*src="([^"]+)"[^>]*>\s*<div class="guide-talent-count">(\d+)<', build[at:end])
+        if found:
+            talents[title] = [{"name": html.unescape(n), "icon": i, "count": int(c)} for n, i, c in found]
+    hero = {k.replace(" Hero Talents", ""): max(x["count"] for x in v) for k, v in talents.items() if k.endswith("Hero Talents")}
+    order = re.search(r"Stat priority</h4>\s*<ol>(.*?)</ol>", part("Stat Priority"), re.S)
+    text = flat(page[:page.find("<h2>") + 1])
+    return {"slots": grouped(part("Best-in-Slot")), "enchants": grouped(part("Enchantments")), "gems": grouped(part("Gems")),
+            "embellishments": cards(part("Embellishments")), "races": cards(part("Most Played Races"))[:4],
+            "stats": {k: v for k, v in stats.items() if k in STATS},
+            "order": [flat(x) for x in re.findall(r"<li[^>]*>(.*?)</li>", order[1])] if order else [],
+            "talents": talents, "hero": hero, "updated": (re.search(r"Updated ([\w ]+? ago)", text) or ["", ""])[1],
+            "rating": (re.search(r"From (\d+ to \d+) Rating", text) or ["", ""])[1]}
+
+
+def read_meta(page: str) -> list[str]:
+    """The specs of a role, best first."""
+    m = re.search(r"evolves throughout the season\.|<ol", page)
+    return [flat(n) for n in re.findall(r"<h[2-4][^>]*>([^<]+)</h[2-4]>\s*(?:<div|<span|<p)[^>]*>\s*\d{4}", page[m.start():] if m else page)] \
+        or [n for _, n, _ in re.findall(r"(?:^| )(\d{1,2}) ([A-Z][A-Za-z ]+?) (\d{4})(?= |$)", flat(page))]
+
+
+def links(text: str) -> list[dict]:
+    return [{"id": int(i), "name": flat(n)} for i, n in re.findall(r'<a [^>]*href="[^"]*item=(\d+)[^"]*"[^>]*>(.*?)</a>', text, re.S) if flat(n)]
+
+
+KINDS = (("Food", r"food"), ("Flask", r"flask|phial"), ("Potion", r"(combat )?potions?$"), ("Mana potion", r"mana potion"),
+         ("Health potion", r"health potion"), ("Weapon", r"weapon|oil"), ("Augment rune", r"(augment )?runes?$"))
+
+
+def section(text: str, key: str) -> str:
+    """A titled part of a guide's page."""
+    return (re.search(r'id="%s">.*?</div>(.*?)(?=<div class="guide-section-title"|</article>)' % key, text, re.S) or ["", ""])[1]
+
+
+def read_consumables(page: str) -> dict:
+    """{list: [{kind, items, detail}], notes}. One line each in every guide, in paragraphs, a list or a table; `detail` is that
+    line when it says more than names (which stat, which hero tree, "do not use one")."""
+    out, notes, open_ = [], [], False
+    for piece in re.split(r"</(?:p|li|tr|h\d)>", re.sub(r"</td>\s*<td[^>]*>", ": ", section(page, "consumables"))):
+        text, items = flat(piece), [{**i, "name": i["name"].replace("’", "'")} for i in links(piece)]
+        m = re.match(r"([A-Za-z ]+?) ?: ?(.*)$", text)
+        kind = next((k for k, p in KINDS if m and re.match(p, m[1].strip(), re.I)), None)
+        if kind:
+            out.append({"kind": kind, "items": items, "detail": m[2]})
+            open_ = not m[2]                                   # the items come in the lines below
+        elif open_ and items:
+            out[-1]["items"] += items
+            out[-1]["detail"] = "; ".join(filter(None, [out[-1]["detail"], text]))
+        elif len(text) >= 40:
+            notes.append(re.sub(r"^Note: ?", "", text))
+    for o in out:
+        rest = o["detail"].replace("’", "'")
+        for i in o["items"]:
+            rest = rest.replace(i["name"], "")
+        if o["items"] and not re.sub(r"\b(or|and)\b|[^A-Za-z0-9]", "", rest):
+            o["detail"] = ""
+        o["items"] = list({i["id"]: i for i in o["items"]}.values())
+    order = [k for k, _ in KINDS]
+    return {"list": sorted((o for o in out if o["items"] or o["detail"]), key=lambda o: order.index(o["kind"])), "notes": notes,
+            "named": {i["name"].replace("’", "'").lower(): i for i in links(section(page, "consumables"))}}
+
+
+def by_stat(bag: dict, leading: str) -> dict:
+    """The list with what a note says for my own highest stat ("If haste is your highest secondary stat, use X instead")."""
+    for note in bag["notes"]:
+        plain = note.replace("’", "'")
+        for stat, name in re.findall(r"if (crit|haste|mastery|versatility)[\w ]*? is your highest[^,.]*, use ([^.]+?)(?: instead)?\.", plain, re.I):
+            it = bag["named"].get(name.lower())
+            row = next((o for o in bag["list"] if any(i["name"].lower() in plain.lower() for i in o["items"])), None)
+            if it and row and leading.lower().startswith(stat.lower()):
+                row["items"], row["detail"] = [{**it, "name": name}], f"{name} (your highest secondary stat is {leading})"
+    return bag
+
+
+def read_method(stats: str, gear: str, intro: str, talents: str) -> dict:
+    """The guide: {date, order, enchants: {slot: {best, other}}, gems, consumables, lists: {raid, mm, all}, strengths...}."""
+    enchants, lists = {}, {}
+    at = stats.find('id="enchants"')
+    table = re.search(r"<table.*?</table>", stats[at:], re.S) if at > 0 else None
+    for tr in re.findall(r"<tr.*?</tr>", table[0], re.S) if table else []:
+        tds = re.findall(r"<td.*?</td>", tr, re.S)
+        if len(tds) >= 2 and links(tds[1]):
+            name = flat(tds[0])
+            enchants[GUIDE_SLOT.get(name.lower(), name)] = {"best": links(tds[1]), "other": links(tds[2]) if len(tds) > 2 else []}
+    for title, body in re.findall(r"<h3[^>]*>([^<]*Best Gear[^<]*)</h3>\s*(<table.*?</table>)", gear, re.S):
+        rows = []
+        for tr in re.findall(r"<tr.*?</tr>", body, re.S):
+            tds = re.findall(r"<td.*?</td>", tr, re.S)
+            if len(tds) >= 3 and links(tds[1]):
+                name = flat(tds[0])
+                rows.append({"slot": GUIDE_SLOT.get(name.lower(), name), **links(tds[1])[0], "source": where_from(flat(tds[2]))})
+        lists["raid" if "Raid" in title else "mm" if "Mythic" in title else "all"] = rows
+    points = lambda key: [flat(x) for x in re.findall(r"<li[^>]*>(.*?)</li>", (re.search(key + r":?.*?<ul>(.*?)</ul>", intro, re.S) or ["", ""])[1], re.S)]  # noqa: E731
+    changes = []
+    for title, body in re.findall(r"<h3[^>]*>((?:(?!</h3>).)*Changes(?:(?!</h3>).)*)</h3>(.*?)(?=<h3|<div class=\"guide-section-title\"|</article>)", intro, re.S):
+        changes.append({"title": flat(title), "text": flat(re.sub(r"</(p|li)>", " · ", body)).strip(" ·")})
+    note = re.search(r'<p class="highlight-block">(.*?)</p>', talents, re.S)
+    builds = [{"name": flat(n), "code": c} for n, c in re.findall(r"<h3[^>]*>((?:(?!</h3>).)*)</h3>(?:(?!<h3).)*?\b(C[A-Za-z0-9+/]{60,})", talents, re.S)]
+    order = re.search(r"((?:Item Level|[A-Z][a-z]+)(?: ?(?:&gt;=?|=|>) ?[\w ]+){2,})", section(stats, "stats") or stats[stats.find("Stat Ranking"):])
+    text = flat(stats)
+    return {"date": (re.search(r"Last Updated: ?(\d+\w* \w+, \d{4})", text) or ["", ""])[1],
+            "patch": (re.search(r"Patch ([\d.]+)", text) or ["", ""])[1], "order": html.unescape(order[1]).strip() if order else "",
+            "enchants": enchants, "gems": links(section(stats, "gems"))[:4], "consumables": read_consumables(stats) if stats else {"list": [], "notes": [], "named": {}}, "lists": lists,
+            "strengths": points("Strengths"), "weaknesses": points("Weaknesses"), "changes": changes[:3],
+            "talents": flat(note[1]) if note else "", "builds": builds,
+            "tier": flat(section(gear, "tier-sets") or "")[:900]}
+
+
+# ---- the character's sets ----
+
+def from_page(c: dict) -> list[dict]:
+    """The items worn at the last logout, by number."""
+    out = []
+    for key, *_ in SLOTS:
+        g = c["gear"].get(key) or (c["gear"].get("offHand") if key == "offhand" else None)
+        if not g:
+            continue
+        ench = next((e["enchantment_id"] for e in g.get("enchantments", []) if e.get("enchantment_slot", {}).get("type") == "PERMANENT"), 0)
+        out.append({"slot": key, "id": g["id"], "ilvl": g.get("level", {}).get("value", 0), "enchant": ench, "bonus": g.get("bonus_list", []),
+                    "gems": [s["item"]["id"] for s in g.get("sockets", []) if s.get("item")],
+                    "empty": sum(1 for s in g.get("sockets", []) if not s.get("item"))})
+    return out
+
+
+def lists_of(text: str):
+    """The log's nested (…) and […] as Python lists."""
+    return json.loads(re.sub(r"\(", "[", text).replace(")", "]"))
+
+
+def from_log(line: str) -> dict | None:
+    """COMBATANT_INFO: {guid, spec, items, stats}."""
+    m = re.match(r"COMBATANT_INFO,([^,]+),([\d,]+),(\[.*)$", line.strip(), re.S)
+    if not m:
+        return None
+    n = [int(x) for x in m[2].split(",")]
+    depth, start, parts = 0, 0, []
+    for i, ch in enumerate(m[3]):
+        if ch in "[(":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                parts.append(m[3][start:i + 1])
+    gear = next((lists_of(p) for p in parts if re.match(r"\[\(\d+,\d+,\(", p)), None)
+    if gear is None:
+        return None
+    items = []
+    for key, at, *_ in SLOTS:
+        if at < len(gear) and gear[at][0]:
+            number, ilvl, ench, bonus, gems = gear[at][:5]
+            items.append({"slot": key, "id": number, "ilvl": ilvl, "enchant": ench[0] if ench else 0, "bonus": bonus,
+                          "gems": gems[0::2], "empty": 0})
+    return {"guid": m[1], "spec": n[-1], "items": items,
+            "stats": {"Critical Strike": n[-13], "Haste": n[-8], "Mastery": n[-6], "Versatility": n[-3]}}
+
+
+def log_set() -> dict | None:
+    """What I wore at the last pull of the newest log."""
+    files = glob.glob(os.path.join(glob.escape(GAME), "Logs/WoWCombatLog*.txt"))
+    if not files:
+        return None
+    path = max(files, key=os.path.getmtime)
+    if not os.path.getsize(path):
+        return None
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as log:
+        me = None
+        at = len(log)
+        while me is None and (at := log.rfind(b",0x511,", 0, at)) > 0:
+            me = re.search(rb'(Player-[\w-]+),"([^"]+)"$', log[max(0, at - 200):at])
+        if me is None:
+            return None
+        at = log.rfind(b"COMBATANT_INFO," + me[1] + b",")
+        if at < 0:
+            return None
+        begin, end = log.rfind(b"\n", 0, at) + 1, log.find(b"\n", at)
+        line = log[begin:end if end > 0 else len(log)].decode("utf-8", "replace")
+    got = from_log(line[line.index("COMBATANT_INFO"):])
+    if got is None:
+        return None
+    stamp = re.match(r"(\d+/\d+/\d+ \d+:\d+:\d+)", line)
+    who = me[2].decode().split("-")
+    return got | {"name": who[0], "realm": who[1] if len(who) > 1 else "",
+                  "at": int(time.mktime(time.strptime(stamp[1], "%m/%d/%Y %H:%M:%S"))) if stamp else int(os.path.getmtime(path))}
+
+
+def level(items: list[dict]) -> int:
+    """As the game counts: a two-handed weapon is two pieces."""
+    twice = [i["ilvl"] for i in items if i["slot"] == "weapon"] if not any(i["slot"] == "offhand" for i in items) else []
+    every = [i["ilvl"] for i in items] + twice
+    return round(sum(every) / len(every)) if every else 0
+
+
+def kind_of(items: list[dict]) -> str:
+    return "pvp" if sum(1 for i in items if PVP_NAME.search(i.get("name", ""))) >= 4 else "pve"
+
+
+# ---- the advice ----
+
+def merged(best: dict, guide: dict, mode: str) -> dict:
+    """What to wear in a mode, by the guides' slots: {slot: {items, enchants}}. The raid is Method's; the rest the top 50's."""
+    out: dict[str, dict] = {}
+    for name, items in best.get("slots", {}).items():
+        out.setdefault(name, {"items": [], "enchants": []})["items"] = [dict(i) for i in items]
+    for name, items in best.get("enchants", {}).items():
+        out.setdefault(name, {"items": [], "enchants": []})["enchants"] = [dict(i) for i in items]
+    sources = {bare(r["name"]): r["source"] for key in ("mm", "raid", "all") for r in guide.get("lists", {}).get(key, [])}
+    for s in out.values():
+        for i in s["items"]:
+            i["source"] = sources.get(bare(i["name"]), "Crafted" if i.get("tag") == "Craft" else "")
+    if mode == "raid" and guide.get("lists", {}).get("raid"):
+        icons = {i["id"]: i for s in out.values() for i in s["items"]}
+        for s in out.values():
+            s["rest"], s["items"] = s["items"], []
+        for r in guide["lists"]["raid"]:
+            seen = icons.get(r["id"], {})
+            out.setdefault(r["slot"], {"items": [], "enchants": []})["items"].append(
+                {"name": seen.get("name", r["name"]), "id": r["id"], "icon": seen.get("icon", ""), "count": seen.get("count", 0), "tag": "Method", "source": r["source"]})
+        for s in out.values():                                  # then what the top 50 wear, which is not only raid loot
+            here = {i["id"] for i in s["items"]}
+            s["items"] += [i for i in s.pop("rest", []) if i["id"] not in here]
+    if mode in ("raid", "mm"):
+        for name, e in guide.get("enchants", {}).items():
+            have = out.setdefault(name, {"items": [], "enchants": []})["enchants"]
+            for k in e["best"]:
+                same = next((h for h in have if bare(h["name"]) == bare(k["name"])), None)
+                if same:
+                    same["tag"], same["id"] = "Method", same["id"] or k["id"]
+                elif mode == "raid":
+                    have.insert(0, {"name": k["name"], "id": k["id"], "icon": "", "count": 0, "tag": "Method"})
+        if mode == "raid":
+            for s in out.values():
+                s["enchants"].sort(key=lambda h: (h.get("tag") != "Method", -h["count"]))
+    return out
+
+
+def same_enchant(mine: str, wanted: dict) -> bool:
+    """By name; a leg kit shows only its numbers, which are in the kit's own text."""
+    if bare(mine) == bare(wanted["name"]):
+        return True
+    numbers = re.findall(r"\d+", mine) if mine.startswith("+") else []
+    return bool(numbers) and all(n in re.findall(r"\d+", wanted.get("use", "")) for n in numbers)
+
+
+def check(items: list[dict], want: dict, gems: dict) -> list[dict]:
+    """Each slot worn against what is wanted there."""
+    top_gems = [g for v in gems.values() for g in v]
+    total = sum(g["count"] for g in top_gems) or 1
+    out = []
+    for key, _, name, label in SLOTS:
+        it = next((i for i in items if i["slot"] == key), None)
+        w = want.get(name, {"items": [], "enchants": []})
+        if it is None and (key == "offhand" or not w["items"]):
+            continue
+        row = {"slot": key, "group": name, "label": label, "item": it, "top": w["items"][:4], "enchants": w["enchants"][:3]}
+        # a slot most of the top 50 leave alone is not one to complain about
+        share = sum(e["count"] for e in w["enchants"]) / (100 if name == "Rings" else 50)
+        needed = bool(w["enchants"]) and (share >= 0.7 or any(e.get("tag") == "Method" for e in w["enchants"]))
+        if it:
+            mine = it.get("enchant_name", "")
+            got = next((e for e in w["enchants"] if mine and same_enchant(mine, e)), None)
+            row["enchant"] = {"mine": got["name"] if got else mine,
+                              "state": "none" if not w["enchants"] else "missing" if not mine else "ok" if got and (got is w["enchants"][0] or got["count"] >= 0.25 * w["enchants"][0]["count"] > 0) else "other"}
+            if row["enchant"]["state"] == "missing" and not needed:
+                row["enchant"]["state"] = "optional"
+            row["gems"] = [{**g, "state": "ok" if any(t["id"] == g["id"] and t["count"] >= 0.08 * total for t in top_gems) or not top_gems else "other"} for g in it.get("gem_items", [])]
+            row["empty"] = it.get("empty", 0)
+            # one a good part of the top 50 wears is no mistake either
+            row["wanted"] = any(t["id"] == it["id"] and (t.get("tag") == "Method" or t["count"] >= 8) for t in w["items"])
+        out.append(row)
+    return out
+
+
+def tier_of(items: list[dict], best: dict) -> dict:
+    """The season's set: how many pieces are on and where the top 50 wear the others. Nothing when they do not use it."""
+    slots = {name: {t["id"] for t in top if t["tag"] == "Set"} for name, top in best.get("slots", {}).items()
+             if name in ("Head", "Shoulders", "Chest", "Hands", "Legs") and any(t["tag"] == "Set" and t["count"] >= 25 for t in top)}
+    if len(slots) < 4 or not items:
+        return {"wanted": "", "have": 0, "lack": []}
+    group = {key: (name, label) for key, _, name, label in SLOTS}
+    # by the set's name: some of its pieces may be in slots the top 50 fill with something else
+    ids = set().union(*slots.values())
+    name = next((i["set"] for i in items if i["id"] in ids and i["set"]), "")
+    on = {group[i["slot"]][0] for i in items if i["id"] in ids or (name and i["set"] == name and i["slot"] in ("head", "shoulder", "chest", "hand", "leg"))}
+    return {"wanted": name or "Class set", "have": len(on), "lack": [label for n, label in group.values() if n in slots and n not in on]}
+
+
+def steps(rows: list[dict], stats: dict, best: dict, tier: dict, mode: str) -> list[dict]:
+    """What to do, the cheapest and heaviest first: [{kind, title, why, slot}]."""
+    out = []
+    who = "of the top 50 in Mythic+" if mode == "raid" else "of the top 50"             # nobody publishes a top 50 of raiders
+    for r in rows:
+        if not r["item"]:
+            out.append({"kind": "item", "p": 100, "slot": r["slot"], "title": f"{r['label']}: empty", "why": "Nothing equipped."})
+            continue
+        e, first = r["enchant"], r["enchants"][0]["name"] if r["enchants"] else ""
+        w = WEIGHT.get(r["group"], 1)
+        if e["state"] == "missing":
+            out.append({"kind": "enchant", "p": 90 + w, "slot": r["slot"], "title": f"{r['label']}: no enchantment", "why": f"Put {first} on it."})
+        elif e["state"] == "other":
+            out.append({"kind": "enchant", "p": 55 + 10 * w, "slot": r["slot"], "title": f"{r['label']}: change the enchantment", "why": f"You have {e['mine']}; the best is {first}."})
+        if r["empty"]:
+            out.append({"kind": "gem", "p": 88, "slot": r["slot"], "title": f"{r['label']}: empty socket", "why": "Put a gem in it."})
+    # the gems together: the special one and the rest
+    gems = best.get("gems", {})
+    worn = [g for r in rows if r["item"] for g in r["gems"]]
+    special = next(((k, v) for k, v in gems.items() if k != "Prismatic" and v and v[0]["count"] >= 25), None)
+    if special and worn and not any(g["id"] == t["id"] for g in worn for t in special[1]):
+        out.append({"kind": "gem", "p": 80, "slot": "", "title": f"The unique gem is missing ({special[0]})", "why": f"One in the whole set: {special[1][0]['name']}."})
+    plain = (gems.get("Prismatic") or [None])[0]
+    wrong = sorted({g["name"] for r in rows if r["item"] for g in r["gems"] if g["state"] == "other"
+                    and not (special and any(g["id"] == t["id"] for t in special[1]))})
+    if plain and wrong:
+        out.append({"kind": "gem", "p": 60, "slot": "", "title": "Change the gems", "why": f"{', '.join(wrong)}: the most used is {plain['name']}."})
+    if tier["wanted"] and tier["have"] < 4:
+        out.append({"kind": "item", "p": 85, "slot": "", "title": f"Season set: {tier['have']} of 4 pieces", "why": f"{tier['wanted']}. Missing: {', '.join(tier['lack'])}. The Catalyst turns pieces you already have into it."})
+    high = max((r["item"]["ilvl"] for r in rows if r["item"]), default=0)
+    taken = {x["item"]["id"] for x in rows if x["item"]}
+    raise_ = []
+    for r in rows:
+        it = r["item"]
+        if not it:
+            continue
+        w = WEIGHT.get(r["group"], 1)
+        goal = None if r["wanted"] else next((x for x in r["top"] if x["id"] not in taken and (x["count"] >= 10 or x.get("tag") == "Method")), None)
+        t = it.get("track")
+        if t and t[1] < t[2] and not goal:                      # not worth it on a piece to be replaced
+            raise_.append((-w, it["ilvl"], f"{r['label']} ({t[0]} {t[1]}/{t[2]})"))
+        if goal:
+            taken.add(goal["id"])
+            how = f"{goal['count']} {who} wear it" if goal["count"] else "Method's pick"
+            where = {"": "", "Crafted": " Crafted."}.get(goal.get("source", ""), f" From: {goal.get('source')}.")
+            out.append({"kind": "item", "p": 20 + 12 * w + min(15, high - it["ilvl"]) + goal["count"] / 10, "slot": r["slot"],
+                        "title": f"{r['label']}: look for {goal['name']}", "why": f"{how}. It replaces {it['name']} ({it['ilvl']}).{where}"})
+    if raise_:
+        out.append({"kind": "upgrade", "p": 65, "slot": "", "title": "Upgrade these pieces", "why": ", ".join(x for *_, x in sorted(raise_)) + "."})
+    # the balance of the secondary stats, by share: the totals grow with the gear
+    want = {k: v["rating"] for k, v in best.get("stats", {}).items()}
+    if stats and sum(want.values()) and sum(stats.values()):
+        gap = {k: want.get(k, 0) / sum(want.values()) - stats.get(k, 0) / sum(stats.values()) for k in STATS}
+        low, over = max(gap, key=gap.get), min(gap, key=gap.get)
+        if gap[low] >= 0.1:
+            out.append({"kind": "stats", "p": 72, "slot": "", "title": f"Too little {low}, too much {over}",
+                        "why": f"You: {stats.get(low, 0)} and {stats.get(over, 0)}. The average {who}: {want.get(low, 0)} and {want.get(over, 0)}. Prefer pieces with {low}."})
+    out.sort(key=lambda s: -s["p"])
+    return [{k: v for k, v in s.items() if k != "p"} for s in out]
+
+
+def compare_talents(spec: dict | None, best: dict) -> dict:
+    """My loadout closest to the top 50's, and what it has different."""
+    talents = best.get("talents", {})
+    hero = max(best.get("hero", {"": 0}), key=best.get("hero", {"": 0}).get)
+    common = {t["name"]: t for k, v in talents.items() if not k.endswith("Hero Talents") for t in v}
+    must = {n for n, t in common.items() if t["count"] >= 40}
+    out = {"hero": hero, "heroes": best.get("hero", {}), "top": sorted(common.values(), key=lambda t: -t["count"])}
+    found = []
+    for n, l in enumerate((spec or {}).get("loadouts", [])):
+        mine = {t["name"]: t for k in ("classTalents", "specTalents") for t in l.get(k, [])}
+        for t in (spec or {}).get("pvpTalents", []):            # chosen apart from the loadouts
+            mine.setdefault(t["name"], t)
+        found.append({"n": n + 1, "active": l.get("active", False), "hero": (l.get("heroTalentTree") or {}).get("name", ""), "code": l.get("talentLoadoutCode", ""),
+                      "lack": [common[x] for x in sorted(must - set(mine), key=lambda x: -common[x]["count"])],
+                      "extra": [{"name": x, "icon": (mine[x].get("icon") or {}).get("url", ""), "count": common[x]["count"]} for x in mine if x in common and common[x]["count"] <= 10]})
+    if found and must:
+        out["mine"] = min(found, key=lambda l: (l["hero"].lower() != hero.lower(), len(l["lack"]) + len(l["extra"])))
+    return out
+
+
+# ---- fetching ----
+
+def fetch(url: str, keep: float, name: str | None = None) -> str:
+    """A page, kept on disk; an old copy is better than none."""
+    path = CACHE / ((name or hashlib.sha1(url.encode()).hexdigest()[:20]) + ".gz")
+    try:
+        if time.time() - path.stat().st_mtime < keep:
+            return gzip.decompress(path.read_bytes()).decode("utf-8")
+    except OSError:
+        pass
+    try:
+        ask = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(ask, timeout=20) as r:                                                      # noqa: S310
+            body = r.read()
+            text = (gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body).decode("utf-8", "replace")
+    except (OSError, urllib.error.URLError):
+        if path.exists():
+            return gzip.decompress(path.read_bytes()).decode("utf-8")
+        raise
+    try:                                                   # Windows refuses to replace a file another one has open
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.{id(body)}.tmp")
+        tmp.write_bytes(gzip.compress(text.encode()))
+        tmp.replace(path)
+    except OSError as e:
+        print(f"wow_armory: not kept: {e}", file=sys.stderr)
+    return text
+
+
+def tooltip(number: int, bonus=(), ench: int = 0, gems=(), ilvl: int = 0) -> dict:
+    ask = [f"{k}={v}" for k, v in (("bonus", ":".join(map(str, bonus))), ("ench", ench), ("gems", ":".join(map(str, gems))), ("ilvl", ilvl)) if v]
+    try:
+        return read_tooltip(json.loads(fetch(f"https://nether.wowhead.com/tooltip/item/{number}" + ("?" + "&".join(ask) if ask else ""), 30 * 24 * HOUR)))
+    except (OSError, ValueError):
+        return {}
+
+
+def quiet(call, *args, default=""):
+    try:
+        return call(*args)
+    except (OSError, ValueError) as e:
+        print(f"wow_armory: {args[0] if args else call}: {e}", file=sys.stderr)
+        return default
+
+
+def name_items(items: list[dict], pool) -> list[dict]:
+    tips = pool.map(lambda i: tooltip(i["id"], i["bonus"], i["enchant"], i["gems"], i["ilvl"]), items)
+    gems = {g for i in items for g in i["gems"]}
+    names = dict(zip(gems, pool.map(tooltip, gems)))
+    out = []
+    for i, t in zip(items, tips):
+        out.append({**i, "name": t.get("name", f"item {i['id']}"), "icon": t.get("icon", ""), "quality": t.get("quality", 4), "track": t.get("track"),
+                    "set": t.get("set", ""), "enchant_name": t.get("enchant", "") or ("?" if i["enchant"] else ""), "stats": t.get("stats", {}),
+                    "empty": i["empty"] or t.get("empty", 0),
+                    "gem_items": [{"id": g, "name": names[g].get("name", str(g)), "icon": names[g].get("icon", "")} for g in i["gems"]]})
+    return out
+
+
+def characters() -> list[dict]:
+    """Those that played on this machine, the last one first."""
+    found = {}
+    for d in glob.glob(os.path.join(glob.escape(GAME), "WTF/Account/*/*/*/")):
+        realm, name = Path(d).parts[-2:]
+        if realm == "SavedVariables":
+            continue
+        found[f"{slug(realm)}/{name.lower()}"] = max([os.path.getmtime(f) for f in glob.glob(glob.escape(d) + "*") if os.path.isfile(f)] or [0])
+    return [{"id": k, "name": k.split("/")[1].capitalize(), "realm": k.split("/")[0]} for k in sorted(found, key=found.get, reverse=True)]
+
+
+def region() -> str:
+    try:
+        m = re.search(r'SET portal "(\w+)"', Path(GAME, "WTF/Config.wtf").read_text(encoding="utf-8", errors="replace"))
+        return m[1].lower() if m else "us"
+    except OSError:
+        return "us"
+
+
+def remember(who: str, new: list[dict]) -> dict:
+    """The last set seen of each spec and kind: {"retribution/pve": {...}}."""
+    path = STATE / "sets.json"
+    try:
+        everyone = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        everyone = {}
+    mine = everyone.setdefault(who, {})
+    for s in new:
+        key = f"{s['spec']}/{s['kind']}"
+        if s["items"] and s["at"] >= mine.get(key, {}).get("at", 0):
+            mine[key] = s
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(everyone, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return mine
+
+
+def page_stats(c: dict) -> dict:
+    out = {}
+    for g in c.get("stats", {}).get("groups", []):
+        for s in g.get("stats", []):
+            name = {"CRITICALSTRIKE": "Critical Strike", "HASTE": "Haste", "MASTERY": "Mastery", "VERSATILITY": "Versatility"}.get(s.get("enum"))
+            if name:
+                rating = (s.get("details") or {}).get("rating") or s.get("value") or {}
+                out[name] = round(rating.get("value", 0))
+    return out
+
+
+def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
+    log = log_set()
+    everyone = characters()
+    if not who:
+        playing = f"{slug(re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', log['realm']))}/{log['name'].lower()}" if log else ""
+        who = playing if any(c["id"] == playing for c in everyone) else everyone[0]["id"] if everyone else ""
+    if "/" not in who:
+        raise ValueError("no character found: log in to the game once on this machine")
+    realm, name = who.split("/", 1)
+    with concurrent.futures.ThreadPoolExecutor(12) as pool:
+        c = read_page(fetch(f"https://worldofwarcraft.blizzard.com/en-us/character/{region()}/{realm}/{urllib.parse.quote(name)}",
+                            0 if fresh else 5 * 60))["character"]
+        cls = c["class"]["slug"]
+        sets = [{"spec": c["spec"]["slug"], "at": c["lastUpdatedTimestamp"]["epoch"] // 1000, "from": "site", "items": name_items(from_page(c), pool), "stats": page_stats(c)}]
+        if log and slug(log["name"]) == name and SPECS.get(log["spec"], ("",))[0] == cls:
+            sets.append({"spec": SPECS[log["spec"]][1], "at": log["at"], "from": "log", "items": name_items(log["items"], pool), "stats": log["stats"]})
+        for s in sets:
+            s["kind"] = kind_of(s["items"])
+        now = max(sets, key=lambda s: s["at"])["spec"]
+        kept = remember(who, sets)
+        spec = spec if (cls, spec) in ROLE else now
+        role = ROLE[(cls, spec)]
+        kind = "pvp" if mode in PVP else "pve"
+        worn = kept.get(f"{spec}/{kind}")
+        base = f"https://www.method.gg/guides/{spec}-{cls}"
+        bracket = "m+" if mode in ("raid", "mm") else mode
+        ask = [pool.submit(quiet, fetch, u, k) for u, k in (
+            (f"https://murlok.io/{cls}/{spec}/{bracket}", 8 * HOUR), (f"{base}/stats-races-and-consumables", 24 * HOUR), (f"{base}/gearing", 24 * HOUR),
+            (base, 24 * HOUR), (f"{base}/talents", 24 * HOUR), (f"https://murlok.io/meta/{role}/{bracket}", 8 * HOUR))]
+        top, *guide, meta = [a.result() for a in ask]
+        best = read_murlok(top) if top else {}
+        guide = read_method(*guide) if any(guide) else {}
+        want = merged(best, guide, mode)
+        legs = want.get("Legs", {}).get("enchants", [])
+        for e, t in zip(legs, pool.map(lambda e: tooltip(e["id"]) if e["id"] else {}, legs)):
+            e["use"] = t.get("use", "")
+        items = worn["items"] if worn else []
+        rows = check(items, want, best.get("gems", {}))
+        bare_icons = [i for r in rows for i in r["top"] if not i["icon"] or not i["source"]]
+        for i, t in zip(bare_icons, pool.map(lambda i: tooltip(i["id"]), bare_icons)):
+            i["icon"], i["source"] = i["icon"] or t.get("icon", ""), i["source"] or t.get("source", "")
+        # what to carry, for the spec asked and the others of the class
+        others = [s for s in c["specs"] if s["id"] != spec]
+        pages = pool.map(lambda s: quiet(fetch, f"https://www.method.gg/guides/{s['id']}-{cls}/stats-races-and-consumables", 24 * HOUR), others)
+        leading = max(worn["stats"], key=worn["stats"].get) if worn and any(worn["stats"].values()) else ""
+        carry = [{"id": spec, **by_stat(guide.get("consumables", {"list": [], "notes": [], "named": {}}), leading)}] + [{"id": s["id"], **read_consumables(p)} for s, p in zip(others, pages)]
+        food = [i for b in carry for k in b["list"] for i in k["items"]]
+        for i, t in zip(food, pool.map(lambda i: tooltip(i["id"]), food)):
+            i["icon"], i["name"] = t.get("icon", ""), t.get("name") or i["name"]
+    tier = tier_of(items, best)
+    pretty = f"{spec} {cls}".replace("-", " ").title()
+    ranks = read_meta(meta) if meta else []
+    ratings = c.get("pvp", {}).get("ratings", {})
+    shuffle = [s for s in ratings.get("shuffle", {}).get("specs", []) if s["specialization"]["slug"] == spec]
+    talents = compare_talents(next((s for s in c["specs"] if s["id"] == spec), None), best)
+    return {
+        "ok": True, "mode": mode, "spec": spec, "role": role, "characters": everyone,
+        "character": {"id": who, "name": c["name"], "realm": c["realm"]["name"], "race": c["race"]["name"], "class": c["class"]["name"], "level": c["level"],
+                      "guild": (c.get("guild") or {}).get("name", ""), "avatar": c["avatar"]["url"], "render": c["render"]["foreground"]["url"], "now": now,
+                      "mm": (c.get("dungeonRating") or {}).get("rating", 0), "solo": shuffle[0]["rating"] if shuffle else 0,
+                      "2v2": ratings.get("2v2", {}).get("rating", 0), "3v3": ratings.get("3v3", {}).get("rating", 0),
+                      "raids": [{"name": r["name"], "best": next((f"{d['count']}/{d['total']} {d['name']}" for d in reversed(r["difficulties"]) if d["count"]), "")}
+                                for r in c.get("pve", {}).get("raids", [])][-3:]},
+        "specs": [{"id": s["id"], "name": s["name"], "icon": s["icon"]["url"]} for s in c["specs"]],
+        "set": {"at": worn["at"], "from": worn["from"], "ilvl": level(items), "stats": worn["stats"]} if worn else None,
+        "rows": rows, "steps": steps(rows, worn["stats"], best, tier, mode) if worn else [], "tier": tier,
+        "best": {k: best.get(k) for k in ("stats", "order", "gems", "embellishments", "races", "updated", "rating")},
+        "talents": talents, "guide": {k: guide.get(k) for k in ("date", "patch", "order", "gems", "consumables", "strengths", "weaknesses", "changes", "talents", "tier", "builds")},
+        "carry": [{**{k: b[k] for k in ("id", "list", "notes")}, "name": s["name"], "icon": s["icon"]["url"]} for b in carry for s in c["specs"] if s["id"] == b["id"]],
+        "leading": leading,
+        "rank": {"place": ranks.index(pretty) + 1, "of": len(ranks), "first": ranks[:3], "in": MODES["mm" if mode == "raid" else mode]} if pretty in ranks else None,
+        "sources": [u for u, ok in ((f"https://murlok.io/{cls}/{spec}/{bracket}", best), (base, guide)) if ok]}
+
+
+TOLD = """You are a World of Warcraft coach. Below is a character's sheet (JSON), compared with the top 50 players of the same
+spec and with a guide. Write in plain English, in simple markdown, to the character's owner:
+1) what is strong about this spec in this patch and mode, and why; 2) what to do first with the gear, with the reason for
+each step; 3) enchantments and gems; 4) consumables, following the guide's conditions with the owner's own stats; 5) talents.
+Use only what is in the sheet: do not make up numbers, items or sources, and say when something is missing. At most 450 words,
+short sentences.
+
+"""
+
+
+def claude() -> str:
+    """Its installer's folder is not always in the PATH of a program opened from a menu."""
+    own = Path.home() / ".local/bin" / ("claude.exe" if sys.platform == "win32" else "claude")
+    return shutil.which("claude") or str(own)
+
+
+def explain(s: dict) -> dict:
+    """The sheet in Claude's words. Kept while the sheet says the same."""
+    facts = {k: s[k] for k in ("mode", "spec", "steps", "tier", "best", "guide", "rank", "set")}
+    facts["talents"] = {k: s["talents"].get(k) for k in ("hero", "heroes")} | \
+        {"closest_saved_loadout": {k: v for k, v in s["talents"].get("mine", {}).items() if k != "active"}}
+    facts["highest_secondary_stat"] = s["leading"]
+    facts["gear"] = [{"slot": r["label"], "item": (r["item"] or {}).get("name"), "stats": (r["item"] or {}).get("stats"), "enchant": r.get("enchant"),
+                      "gems": [g["name"] for g in r.get("gems", [])], "best": [t["name"] for t in r["top"][:2]]} for r in s["rows"]]
+    text = json.dumps(facts, ensure_ascii=False)
+    path = CACHE / f"told-{hashlib.sha1(re.sub(r'\"(updated|at)\": [^,}]+', '', TOLD + text).encode()).hexdigest()[:20]}.md"
+    if path.exists():
+        return {"ok": True, "text": path.read_text(encoding="utf-8")}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    try:
+        r = subprocess.run([claude(), "-p", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--settings", '{"language": "english"}', "--output-format", "json"],
+                           input=TOLD + text, capture_output=True, text=True, encoding="utf-8", timeout=180, cwd=CACHE, check=False)
+        got = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return {"ok": False, "error": f"Claude did not answer: {type(e).__name__}"}
+    if got.get("is_error") or not got.get("result"):
+        return {"ok": False, "error": str(got.get("result") or "Claude did not answer")[:300]}
+    path.write_text(got["result"], encoding="utf-8")
+    return {"ok": True, "text": got["result"]}
+
+
+def main(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("what", choices=("sheet", "explain"))
+    p.add_argument("--character")
+    p.add_argument("--spec")
+    p.add_argument("--mode", choices=list(MODES), default="raid")
+    p.add_argument("--fresh", action="store_true")
+    a = p.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")               # a pipe on Windows is cp1252
+    try:
+        out = sheet(a.character, a.spec, a.mode, a.fresh)
+        if a.what == "explain":
+            out = explain(out)
+    except urllib.error.HTTPError as e:
+        out = {"ok": False, "error": "character not found on the WoW site" if e.code == 404 else f"the WoW site answered {e.code}"}
+    except (OSError, ValueError, KeyError) as e:
+        out = {"ok": False, "error": f"{type(e).__name__}: {e}" if isinstance(e, KeyError) else str(e)}
+    print(json.dumps(out, ensure_ascii=False))
+    return 0 if out["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

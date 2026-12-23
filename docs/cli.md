@@ -19,6 +19,7 @@ barch center [<page>]              # Control's System section: GPU, services, ti
 barch backup browse [<page>]       # Control's Backup section: snapshots, files, restore into ~/Restore
 barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
+barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
 barch clip [<file>]                # Clip: crop, turn, mirror and trim a video, preview it, save it (see apps.md)
 barch clip info <file>             # size as displayed, fps, codec, HDR, rotation, audio
 barch clip export <file> [--crop W:H:X:Y] [--rotate 90|180|270] [--flip h|v|hv] [--from T] [--to T] [-o OUT] [--replace]
@@ -65,6 +66,7 @@ barch failure <unit> [--system]    # what OnFailure= calls: log + notification (
 barch failure list [<unit>] · dismiss|delete [<unit>|all]   # the saved logs: seen (kept, no longer counted) or removed
 barch snapshot list                # safety snapshot pairs of the agent sessions
 barch aur review                   # verdict on the pending AUR updates
+barch wow [last|list|show|hide]    # World of Warcraft: the last boss fights, from the combat log (see apps.md)
 barch calendar connect|sync|event|edit|new|delete   # the mail server's calendar (CalDAV) in the bar's agenda (see bar.md)
 barch finance import [--dry-run]   # C6 Bank statements → Firefly (see finance.md)
 barch player [browse] [albums|artists|tracks|genres|queue|favorites|recent|lyrics|stats|viz|eq|settings]   # the Player (see player.md)

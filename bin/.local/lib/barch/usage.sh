@@ -41,6 +41,9 @@ Desktop (through the bar):
                               updates, .pacnew, the repo lists, pacman history; page: installed|updates|history
   mixer [<page>]              BArch Mixer (quickshell/mixer): PipeWire devices, per-app volume and
                               routing, sample rate, Bluetooth codec; page: devices|apps|settings
+  armory [<mode>]             BArch Armory (Windows too): my World of Warcraft character against the
+                              top players of its spec, what to change first; mode: raid|mm|solo|2v2|3v3|blitz
+  armory explain [<mode>]     the same told by Claude
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file
                               next to the original, or over it with the original in the trash)
@@ -326,6 +329,11 @@ Media:
   mic toggle|start|stop|status
                               record the microphone (Super+R): 48 kHz mono 24-bit WAV in
                               ~/Recording, a red mic and the time in the bar while it runs
+
+Games:
+  wow [last|list]             World of Warcraft's last boss fight and what to do better; the fights kept
+                              (from the game's combat log: /combatlog, advanced logging on)
+  wow show|hide               the last one on the side monitor (it shows by itself when a fight ends)
 
 Calendar:
   calendar connect            the mail server's calendar (CalDAV) in the bar's agenda: asks

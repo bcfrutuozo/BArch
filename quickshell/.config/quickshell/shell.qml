@@ -57,6 +57,7 @@ import "anon"
 import "wallpaper"
 import "polkit"
 import "voice"
+import "wow"
 
 ShellRoot {
   id: shell
@@ -83,6 +84,8 @@ ShellRoot {
   VoiceConfirm {}
   // Volume / mute on screen when it changes (media keys), so the eyes need not go up to the bar
   VolumeOsd { id: volumeOsd }
+  // After a boss fight in World of Warcraft: what to do better, on the side monitor
+  WowPanel {}
 
   // ---- OLED: pixel shift ----
   // As ilhas percorrem uma grade de 25×13 pixels físicos em zigue-zague,

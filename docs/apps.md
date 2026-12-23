@@ -12,7 +12,8 @@ The pages still live in `quickshell/<app>/` and are compiled into the program: a
 Music, Books, Video, Torrents and Backup have their own pages here; the program itself is in `control/README.md`.
 
 What stays apart, being tools and not systems: Audio Mixer and Clip (below), the [Player](player.md) and the
-[palette editor](theme.md), Quickshell windows (`qs -p <dir>`, closing the window quits the process).
+[palette editor](theme.md), Quickshell windows (`qs -p <dir>`, closing the window quits the process), and the WoW Armory
+(below), a program of its own that runs on Windows too.
 
 ## Hyprland Settings
 
@@ -156,3 +157,42 @@ as WhatsApp's (its name and icon, the contact's photo when there is one, no site
 `notifications/Notifs.qml`), and a click opens the WhatsApp window. Hidden means Hyprland's `special:minimized` workspace
 (the window rule `whatsapp-tray` opens it there); the bar's minimized list and the session restore leave it out.
 Not at login: `systemctl --user disable barch-whatsapp.service`.
+
+## World of Warcraft
+
+During a boss fight the panel is the **plan**: the next button with its countdown (Divine Protection two seconds before a
+heavy hit, Word of Glory when it is not back yet, Avenging Wrath and the potion, held for the windows where the boss
+takes more), and the three things after it. It runs on the clock from the pull (`agent/wow_plan.py`), with the times of the
+Heroic Venomous Abyss in `agent/wow_plans.json`: `source` says which were measured in our own kills (`log`) and which only
+come from the boss timers (`timers`). Phases that begin by the boss's health are marked as estimated. The game may hold its
+log until the fight ends, so corrections (a phase that began, cooldowns pressed) come only when it writes them. What hurt
+the raid most in tonight's last tries joins the next plan; a boss without a plan gets that and the cooldowns.
+
+After each boss fight a panel on the side monitor (`quickshell/wow/`) says up to three things to do better, with
+the damage and its place in the raid, the Holy Power lost, the lowest health, the potion, the cooldowns used out of those that
+fitted, what killed you and the comparison with the previous try; the plan takes its place at the next pull. `agent/wow.py` reads the text file the
+game writes (`/combatlog` at each login, **Advanced Combat Logging** on), as Warcraft Logs does, and nothing of the
+game itself; the bar runs it only while the game is open. Fights under 20 seconds are left out; the last 300 are kept in
+`~/.local/state/barch/wow/history.jsonl` (`barch wow list`). The bar's log says how
+late the game wrote the end of the fight. The advice is written for a Retribution paladin.
+
+### Armory
+
+**WoW Armory** (`quickshell/armory/`, "WoW Armory" in the launcher, `barch armory`): the character that played last on this
+machine, against the top 50 of its spec, for raid, Mythic+, Solo Shuffle, 2v2, 3v3 and Blitz, for every spec of the class.
+**Summary** lists what to change, the heaviest first (enchantments, gems, the season's set, pieces, item level, secondary
+stats) and, on **Explain**, has Claude tell the whole of it; the other tabs are each slot, what to buy and carry (food, flask,
+potions, weapon oil and rune of the spec, with the guide's conditions, and those of the class's other specs; enchantments and gems), the talents (with builds to copy) and where the spec stands in the patch.
+
+`agent/wow_armory.py` works it out, with no key: the official character page (gear, talents, ratings; the game updates it
+at logout), the set worn at the last pull from the combat log, murlok.io (top 50, Mythic+ and PvP), method.gg (raid,
+consumables, what changed) and Wowhead's tooltips. Only the official page is asked by name. The last PvE and PvP sets of
+each spec are kept in `~/.local/state/barch/wow/sets.json`, so the raid advice survives a logout in PvP gear. Nobody
+publishes a readable top 50 of raiders: there the lists are Method's and the counts are Mythic+'s, and the window says so.
+The window is a program of its own, `barch-armory`, built with BArch Control (`barch control build`; on Windows
+`control\build-windows.bat`, which leaves **WoW Armory** in the Start menu), from the same pages on both systems. The game is
+found by `agent/wow_place.py`: `/games` here; on Windows its registry key, then the local disks (`BARCH_WOW_DIR` to say
+where). Windows needs Python (winget), and Claude Code for **Explain**. Each system keeps its own `sets.json`.
+Opening it asks the character page again; the other pages are kept 8 to 24 hours in `~/.cache/barch/wow`. When a site changes
+its page, that part comes empty: the parsers (`read_*`) are the place to fix, with their tests in `agent/tests`.
+

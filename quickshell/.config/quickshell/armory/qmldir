@@ -1,0 +1,16 @@
+singleton Ui Ui.qml
+singleton Store Store.qml
+ArmoryView 1.0 ArmoryView.qml
+Badge 1.0 Badge.qml
+Bar 1.0 Bar.qml
+Card 1.0 Card.qml
+Carry 1.0 Carry.qml
+GearPage 1.0 GearPage.qml
+Icon 1.0 Icon.qml
+Label 1.0 Label.qml
+PatchPage 1.0 PatchPage.qml
+Picks 1.0 Picks.qml
+StepsPage 1.0 StepsPage.qml
+TalentsPage 1.0 TalentsPage.qml
+Tip 1.0 Tip.qml
+UiButton 1.0 UiButton.qml

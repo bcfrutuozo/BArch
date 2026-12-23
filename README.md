@@ -37,7 +37,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | Folder | Goes to | What it is |
 |---|---|---|
 | `hypr/` | `~/.config/hypr` | Hyprland (Lua, split in `conf/`), hypridle, `scripts/lock.sh` (locks; starts and supervises the resident lock process); `settings.json` is what BArch Control's Hyprland section saved ([docs/apps.md](docs/apps.md#hyprland-settings)) |
-| `quickshell/` | `~/.config/quickshell` | The bar and everything around it (below and [docs/bar.md](docs/bar.md)); `theme/palettes.json` + `theme/Theme.qml` are the central theme, `palette/` the palette editor, `mixer/`, `player/` (the music player) and `clip/` (the video editor) the apps with their own window, `hypr/`, `center/`, `backup/`, `packages/`, `music/`, `books/`, `video/` and `torrents/` the pages of BArch Control's sections (`control/`), `voice/` the voice control daemon, `ui/` the controls they all share (linked into each) |
+| `quickshell/` | `~/.config/quickshell` | The bar and everything around it (below and [docs/bar.md](docs/bar.md)); `theme/palettes.json` + `theme/Theme.qml` are the central theme, `palette/` the palette editor, `mixer/`, `player/` (the music player) and `clip/` (the video editor) the apps with their own window, `hypr/`, `center/`, `backup/`, `packages/`, `music/`, `books/`, `video/` and `torrents/` the pages of BArch Control's sections (`control/`), `armory/` the pages of the World of Warcraft character's own program (built there too), `voice/` the voice control daemon, `ui/` the controls they all share (linked into each) |
 | `foot/` | `~/.config/foot`, `~/.config/xdg-terminals.list` | Terminal; also the one `xdg-terminal-exec` picks for `Terminal=true` apps (Thunar opening a `.txt` in nvim), else it picked cmux, which ignores `-e` |
 | `ghostty/` | `~/.config/ghostty/config.ghostty` | Ghostty config as cmux reads it (it embeds libghostty): Ctrl+C copies a selection (^C without one), Ctrl+V pastes, Ctrl+Shift+C/V send the originals, like foot |
 | `nvim/` | `~/.config/nvim` | Neovim for C#/Avalonia and C++ (LSP, debug, build/run/test) |
@@ -81,7 +81,7 @@ Around it, BArch Control, the few tools with their own window and services, each
 
 | Page | What |
 |---|---|
-| [docs/apps.md](docs/apps.md) | BArch Control, the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media; Audio Mixer, Clip (video editor), BArch Drop (files from the iPhone) |
+| [docs/apps.md](docs/apps.md) | BArch Control, the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media; Audio Mixer, Clip (video editor), World of Warcraft (fight plan, Armory), BArch Drop (files from the iPhone) |
 | [docs/network.md](docs/network.md) | systemd-networkd, iwd and systemd-resolved (no NetworkManager), NTP from the pfSense, the root helper of the VPN |
 | [docs/privacy.md](docs/privacy.md) | Anonymous Mode, the nftables firewall and kill switch, the PIA VPN |
 | [docs/theme.md](docs/theme.md) | Palettes, the palette editor, what is generated from them, RGB lighting, the wallpapers |

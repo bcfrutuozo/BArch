@@ -156,6 +156,14 @@ hl.window_rule({
     center = true,
     size   = "1240 800",
 })
+-- BArch Armory (control/, páginas em quickshell/armory, `barch armory`)
+hl.window_rule({
+    name  = "barch-armory",
+    match = { class = "^barch-armory$" },
+    float  = true,
+    center = true,
+    size   = "1280 860",
+})
 
 -- Diálogos de arquivo: flutuando e centralizados, num tamanho fixo.
 hl.window_rule({
