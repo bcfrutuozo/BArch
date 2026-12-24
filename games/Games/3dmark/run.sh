@@ -19,6 +19,9 @@ export PROTON_USE_XALIA=0
 # red/blue swapped in HDR (A2R10G10B10 on NVIDIA + Hyprland): tools/vk-format-fix
 export BARCH_VK_FORMAT_FIX=1
 
+# when each frame is handed over, for BArch Control's Performance: tools/vk-frames
+export BARCH_FRAMES=1
+
 # MangoHud always loaded; the Control Center's Game HUD switch shows or hides it
 command -v mangohud >/dev/null && export MANGOHUD=1
 

@@ -4,6 +4,7 @@
 #include "lightsd.h"
 
 #include "lightsettings.h"
+#include "recorder.h"
 #include "settingsync.h"
 
 #include <QCoreApplication>
@@ -84,6 +85,7 @@ int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
     LightsService s;
     Machine machine(s);
+    perf::Background recording;          // every game's frames and use (src/perf)
 
     QSocketNotifier ending(endings, QSocketNotifier::Read);
     QObject::connect(&ending, &QSocketNotifier::activated, &app, [&] {

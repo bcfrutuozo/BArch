@@ -43,6 +43,10 @@ Window {
             { id: "screen", label: "Board screen", icon: "\u{F0379}", file: "ScreenPage.qml" },
             { id: "keys", label: "Keys and buttons", icon: "\u{F030C}", file: "KeysPage.qml" }
         ] },
+        { id: "performance", label: "Performance", icon: "\u{F04C5}", file: "PerformanceSection.qml", pages: [
+            { id: "sessions", label: "Sessions", icon: "\u{F02DA}" },
+            { id: "compare", label: "Windows × Linux", icon: "\u{F04E1}" }
+        ] },
         { id: "look", label: "Look", icon: "\u{F03D8}", file: "", pages: [
             { id: "theme", label: "Theme", icon: "\u{F03D8}", file: "ThemePage.qml" },
             { id: "wallpaper", label: "Wallpaper", icon: "\u{F0E09}", file: "WallpaperPage.qml" }

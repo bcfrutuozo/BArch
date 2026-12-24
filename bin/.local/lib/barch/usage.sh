@@ -52,6 +52,9 @@ Desktop (through the bar):
                               the game's combat logs: the list | packs the ones older than three days (by itself when
                               the Armory opens) | one back as a text, to upload it
   armory simc | addon         builds SimulationCraft or its newest source (after a patch) | puts its addon in the game
+  perf [browse]               the games' sessions recorded by themselves, on Windows and on each Linux kernel:
+                              the comparison here | BArch Control's Performance pages
+  perf on|off                 whether games are recorded
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file
                               next to the original, or over it with the original in the trash)

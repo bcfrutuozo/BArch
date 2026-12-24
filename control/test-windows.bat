@@ -9,5 +9,5 @@ if not defined VS (echo Visual Studio with C++ not found & exit /b 1)
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"
 cmake --preset windows >nul || exit /b 1
-cmake --build --preset windows --target test_psu test_corsair test_nzxt test_msi test_ene test_dashboard test_binds test_report test_notices test_schedule test_traykeep test_gpu test_palette test_winlook test_claude test_update test_inbox test_mousestate test_settingsync || exit /b 1
+cmake --build --preset windows --target test_psu test_corsair test_nzxt test_msi test_ene test_dashboard test_binds test_report test_perf test_notices test_schedule test_traykeep test_gpu test_palette test_winlook test_claude test_update test_inbox test_mousestate test_settingsync || exit /b 1
 ctest --test-dir build\windows --output-on-failure || exit /b 1

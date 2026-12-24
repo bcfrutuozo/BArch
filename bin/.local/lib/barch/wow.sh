@@ -128,3 +128,18 @@ cmd_armory() {
   [[ -x $exe ]] || die 1 "the Armory is not built: barch control build"
   setsid -f uwsm app -- "$exe" ${1:+"$1"} >/dev/null 2>&1
 }
+
+# perf · perf browse · perf on|off: the games' sessions barch-lightsd records (agent/perf.py, docs/performance.md)
+cmd_perf() {
+  local out rc=0
+  case ${1:-text} in
+    text)
+      if ((JSON)); then python3 -I "$REPO/agent/perf.py" list; else python3 -I "$REPO/agent/perf.py" text; fi ;;
+    browse) control_open performance/compare ;;
+    on|off)
+      out=$(python3 -I "$REPO/agent/perf.py" record "$1") || rc=$?
+      show "$out" "\"games are recorded: $1\""
+      return "$rc" ;;
+    *) usage_error "perf [browse|on|off]" ;;
+  esac
+}

@@ -146,6 +146,10 @@ reusing the widget's own functions.
   `control/build-linux.sh`, `ctest` in `control/build/linux`. `barch-lightsd` (user service) lights the machine, feeds the
   board's screen and plays the mouse's buttons from `rgb.json`, `dashboard.json` and `keys.json`: pages and `barch rgb` only
   write those files. The settings shared with Windows go sealed through `/games/BArch/settings` (`settingsync.*`): never plain there. Never add a device command that saves to flash (`allowed()`, `writeAllowed()`).
+- **Performance** (`docs/performance.md`): `control/src/perf` records every game by itself inside `barch-lightsd`, the same on
+  both systems but for `game_win.cpp` (ETW, this process's presents only) and `game_linux.cpp` (`tools/vk-frames`, a Vulkan layer);
+  `agent/perf.py` reads the files (pure, `agent/tests`), `control/qml/performance` shows them. It runs while playing: nothing there
+  may poll with no game open, wake more than once a second or write more than once a minute. `barch-perf` tries it in a terminal.
 - **NAS kernel module** (`server/unraid/`): the `i2c-nct6793` build script for OpenRGB on the NAS
   (`docs/nas.md`). It runs on the NAS, never here; the package is per Unraid kernel.
 - **Theme:** `quickshell/.config/quickshell/theme/palettes.json` holds the palettes (ten tones

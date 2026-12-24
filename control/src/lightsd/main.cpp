@@ -3,6 +3,7 @@
 #include "lightsd.h"
 
 #include "lightsettings.h"
+#include "recorder.h"
 
 #include <QCoreApplication>
 
@@ -13,6 +14,7 @@
 #include <dbt.h>
 
 static LightsService *service = nullptr;
+static perf::Background *recorder = nullptr;
 
 // a top-level window that is never shown: message-only ones do not hear of devices
 static LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -23,6 +25,7 @@ static LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     const bool ending = m == WM_ENDSESSION && w == TRUE;
     const bool sleeping = m == WM_POWERBROADCAST && w == PBT_APMSUSPEND;
     if (service && (ending || sleeping)) service->farewell();
+    if (recorder && ending) recorder->end();
     if (m == WM_QUERYENDSESSION) return TRUE;
     return DefWindowProcW(h, m, w, l);
 }
@@ -34,6 +37,8 @@ int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
     LightsService s;
     service = &s;
+    perf::Background recording;          // every game's frames and use (src/perf)
+    recorder = &recording;
 
     WNDCLASSW c{};
     c.lpfnWndProc = onMessage;
@@ -44,5 +49,6 @@ int main(int argc, char *argv[]) {
 
     const int code = QCoreApplication::exec();
     service = nullptr;
+    recorder = nullptr;
     return code;
 }

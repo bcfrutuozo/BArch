@@ -90,15 +90,30 @@ else()
     target_link_libraries(settings_sync PRIVATE OpenSSL::Crypto)
 endif()
 
+# what every game does: its frames and what it takes of the machine, recorded by barch-lightsd (docs/performance.md)
+add_library(perf_core STATIC src/perf/recorder.cpp src/perf/recorder.h src/perf/game.h src/perf/nvml.h src/perf/session.h)
+set_target_properties(perf_core PROPERTIES AUTOMOC ON)
+target_include_directories(perf_core PUBLIC src/perf src/machine)
+target_link_libraries(perf_core PUBLIC settings_sync Qt6::Core)
+if(WIN32)
+    target_sources(perf_core PRIVATE src/perf/game_win.cpp)
+    target_link_libraries(perf_core PRIVATE advapi32 user32 version)
+else()
+    target_sources(perf_core PRIVATE src/perf/game_linux.cpp)
+    target_link_libraries(perf_core PRIVATE Qt6::Network ${CMAKE_DL_LIBS})
+endif()
+add_executable(barch-perf src/perf/tool.cpp)
+target_link_libraries(barch-perf PRIVATE perf_core)
+
 # the lights and the bound keys with no window
 if(NOT WIN32)
     find_package(Qt6 REQUIRED COMPONENTS DBus)
     qt_add_executable(barch-lightsd src/lightsd/main_linux.cpp src/lightsd/keyengine.h src/lightsd/keyengine.cpp src/lightsd/keyout_linux.h src/lightsd/lightsd.h src/lightsd/lightsd.cpp src/lightsd/sysload.h src/lightsd/sysload_linux.cpp)
-    target_link_libraries(barch-lightsd PRIVATE machine_core settings_sync Qt6::Core Qt6::DBus ${CMAKE_DL_LIBS})
+    target_link_libraries(barch-lightsd PRIVATE machine_core settings_sync perf_core Qt6::Core Qt6::DBus ${CMAKE_DL_LIBS})
 endif()
 if(WIN32)
     qt_add_executable(barch-lightsd WIN32 src/lightsd/main.cpp src/lightsd/keyengine.h src/lightsd/keyengine.cpp src/lightsd/lightsd.h src/lightsd/lightsd.cpp src/lightsd/sysload.h src/lightsd/sysload.cpp)
-    target_link_libraries(barch-lightsd PRIVATE machine_core settings_sync Qt6::Core)
+    target_link_libraries(barch-lightsd PRIVATE machine_core settings_sync perf_core Qt6::Core)
     # this PC's readings to the collector on the NAS (on Linux barch-events has them)
     qt_add_executable(barch-reportd WIN32 src/reportd/main.cpp src/reportd/minute.h src/reportd/notices.h src/reportd/toast.h src/reportd/toast.cpp src/reportd/gpusample.h src/reportd/gpusample.cpp)
     target_link_libraries(barch-reportd PRIVATE machine_core Qt6::Core Qt6::Network windowsapp wevtapi)
@@ -141,6 +156,9 @@ add_executable(test_report tests/test_report.cpp)
 target_include_directories(test_report PRIVATE src/reportd)
 target_link_libraries(test_report PRIVATE machine_core)
 add_test(NAME report COMMAND test_report)
+add_executable(test_perf tests/test_perf.cpp)
+target_include_directories(test_perf PRIVATE src/perf)
+add_test(NAME perf COMMAND test_perf)
 add_executable(test_notices tests/test_notices.cpp)
 target_include_directories(test_notices PRIVATE src/reportd)
 add_test(NAME notices COMMAND test_notices)
@@ -248,6 +266,11 @@ barch_section(section_house BArch.House center
     PAGES FirewallPage.qml NasPage.qml
     LOCAL qml/house/HistoryPage.qml qml/house/Store.qml)
 
+# what every game did, recorded by barch-lightsd (src/perf), told by agent/perf.py
+barch_section(section_performance BArch.Performance ui
+    UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiSwitch.qml
+    LOCAL qml/performance/ComparePage.qml qml/performance/SessionsPage.qml qml/performance/Store.qml)
+
 barch_section(section_books BArch.Books books
     UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
     PAGES Cover.qml DownloadsPage.qml RequestsPage.qml SearchPage.qml ShelfPage.qml Store.qml)
@@ -286,10 +309,10 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PerformanceSection.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin section_backup section_backupplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
+    appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin section_backup section_backupplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_performance section_performanceplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
 
 # ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
 barch_section(section_armory BArch.Armory armory

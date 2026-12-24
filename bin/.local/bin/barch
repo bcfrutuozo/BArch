@@ -106,6 +106,7 @@ case $cmd in
   packages) cmd_packages "$@" ;;
   mixer) cmd_mixer "$@" ;;
   armory) cmd_armory "$@" ;;
+  perf) cmd_perf "$@" ;;
   clip) cmd_clip "$@" ;;
   hdr) cmd_hdr "$@" ;;
   sdr) cmd_sdr "$@" ;;

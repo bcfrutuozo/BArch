@@ -23,6 +23,7 @@ barch armory [<mode>]             # WoW character against the top 50 of its spec
 barch armory week [--force]       # reads the best of all 40 WoW specs for the week, and what changed since the last (Tuesdays, by itself)
 barch armory vault                # what is left of the week: Great Vault, quests to hand in; key: a Warcraft Logs key, for the top 50 raiders
 barch armory logs [pack|unpack NAME]  # the combat logs: list, pack the old ones (some 17 times smaller, nothing lost), one back as a text
+barch perf [browse] | on | off     # every game's recorded sessions, Windows against each Linux kernel; browse: BArch Control's pages
 barch armory sim                  # SimulationCraft over every set I can make of what I own; simc: (re)build it; addon: its addon into the game
 barch clip [<file>]                # Clip: crop, turn, mirror and trim a video, preview it, save it (see apps.md)
 barch clip info <file>             # size as displayed, fps, codec, HDR, rotation, audio

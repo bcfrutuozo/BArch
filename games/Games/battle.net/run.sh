@@ -24,6 +24,9 @@ fi
 # vermelho/azul trocados no HDR (A2R10G10B10 no NVIDIA + Hyprland): tools/vk-format-fix
 export BARCH_VK_FORMAT_FIX=1
 
+# a hora de cada quadro, para a página Performance do BArch Control: tools/vk-frames
+export BARCH_FRAMES=1
+
 # MangoHud sempre carregado; aparece ou some pelo botão Game HUD (sem reabrir o jogo)
 command -v mangohud >/dev/null && export MANGOHUD=1
 

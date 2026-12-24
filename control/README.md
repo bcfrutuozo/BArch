@@ -81,6 +81,9 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   Display 4101 recoveries in the System log, so a crash shows next to the clock it ran at), one average a minute (with
   minimum and maximum) to the collector. History draws them under "GPU clock", "GPU clock, peaks" and "GPU driver errors". The collector's events come back as Windows
   notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
+- `src/perf/`: every game's frames and what it takes of the machine, recorded by `barch-lightsd` in a thread of its own
+  ([docs/performance.md](../docs/performance.md)); `barch-perf` does it in a terminal. `tests/test_perf.cpp`. The pages are in
+  `qml/performance`, told by `agent/perf.py`.
 - `src/gpu/` (`barch-gpu`, Windows and Linux, no Qt, nothing left running): the graphics card's clock offsets and clock
   limit, in place of Afterburner: the offsets through NVAPI on Windows and NVML on Linux (as LACT does), the limit
   through NVML on both (`nvidia-smi -lgc 0,<max>`'s). `barch-gpu status` reads the offsets; `apply --core <MHz> --mem
