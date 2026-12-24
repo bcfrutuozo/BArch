@@ -1,0 +1,16 @@
+# What is only here goes to GitHub at the logout, so that Windows starts with it (scripts/autosync.sh, docs/agent.md).
+# The other half, bringing what is new, is barch-events' (the rules repo-update and repo-local).
+[Unit]
+Description=BArch saved to GitHub at logout
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/bin/bash %h/BArch/scripts/autosync.sh push
+TimeoutStopSec=60
+
+[Install]
+WantedBy=graphical-session.target

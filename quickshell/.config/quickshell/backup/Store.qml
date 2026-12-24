@@ -11,18 +11,21 @@ Singleton {
     id: store
 
     readonly property string home: Quickshell.env("HOME")
-    readonly property string confPath: home + "/.config/barch/backup.conf"
+    readonly property string confPath: home + "/.config/barch/" + (Qt.platform.os === "windows" ? "backup-windows.conf" : "backup.conf")
     readonly property string passPath: home + "/.config/barch/backup/password"
     readonly property string statePath: home + "/.local/state/barch/backup/last.json"
     readonly property string defaultRepo: "/mnt/NASfrutuozo/organization/desktops/bcfrutuozo/restic"
     readonly property string restoreDir: home + "/Restore"
     readonly property string barch: home + "/.local/bin/barch"
+    // the Windows side has a script, a schedule and a host of its own (backup/windows.sh); both see every snapshot
+    readonly property bool windows: Qt.platform.os === "windows"
+    readonly property string defaultRepoWindows: "//NASfrutuozo/organization/desktops/bcfrutuozo/restic"
 
     // false while BArch Control does not show it: nothing is asked then
     property bool active: false
     onActiveChanged: if (active) { if (ready) refreshStatus(); else refreshAll() }
 
-    property string repo: defaultRepo
+    property string repo: windows ? defaultRepoWindows : defaultRepo
     property var last: ({})
     property string nextRun: ""
     property bool configured: false
@@ -42,7 +45,7 @@ Singleton {
 
     function say(msg, bad) { status = msg; statusBad = !!bad }
     function json(t, f) { try { return JSON.parse(t) } catch (e) { return f } }
-    function short(id) { return String(id).slice(0, 8) }
+    function shortId(id) { return String(id).slice(0, 8) }
     function human(bytes) {
         const u = ["B", "kB", "MB", "GB", "TB"]
         let i = 0, n = Number(bytes) || 0
@@ -74,16 +77,19 @@ Singleton {
     function run(cmd, cb) { const p = procComp.createObject(store, { command: cmd, cb: cb }); p.running = true; return p }
     function restic(args, cb) {
         busy++
-        const cmd = ["env", "RESTIC_REPOSITORY=" + repo, "RESTIC_PASSWORD_FILE=" + passPath, "RESTIC_CACHE_DIR=" + home + "/.cache/restic", "restic"].concat(args)
+        // on Windows through Git's bash, which must not turn /C/Users (a path inside the snapshot) into one of its own
+        const cmd = windows
+            ? ["sh", "-c", 'export MSYS_NO_PATHCONV=1 RESTIC_REPOSITORY="$1" RESTIC_PASSWORD_FILE="$2"; shift 2; exec restic "$@"', "sh", repo, passPath].concat(args)
+            : ["env", "RESTIC_REPOSITORY=" + repo, "RESTIC_PASSWORD_FILE=" + passPath, "RESTIC_CACHE_DIR=" + home + "/.cache/restic", "restic"].concat(args)
         return run(cmd, (out, err, code) => { busy = Math.max(0, busy - 1); if (code !== 0 && err.trim()) say("restic " + args[0] + ": " + err.trim().split("\n").pop(), true); cb(out, err, code) })
     }
 
     // ---------- status ----------
     function refreshStatus() {
-        run(["sh", "-c", 'f="$1"; [ -r "$f" ] && . "$f"; printf "%s\\n" "${BACKUP_REPO:-}"; [ -s "$2" ] && echo configured; cat "$3" 2>/dev/null; echo; systemctl --user show barch-backup.timer -p NextElapseUSecRealtime --value 2>/dev/null',
-             "sh", confPath, passPath, statePath], out => {
+        run(["sh", "-c", 'f="$1"; [ -r "$f" ] && . "$f"; printf "%s\\n" "${BACKUP_REPO:-}"; [ -s "$2" ] && echo configured; cat "$3" 2>/dev/null; echo; if [ "$4" = windows ]; then powershell.exe -NoProfile -Command \'$i = Get-ScheduledTaskInfo "BArch Backup" -EA 0; if ($i.NextRunTime) { $i.NextRunTime.ToString("ddd yyyy-MM-dd HH:mm", [cultureinfo]::InvariantCulture) }\' </dev/null; else systemctl --user show barch-backup.timer -p NextElapseUSecRealtime --value 2>/dev/null; fi',
+             "sh", confPath, passPath, statePath, windows ? "windows" : "linux"], out => {
             const lines = out.split("\n")
-            repo = lines[0].trim() || defaultRepo
+            repo = lines[0].trim() || (windows ? defaultRepoWindows : defaultRepo)
             let i = 1
             configured = lines[i] === "configured"; if (configured) i++
             const rest = lines.slice(i).join("\n")
@@ -140,9 +146,9 @@ Singleton {
     function restore(id, paths) {
         if (!paths.length || restoring) return
         const stamp = Qt.formatDateTime(new Date(), "yyyyMMdd-HHmm")
-        restoreTarget = restoreDir + "/" + short(id) + "-" + stamp
+        restoreTarget = restoreDir + "/" + shortId(id) + "-" + stamp
         restoring = true
-        restoreLog = "restic restore " + short(id) + " → " + restoreTarget + "\n" + paths.map(p => "  " + p).join("\n") + "\n\n"
+        restoreLog = "restic restore " + shortId(id) + " → " + restoreTarget + "\n" + paths.map(p => "  " + p).join("\n") + "\n\n"
         const args = ["restore", id, "--target", restoreTarget, "--verbose"]
         for (const p of paths) args.push("--include", p)
         restic(args, (out, err, code) => {
@@ -151,12 +157,30 @@ Singleton {
             say(code === 0 ? "restored into " + restoreTarget : "restore failed", code !== 0)
         })
     }
-    function openTarget() { if (restoreTarget) Quickshell.execDetached(["xdg-open", restoreTarget]) }
+    function openFolder(path) {
+        if (windows) Quickshell.execDetached(["explorer.exe", path.replace(/\//g, "\\")])
+        else Quickshell.execDetached(["xdg-open", path])
+    }
+    function openTarget() { if (restoreTarget) openFolder(restoreTarget) }
+    // whose snapshot it is, and restic's name inside a snapshot for a path of Windows (C:\\Users is /C/Users there)
+    readonly property string newest: { const s = snapshots.filter(x => ours(x))[0] || snapshots[0]; return s ? s.id : "" }
+    function ours(s) { return /-windows$/.test(s.hostname) === windows }
+    function inside(path) { return /^[A-Za-z]:[\\/]/.test(path) ? "/" + path[0] + path.slice(2).replace(/\\/g, "/") : path }
     function runBackup() {
+        if (windows) {
+            // its scheduled task: it goes on when this window closes
+            run(["powershell.exe", "-NoProfile", "-Command", "Start-ScheduledTask 'BArch Backup'"], (out, err, code) =>
+                say(code === 0 ? "backup running in the background; refresh in a few minutes" : "the task BArch Backup is not there: bash backup/windows.sh install", code !== 0))
+            return
+        }
         Quickshell.execDetached(["setsid", "-f", "foot", "-T", "barch backup run", "-e", "sh", "-c", barch + ' backup run; echo; printf "\\n[Enter to close] "; read -r _'])
         say("backup running in a terminal; refresh when it ends")
     }
     function terminal(title, cmd) {
+        if (windows) {
+            Quickshell.execDetached(["cmd.exe", "/c", "start", title, "C:/Program Files/Git/bin/bash.exe", "-lc", cmd + "; echo; read -rsn1 -p 'Press a key to close.'"])
+            return
+        }
         Quickshell.execDetached(["setsid", "-f", "foot", "-T", title, "-e", "sh", "-c", cmd + '; echo; printf "\\n[Enter to close] "; read -r _'])
     }
 }

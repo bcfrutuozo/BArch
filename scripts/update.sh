@@ -3,7 +3,7 @@
 # run one version, which is origin/main.
 #   ./scripts/update.sh check      # fetches; key=value lines, exit 1 when GitHub could not be asked
 #   ./scripts/update.sh apply      # fast-forwards (never a merge, never over local changes), then what the new files need
-# At startup barch-events (Linux) and barch-theme (Windows) run the check and offer the update.
+# At startup barch-events (Linux) and barch-theme (Windows) run the check, and autosync.sh applies it.
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO" || exit 1
@@ -76,11 +76,15 @@ steps_linux() {
 
 steps_windows() {
   local rc=0 code
-  if touched '^control/(src|qml|CMake|build-windows)|^quickshell/\.config/quickshell/(ui|center|torrents|music|video|books|armory)/'; then
+  if touched '^control/(src|qml|CMake|build-windows)|^quickshell/\.config/quickshell/(ui|center|backup|torrents|music|video|books|armory)/'; then
     step "Building BArch Control"
     MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c "$(cygpath -w "$REPO/control/build-windows.bat")" || { warn "The build failed (is BArch Control open?)"; rc=1; }
   fi
-  if touched '^control/dictation/'; then
+  if touched '^control/dictation/' && [[ ${BARCH_AUTO:-} == 1 ]]; then
+    # nobody asked for this update (autosync.sh): Windows' permission window waits for a click
+    warn "Dictation changed: Update BArch, in the tray's theme menu"
+    rc=1
+  elif touched '^control/dictation/'; then
     step "Installing Dictation (Windows asks for permission)"
     code='$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File",("`"" + $env:BARCH_INSTALL + "`""); exit $p.ExitCode'
     BARCH_INSTALL=$(cygpath -w "$REPO/control/dictation/install.ps1") powershell.exe -NoProfile -Command "$code" || { warn "Dictation was not installed"; rc=1; }

@@ -7,7 +7,7 @@ everything that is a system: System, Hyprland, Machine (power supply, lights, th
 Look (theme, wallpaper), Packages, Backup, House (NAS, firewalls), Torrents, Music, Video and Books. Until 2026-12-22 most
 of these were Quickshell apps with a window each; their names in the launcher, their `barch` commands and the voice
 commands still work and open their section. There is one window: a second call brings it to the front on the page asked
-for. A section reads nothing while it is not on the screen. System, Hyprland, Packages and Backup exist only on Linux.
+for. A section reads nothing while it is not on the screen. System, Hyprland and Packages exist only on Linux.
 The pages still live in `quickshell/<app>/` and are compiled into the program: after changing one, `barch control build`.
 Music, Books, Video, Torrents and Backup have their own pages here; the program itself is in `control/README.md`.
 
@@ -209,6 +209,9 @@ some ten minutes, one page a second to each site; 26 weeks stay in `~/.local/sta
 
 **Progress** puts the nights together (`agent/wow_progress.py`): each boss try by try, the mistakes that come back and whether the later
 half of the fights still has them; in the arena modes, the record against each composition. The fights are read on Linux, so on Windows it is empty.
+
+What each addon costs in a boss fight (ms per frame, the frames it held) comes from the same addon (`Perf.lua`, the game's own
+profiler, the last 40 fights): `python3 agent/wow_perf.py` prints it after a `/reload` or a logout.
 
 **My week** and **Collection** come from the BArch Export addon (`agent/wow_addon/BArchExport/Collection.lua`, read by
 `agent/wow_collection.py`), written by the game at `/reload` and at logout. My week: the Great Vault, raids done, keystone, weekly quests

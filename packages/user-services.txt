@@ -5,6 +5,7 @@ barch-agent@morning.timer
 barch-agent@upstream-watch.timer
 barch-agent@weekly-review.timer
 barch-armory.timer
+barch-autosync.service
 barch-backup.timer
 barch-bootstick.timer
 barch-calendar.timer

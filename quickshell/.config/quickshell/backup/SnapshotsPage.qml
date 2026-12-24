@@ -40,7 +40,7 @@ Item {
                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6
                         spacing: 12
                         Text { Layout.preferredWidth: 140; text: Store.when(r.s.time); color: Ui.text; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1; font.bold: r.index === 0 }
-                        Text { Layout.preferredWidth: 80; text: Store.short(r.s.id); color: Ui.accent; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
+                        Text { Layout.preferredWidth: 80; text: Store.shortId(r.s.id); color: Ui.accent; font.family: Ui.monoFont; font.pixelSize: Ui.fontSize - 1 }
                         Text { Layout.preferredWidth: 170; text: r.sum ? r.sum.files_new + " new · " + r.sum.files_changed + " changed · " + Store.human(r.sum.data_added) + " added" : ""; color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2; elide: Text.ElideRight }
                         Text { Layout.fillWidth: true; text: (r.s.paths || []).length + " paths" + ((r.s.tags || []).length ? "  ·  " + r.s.tags.join(", ") : "") + "  ·  " + r.s.hostname; color: Ui.overlay; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2; elide: Text.ElideRight }
                         Text { visible: r.st !== null; text: r.st ? Store.human(r.st.total_size) + "  ·  " + r.st.total_file_count + " files" : ""; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize - 2 }

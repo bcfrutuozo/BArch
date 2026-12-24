@@ -583,11 +583,9 @@
       "when": {
         "event": "repo.update"
       },
-      "ask": "{text}",
       "do": [
-        "barch repo update"
+        "systemd-run --user --quiet --collect --unit=barch-autosync-login bash \"$HOME/BArch/scripts/autosync.sh\" login"
       ],
-      "timeout": "10m",
       "cooldown": "1m"
     },
     {
@@ -596,8 +594,10 @@
       "when": {
         "event": "repo.local"
       },
-      "notify": "Only here: {text}",
-      "cooldown": "6h"
+      "do": [
+        "systemd-run --user --quiet --collect --unit=barch-autosync-login bash \"$HOME/BArch/scripts/autosync.sh\" login"
+      ],
+      "cooldown": "1m"
     },
     {
       "id": "calendar-soon",

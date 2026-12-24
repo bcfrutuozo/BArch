@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- BArch (server/ai-memory): the memory every AI shares. Copied to /boot/config/plugins/dockerMan/templates-user/my-ai-memory.xml -->
+<Container version="2">
+  <Name>ai-memory</Name>
+  <Repository>akitaonrails/ai-memory:3.8.1</Repository>
+  <Registry>https://hub.docker.com/r/akitaonrails/ai-memory</Registry>
+  <Network>frutuozoproxy</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Project>https://github.com/akitaonrails/ai-memory</Project>
+  <Overview>Long-term memory shared by Claude Code and other agents, on Windows and Linux. Markdown pages in git, searched without any cloud. LAN only, never through the reverse proxy.</Overview>
+  <Category>Productivity: AI:</Category>
+  <WebUI>http://[IP]:[PORT:49374]/</WebUI>
+  <ExtraParams>--user 99:100 --memory=4g --security-opt=no-new-privileges</ExtraParams>
+  <PostArgs/>
+  <Config Name="Port" Target="49374" Default="49374" Mode="tcp" Description="API, MCP and the web pages (LAN only)" Type="Port" Display="always" Required="true" Mask="false">49374</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/ai-memory" Mode="rw" Description="The pages (wiki/), the index and the models. Not encrypted" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/ai-memory</Config>
+  <Config Name="Token" Target="AI_MEMORY_AUTH_TOKEN" Default="" Mode="" Description="The token of ~/.config/barch/ai-memory.json. Without it anyone on the LAN could read and erase the memory" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Allowed hosts" Target="AI_MEMORY_ALLOWED_HOSTS" Default="" Mode="" Description="Every name and address the NAS is called by" Type="Variable" Display="advanced" Required="true" Mask="false">100.100.0.10,NASfrutuozo,nasfrutuozo,localhost,127.0.0.1</Config>
+  <Config Name="Embeddings" Target="AI_MEMORY_EMBEDDING_PROVIDER" Default="local" Mode="" Description="local: computed in the container, nothing is sent out" Type="Variable" Display="advanced" Required="true" Mask="false">local</Config>
+  <Config Name="Embedding model" Target="AI_MEMORY_EMBEDDING_MODEL" Default="multilingual-e5-small" Mode="" Description="The one that knows Portuguese (470 MB, downloaded once)" Type="Variable" Display="advanced" Required="true" Mask="false">multilingual-e5-small</Config>
+  <Config Name="TZ" Target="TZ" Default="America/Sao_Paulo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">America/Sao_Paulo</Config>
+</Container>

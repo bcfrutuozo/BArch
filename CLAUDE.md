@@ -22,7 +22,8 @@ The README is the overview; each area has its page in `docs/` (`docs/music.md`, 
   (sbctl), LUKS, TPM enrolment or `/etc/kernel/cmdline` unless Bruno asks for that specifically.
 - **Saving = `./scripts/sync.sh "message"`**, never `git commit`/`git push` directly. It refreshes
   the package lists and the `system/` snapshot, scans for secrets, commits and pushes. Do not run
-  it without Bruno's go-ahead (it asks for his sudo password).
+  it without Bruno's go-ahead (it asks for his sudo password). `scripts/autosync.sh` also commits and pushes by itself what is
+  left uncommitted at a logoff (`docs/agent.md`): leave nothing half done in the tree at the end of a session.
 - **No secrets in the repo.** Passwords (`~/.config/barch`, etc.) stay outside. Never add
   `~/.claude` contents other than `settings.json`, `CLAUDE.md` and skills that live in this repo.
 - **The repo is public: no domain, public address or hostname of Bruno's** (his domain and its URLs,

@@ -2,7 +2,7 @@
 
 One window that controls the machine, the same on Linux and Windows: C++ and Qt Quick, always drawn
 with Vulkan (no fallback to another API). Each area is a section in the sidebar, which opens to its pages: System,
-Hyprland, Machine, Look, Packages, Backup, House, Torrents, Music, Video, Books. The first two, Packages and Backup are
+Hyprland, Machine, Look, Packages, Backup, House, Torrents, Music, Video, Books. The first two and Packages are
 about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows. What each one does is in `docs/`.
 
 - `src/main.cpp`: the window, Vulkan, fonts. `--page torrents/sources` opens a page (`section/page`, and `hypr/options/input`
@@ -95,7 +95,7 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   Control Center's choice. Auto is light from 8 to 18 (`schedule.h`, the hours of `theme-auto`); a change made in
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run
   registers it at logon; `barch-theme light|dark|auto` tells the running one.
-  At logon it also looks for a newer BArch on GitHub (`update.h`, `docs/agent.md`).
+  At logon it also brings a newer BArch from GitHub, and at the logoff it sends what is only here (`update.h`, `docs/agent.md`).
   It also keeps the other apps' tray icons (`traykeep.h`): Windows 11 has no "show all icons", and an app that
   updates to another path (WindowsApps' `Name_<version>_...`, Discord's `app-<version>`) comes back as a new icon,
   hidden and last. Watching `HKCU\Control Panel\NotifyIconSettings`, a new icon is shown (`IsPromoted`, live) and

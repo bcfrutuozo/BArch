@@ -15,6 +15,8 @@ struct Status {
     int behind = 0;
     bool pending = false;        // the last update has a step to redo
     std::string text, local;     // UTF-8: what is new, what is only here
+    // for autosync.sh login: a step left over needs a click (a permission, BArch Control open), or it would fail at every logon
+    bool automatic() const { return ok && !pending && (behind > 0 || !local.empty()); }
     bool available() const { return behind > 0 || pending; }
 };
 
@@ -54,6 +56,20 @@ inline std::wstring bash() {
     DWORD n = sizeof dir;
     if (RegGetValueW(HKEY_LOCAL_MACHINE, LR"(SOFTWARE\GitForWindows)", L"InstallPath", RRF_RT_REG_SZ, nullptr, dir, &n) != ERROR_SUCCESS) return {};
     return std::wstring(dir) + LR"(\bin\bash.exe)";
+}
+
+// scripts/autosync.sh login|push, hidden, behind everything else in the CPU's queue; its process, or null
+inline HANDLE autosync(const wchar_t *what) {
+    const auto file = script();
+    const auto sh = bash();
+    if (file.empty() || sh.empty()) return nullptr;
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + sh + L"\" \"" + (file.parent_path() / "autosync.sh").generic_wstring() + L"\" " + what;
+    if (!CreateProcessW(sh.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) return nullptr;
+    CloseHandle(pi.hThread);
+    return pi.hProcess;
 }
 
 inline Status check() {

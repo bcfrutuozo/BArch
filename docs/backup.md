@@ -71,3 +71,6 @@ of a snapshot as a tree listed on demand (`restic ls` per folder), a search (`re
 tick files or folders and Restore puts them under `~/Restore/<snapshot>-<time>/` with their full
 paths, never in place; Run backup now, check and unlock open a terminal. Same repository,
 password file and cache as `barch backup`; it never deletes anything.
+
+It is on Windows too (BArch Control's Backup section): the status is that side's last run and Run backup now starts its scheduled
+task. Both systems list, browse and restore the snapshots of both.

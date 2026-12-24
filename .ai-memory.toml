@@ -1,0 +1,15 @@
+# ai-memory (server/ai-memory): this repository is remembered; only those with a file like this one are.
+# What is under these paths never reaches it.
+[capture]
+ignore_paths = [
+  "~/.config/barch/**",
+  "~/.config/pia/**",
+  "~/.config/firefly/**",
+  "~/.ssh/**",
+  "~/.gnupg/**",
+  "~/.local/share/keyrings/**",
+  "~/Documents/**",
+  "~/Restore/**",
+  ".env",
+  "**/.env",
+]

@@ -15,8 +15,8 @@ Item {
     readonly property var selectedPaths: Object.keys(selected).filter(p => selected[p])
 
     onSnapshotChanged: { expanded = {}; selected = {}; Store.findResults = [] }
-    Component.onCompleted: if (!snapshot && Store.snapshots.length) snapshot = Store.snapshots[0].id
-    Connections { target: Store; function onSnapshotsChanged() { if (!page.snapshot && Store.snapshots.length) page.snapshot = Store.snapshots[0].id } }
+    Component.onCompleted: if (!snapshot && Store.snapshots.length) snapshot = Store.newest
+    Connections { target: Store; function onSnapshotsChanged() { if (!page.snapshot && Store.snapshots.length) page.snapshot = Store.newest } }
 
     function toggle(path) {
         const e = Object.assign({}, expanded)
@@ -40,7 +40,7 @@ Item {
             }
         }
         const roots = (snap.paths || []).slice().sort()
-        for (const p of roots) walk({ name: p, path: p, type: "dir", size: 0, mtime: "" }, 0)
+        for (const p of roots) walk({ name: p, path: Store.inside(p), type: "dir", size: 0, mtime: "" }, 0)
         return out
     }
 
@@ -53,7 +53,7 @@ Item {
             spacing: 8
             UiCombo {
                 Layout.preferredWidth: 300
-                entries: Store.snapshots.map(s => ({ label: Store.when(s.time) + "  " + Store.short(s.id), value: s.id }))
+                entries: Store.snapshots.map(s => ({ label: Store.when(s.time) + "  " + Store.shortId(s.id) + (/-windows$/.test(s.hostname) ? "  Windows" : ""), value: s.id }))
                 value: page.snapshot
                 onPicked: v => page.snapshot = v
             }

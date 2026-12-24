@@ -252,6 +252,11 @@ barch_section(section_books BArch.Books books
     UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml
     PAGES Cover.qml DownloadsPage.qml RequestsPage.qml SearchPage.qml ShelfPage.qml Store.qml)
 
+# the restic repository on the NAS: each system backs itself up, both browse and restore every snapshot
+barch_section(section_backup BArch.Backup backup
+    UI    Badge.qml Card.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiNumber.qml UiSlider.qml UiSwitch.qml
+    PAGES BrowsePage.qml SnapshotsPage.qml StatusPage.qml Store.qml)
+
 # this Arch: its sections are not in the sidebar on Windows (Main.qml), nor built there
 set(linux_sections)
 if(NOT WIN32)
@@ -265,10 +270,7 @@ if(NOT WIN32)
     barch_section(section_packages BArch.Packages packages
         UI    ${all_ui}
         PAGES HistoryPage.qml InstalledPage.qml Store.qml UpdatesPage.qml)
-    barch_section(section_backup BArch.Backup backup
-        UI    ${all_ui}
-        PAGES BrowsePage.qml SnapshotsPage.qml StatusPage.qml Store.qml)
-    foreach(s IN ITEMS system hypr packages backup)
+    foreach(s IN ITEMS system hypr packages)
         list(APPEND linux_sections section_${s} section_${s}plugin)
     endforeach()
 endif()
@@ -284,10 +286,10 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/linux/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
+    appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin section_backup section_backupplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)
 
 # ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
 barch_section(section_armory BArch.Armory armory

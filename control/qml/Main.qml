@@ -52,7 +52,7 @@ Window {
             { id: "updates", label: "Updates & lists", icon: "󰚰" },
             { id: "history", label: "History", icon: "󰋚" }
         ] },
-        { id: "backup", label: "Backup", icon: "󰁯", file: "linux/BackupSection.qml", linux: true, pages: [
+        { id: "backup", label: "Backup", icon: "󰁯", file: "BackupSection.qml", pages: [
             { id: "status", label: "Status", icon: "󰋼" },
             { id: "snapshots", label: "Snapshots", icon: "󰆼" },
             { id: "browse", label: "Browse & restore", icon: "󰉋" }

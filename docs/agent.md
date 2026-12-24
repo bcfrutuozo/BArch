@@ -159,12 +159,20 @@ is new there and what is only here (files not committed, commits not pushed or n
 fast-forwards, so it stops instead of overwriting a file edited here or merging two histories, and then does what
 the new files need. A step that fails is kept in `~/.local/state/barch/update-from` and tried again by the next `apply`.
 
-- **Linux:** `barch-events` checks a minute after it starts, until GitHub answers: `repo.update` (rule `repo-update`,
-  a notification with **Run**) and `repo.local` (rule `repo-local`). The update restarts `barch-voice` and
-  `barch-events` when theirs changed, and the notification at the end lists what is left for a terminal (`install.sh`,
-  `apply-system.sh`, the lock screen's relaunch). `barch repo status|update` by hand.
-- **Windows:** `barch-theme` checks at logon and shows a notification; clicking it, or **Update BArch** in its tray menu,
-  opens a console that updates, rebuilds BArch Control when it changed (close it first) and installs Dictation when it
-  changed (UAC asks). It needs barch-theme registered at logon (**Start with Windows** in its menu).
+Nobody has to ask for either: `scripts/autosync.sh` runs `login` when the session starts (`update.sh apply` when GitHub is newer,
+then what a logoff could not send) and `push` when it ends.
 
-Nothing is updated without a click, and nothing is ever committed or pushed by it: that is still `sync.sh`.
+- **What `push` does:** commits every change as `auto: from <system> at logoff: <files>` and pushes it. First it looks at the changed
+  files only: they still parse (shell, Python, Lua, JSON), none looks like a key or a token, and `private-scan.sh` finds nothing.
+  Anything wrong, a half-done merge or files staged by hand: nothing is sent, the files stay as they are and the next logon says why.
+  It is not the full save: every check, the package lists and `system/` are still `sync.sh`'s.
+- **Linux:** `barch-events` checks a minute after it starts, until GitHub answers: `repo.update` and `repo.local` (rules `repo-update`
+  and `repo-local`) run the login half. The update restarts `barch-voice` and `barch-events` when theirs changed, and its
+  notification lists what is left for a terminal (`install.sh`, `apply-system.sh`, the lock screen's relaunch).
+  `barch-autosync.service` is the logout half, held at most a minute. `barch repo status|update` by hand.
+- **Windows:** `barch-theme` checks at logon and runs the login half hidden (BArch Control is rebuilt when it changed). What needs a
+  click is left for **Update BArch** in its tray menu: BArch Control was open, or Dictation changed (UAC asks). At the logoff it is
+  asked first and holds it at most a minute; Windows shows "Saving BArch to GitHub…" when that takes more than a few seconds. It
+  needs barch-theme registered at logon (**Start with Windows** in its menu).
+
+`~/.config/barch/no-autosync` (an empty file) turns both halves off; `~/.local/state/barch/autosync.log` says what each run did.
