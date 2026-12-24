@@ -197,7 +197,8 @@ cmd_backup() {
       [[ -n $target ]] || target="$HOME/Restore/$snap-$(date +%Y%m%d-%H%M)"
       local inc=()
       for a in "${paths[@]}"; do [[ $a == /* ]] || a="$HOME/$a"; inc+=(--include "$a"); done
-      restic restore "$snap" --target "$target" "${inc[@]}" && echo "restored into $target (paths keep their full names below it)"
+      # "latest" is this system's: the repository also holds other machines' and the Windows side's (<host>-windows)
+      restic restore "$snap" --host "$(uname -n)" --target "$target" "${inc[@]}" && echo "restored into $target (paths keep their full names below it)"
       ;;
     browse) control_open "backup${1:+/$1}" ;;
     *) usage_error "backup init|run [--prune]|check [--full|--read-data <subset>]|status|list|restore [SNAPSHOT] <path>... [--target DIR]|browse [<page>]" ;;

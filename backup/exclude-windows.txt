@@ -1,0 +1,17 @@
+# backup/exclude-windows.txt: on top of exclude.txt, for backup/windows.sh only (restic glob syntax)
+# downloads that come back on their own
+**/IK Multimedia/IK Product Manager
+**/.local/share/barch/simc
+**/.local/share/barch/dashboard-previews
+# browsers: components they download again, and the cookies they hold locked while open
+**/User Data/*/Network
+**/User Data/*/Safe Browsing Network
+**/User Data/*/Sessions
+**/User Data/BrowserMetrics
+**/User Data/Snapshots
+**/User Data/component_crx_cache
+**/Nextcloud/logs
+# held locked while a browser is open, worthless afterwards
+**/LOCK
+**/lockfile
+**/User Data/*/Sessions_Encrypted

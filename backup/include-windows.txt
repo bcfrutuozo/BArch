@@ -1,0 +1,43 @@
+# backup/include-windows.txt: what backup/windows.sh saves to the NAS from the Windows side of the dual boot
+# (docs/backup.md "Windows"). One path per line, relative to the user's folder unless absolute (C:/...); a trailing
+# "/" is not needed, missing paths are skipped. Nextcloud's folder is out: its server already holds it.
+
+# secrets and credentials
+.ssh
+.config
+
+# app state a reinstall would lose
+.local/share/barch
+.local/state/barch
+.claude/projects
+.claude/settings.json
+.claude/skills
+.claude/history.jsonl
+AppData/Local/imput/Helium/User Data
+AppData/Local/Microsoft/Edge/User Data
+AppData/Local/nvim
+AppData/Local/CalDavSynchronizer
+AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState
+AppData/Roaming/Microsoft/Signatures
+AppData/Roaming/Nextcloud
+AppData/Roaming/obs-studio/basic
+AppData/Roaming/IK Multimedia
+C:/Program Files (x86)/RivaTuner Statistics Server/Profiles
+
+# games: saves, WoW's settings and addons, the settings shared with Linux (sealed)
+Saved Games
+G:/BArch
+G:/Battle.net/World of Warcraft/_retail_/WTF
+G:/Battle.net/World of Warcraft/_retail_/Interface/AddOns
+
+# projects: only what is not on GitHub
+Source/Boney
+Source/Fragmenta/.env
+Source/Fragmenta/marketing
+Source/deploy-nas.sh
+Source/publicar-email.sh
+
+# personal files
+Documents
+Pictures
+Videos

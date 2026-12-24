@@ -46,6 +46,22 @@ and `luks-header-<device>.img` into `~/.local/state/barch/backup/root/` (owned b
 
 Not covered: the VM disk images.
 
+## Windows
+
+The Windows side of the dual boot has its own backup in the same repository, with the same password file (what both
+systems hold is stored once): `backup/windows.sh`, in Git Bash. What goes in is `backup/include-windows.txt`; `exclude.txt`
+and `exclude-windows.txt` drop the rest. Its snapshots carry the host `<computer>-windows`, because both systems have the
+same computer name: `latest` and the retention of each side only see its own snapshots, and the Backup Browser shows which is which.
+
+`bash backup/windows.sh install` creates the scheduled task **BArch Backup**: daily at 13:00, or at the next chance when the
+PC was off or in Linux, as the user and with no window. Once a week it applies the same retention and check as Linux. A failure shows a
+Windows notification; `status` has the last run, and what could not be read is in `~/.local/state/barch/backup/last.err`. `list` shows
+the snapshots and `restore [SNAPSHOT] <path>...` puts files under `~/Restore/`, never in place. The list of installed programs
+(`winget import` reads it) and the scheduled tasks the user can read are exported into the state folder first.
+
+Not covered: files a program holds open (the Outlook data file, browser cookies), Docker Desktop's volumes, the games
+themselves, the OBS recordings, and Nextcloud's folder, which its server holds.
+
 ## Backup Browser
 
 **Backup Browser** (BArch Control's Backup section, pages in `quickshell/backup/`, "Backup Browser" in the launcher, `barch backup browse`):
