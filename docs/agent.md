@@ -120,7 +120,7 @@ without any AI:
   sentence through `barch voice say`, `ask` a notification with a **Run** button instead of acting,
   `cooldown` how long before it may fire again, `critical` and `enabled`. The daemon reloads the
   file when it changes. It ships with: disk above 90 %, CPU above 90 °C, GPU above 85 °C, VPN
-  dropped (spoken), network down and back, AirPods below 20 % per side, monitor connected or
+  dropped (spoken), AirPods below 20 % per side, monitor connected or
   removed, a boot over 60 s, a Claude call over a dollar, the Claude plan at 90 % of its 5-hour window
   or 85 % of the week or of the Fable share and an album of the music pipeline waiting
   only for a cover (`music.review` with `cover_only`: Claude searches the web for it, `barch music

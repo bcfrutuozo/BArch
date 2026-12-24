@@ -91,25 +91,6 @@
       ]
     },
     {
-      "id": "net-down",
-      "description": "No default route",
-      "when": {
-        "event": "net.down"
-      },
-      "notify": "Sem rota padrão: a rede caiu.",
-      "say": "A rede caiu.",
-      "cooldown": "5m"
-    },
-    {
-      "id": "net-back",
-      "description": "Network is back",
-      "when": {
-        "event": "net.up"
-      },
-      "notify": "Rede de volta por {dev}.",
-      "cooldown": "5m"
-    },
-    {
       "id": "pods-low-left",
       "description": "AirPods left below 20%",
       "when": {
