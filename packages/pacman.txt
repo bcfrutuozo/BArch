@@ -64,6 +64,7 @@ hyprland
 hyprpicker
 hyprsunset
 ifuse
+imagemagick
 inter-font
 iperf3
 iw

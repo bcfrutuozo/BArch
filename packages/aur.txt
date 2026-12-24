@@ -1,3 +1,4 @@
+ai-memory-bin
 bibata-cursor-theme-bin
 blueferry-backend
 blueferry-quickshell

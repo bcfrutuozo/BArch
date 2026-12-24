@@ -47,7 +47,7 @@ ColumnLayout {
     function names(list) { return list.map(x => x[0] + (x[1] > 1 ? " ×" + x[1] : "")).join(", ") }
     function result(x) { return x.kill === true ? "kill" : x.kill === false ? (x.left !== null ? "wipe at " + x.left + "%" : "wipe") : "" }
     // a line over time, each point the average of the ten seconds around it; the last step is still being filled
-    function smooth(line, step) {
+    function averaged(line, step) {
         const r = Math.max(0, Math.round(5 / step)), n = Math.max(1, line.length - 1), out = []
         for (let i = 0; i < n; i++) {
             const a = Math.max(0, i - r), b = Math.min(n - 1, i + r)
@@ -60,10 +60,10 @@ ColumnLayout {
     readonly property var alike: who ? players.filter(p => p.id !== who.id && p[about].total > 0 && (about === "damage" ? p.role !== "healer" && who.role !== "healer" || p.role === who.role : p.role === who.role)) : []
     readonly property var overTime: {
         if (!who || !f) return []
-        const out = [{ label: who.name, color: tint(who.class), points: smooth(who[about].line, f.step) }]
+        const out = [{ label: who.name, color: tint(who.class), points: averaged(who[about].line, f.step) }]
         if (alike.length > 1) {
             const mean = who[about].line.map((_, i) => alike.reduce((a, p) => a + (p[about].line[i] ?? 0), 0) / alike.length)
-            out.unshift({ label: "Average of the others", color: Ui.overlay, points: smooth(mean, f.step) })
+            out.unshift({ label: "Average of the others", color: Ui.overlay, points: averaged(mean, f.step) })
         }
         return out
     }

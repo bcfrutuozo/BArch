@@ -48,6 +48,9 @@ reusing the widget's own functions.
   so before touching anything outside the repo.
 - **Failures:** `barch failure` saves logs to `~/.local/state/barch/failures/`. A session opened
   from **Investigate** starts with one of those logs: diagnose, then propose the fix and wait.
+- **Shared memory** (`server/ai-memory/README.md`): ai-memory on the NAS is the one memory of both systems. A note of yours that is
+  new or corrected goes there too (`ai-memory write-page --path notes/<name>.md --body -`), never with a secret in it. To know where
+  the other system stopped: the summary that comes at the start of a session, or `memory_handoff_list` and `memory_recent`.
 - **Scheduled tasks** live in `agent/tasks/`: `<task>.md` (frontmatter `description`, `tools`,
   `notify: always|issues|never`, optional `model`; the body is the prompt), an optional
   `<task>.sh` (`prepare <rundir>` writes `context.md`, exit 75 = nothing to do; `finish <rundir>

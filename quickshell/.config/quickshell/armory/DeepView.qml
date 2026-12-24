@@ -16,7 +16,7 @@ ColumnLayout {
     property string tab: "everyone"
     readonly property var tabs: [{ id: "everyone", label: "Everyone" }, { id: "against", label: "Side by side" }, { id: "casts", label: "Casts" }, { id: "buffs", label: "Buffs and debuffs" },
         { id: "hurt", label: "What hit" }, { id: "better", label: "What to improve" }]
-    property int smooth: 10
+    property int averageOver: 10
     property real from: 0
     property real to: 60
     readonly property bool cut: from > 0 || to < Math.ceil(whole)
@@ -58,7 +58,7 @@ ColumnLayout {
     function between(id, a, b) { const u = sums[id]; return u ? u[Math.max(0, Math.min(u.length - 1, b))] - u[Math.max(0, Math.min(u.length - 1, a))] : 0 }
     function total(p) { return p ? between(p.id, from, to) : 0 }
     function curve(id) {
-        const out = [], r = smooth / 2, n = Math.ceil(whole)
+        const out = [], r = averageOver / 2, n = Math.ceil(whole)
         for (let i = 0; i < n; i++) {
             const a = Math.max(0, Math.round(i + 0.5 - r)), b = Math.min(n, Math.max(a + 1, Math.round(i + 0.5 + r)))
             out.push(between(id, a, b) / (b - a))
@@ -124,7 +124,7 @@ ColumnLayout {
         headerItems: [
             UiButton { visible: deep.cut; small: true; primary: true; label: "Whole fight"; onClicked: { deep.from = 0; deep.to = Math.ceil(deep.whole) } },
             UiCombo { implicitWidth: 128; value: deep.kind; entries: [{ label: "Damage", value: "damage" }, { label: "Healing", value: "healing" }, { label: "Damage taken", value: "taken" }]; onPicked: v => deep.kind = v },
-            UiCombo { implicitWidth: 128; value: deep.smooth; entries: [{ label: "Each second", value: 1 }, { label: "Over 5 s", value: 5 }, { label: "Over 10 s", value: 10 }, { label: "Over 30 s", value: 30 }]; onPicked: v => deep.smooth = v }
+            UiCombo { implicitWidth: 128; value: deep.averageOver; entries: [{ label: "Each second", value: 1 }, { label: "Over 5 s", value: 5 }, { label: "Over 10 s", value: 10 }, { label: "Over 30 s", value: 30 }]; onPicked: v => deep.averageOver = v }
         ]
         Flow {
             Layout.fillWidth: true

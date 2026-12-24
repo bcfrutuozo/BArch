@@ -38,7 +38,14 @@ sends whatever it reads from the memory to its own server, like any other text.
        [auth]
        bearer_token = "<token>"
 
-   and, in this repository:
+   and the capture mode beside it, which the hooks read: `echo allowlist > ~/.local/share/ai-memory/capture-mode`.
+
+   **Linux:** the hooks are already in this repo's `claude/.claude/settings.json`, without address or token (both come from
+   `config.toml`), and do nothing while the client is not installed. Only the MCP server is missing, and no `--apply` is needed:
+
+       claude mcp add --scope user --transport stdio ai-memory -- /usr/bin/ai-memory mcp-bridge
+
+   **Windows**, in this repository:
 
        ai-memory install-hooks --agent claude-code --capture-mode allowlist --apply
        ai-memory install-mcp --client claude-code --session-aware --apply

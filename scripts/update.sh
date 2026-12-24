@@ -69,6 +69,9 @@ steps_linux() {
     step "Building BArch Control"
     bash control/build-linux.sh || { warn "BArch Control was not built: barch control build"; rc=1; }
   fi
+  if touched '^tools/vk-frames/' && [[ -f $HOME/.local/lib/barch/libVkLayer_barch_frames.so ]]; then
+    bash tools/vk-frames/build.sh >/dev/null || { warn "The frame times' layer was not built: tools/vk-frames/build.sh"; rc=1; }
+  fi
   if touched '^control/src/gpu/' && [[ -x /usr/local/bin/barch-gpu ]]; then warn "barch-gpu changed: control/install-gpu.sh"; fi
   if touched '^quickshell/\.config/quickshell/lock/'; then warn "The lock screen changed: hypr/scripts/lock.sh --relaunch, while unlocked"; fi
   return "$rc"

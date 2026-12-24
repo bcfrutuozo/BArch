@@ -16,6 +16,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event session-start --agent claude-code",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -24,6 +34,136 @@
           {
             "type": "command",
             "command": "\"$HOME/.local/bin/barch\" snapshot hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event session-end --agent claude-code",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event user-prompt-submit --agent claude-code",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event pre-tool-use --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event post-tool-use --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event post-tool-use --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event pre-compact --agent claude-code",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event stop --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event stop --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event stop --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event subagent-start --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x /usr/bin/ai-memory ] || exec /usr/bin/ai-memory hook --event subagent-stop --agent claude-code",
             "timeout": 10
           }
         ]
