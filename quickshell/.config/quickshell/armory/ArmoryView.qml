@@ -10,7 +10,7 @@ Rectangle {
     id: root
 
     property string page: "steps"
-    readonly property var pages: [{ id: "steps", label: "Summary", icon: "󰄬" }, { id: "week", label: "This week", icon: "󰃭" }, { id: "mine", label: "My week", icon: "󰃯" }, { id: "progress", label: "Progress", icon: "󰄪" }, { id: "gear", label: "Gear", icon: "󰒘" },
+    readonly property var pages: [{ id: "steps", label: "Summary", icon: "󰄬" }, { id: "live", label: "Live", icon: "󰀃" }, { id: "week", label: "This week", icon: "󰃭" }, { id: "mine", label: "My week", icon: "󰃯" }, { id: "progress", label: "Progress", icon: "󰄪" }, { id: "gear", label: "Gear", icon: "󰒘" },
         { id: "sim", label: "Simulation", icon: "󰃬" }, { id: "shop", label: "Consumables", icon: "󰂖" }, { id: "talents", label: "Talents", icon: "󰙅" }, { id: "patch", label: "The spec in the patch", icon: "󰈙" }, { id: "collection", label: "Collection", icon: "󰩘" }]
     readonly property var s: Store.sheet
     // narrow: the side bar stays closed and opens over the page
@@ -89,12 +89,12 @@ Rectangle {
                         }
                     }
                 }
-                UiButton { label: root.tight ? "" : Store.busy ? "Loading…" : "Refresh"; tooltip: root.tight ? "Refresh" : ""; icon: "󰑐"; enabledBtn: !Store.busy; onClicked: { Store.load(true); Store.readMine() } }
+                UiButton { label: root.tight ? "" : Store.busy ? "Loading…" : "Refresh"; tooltip: root.tight ? "Refresh" : ""; icon: "󰑐"; enabledBtn: !Store.busy; onClicked: { Store.load(true); Store.readMine(); if (root.page === "live") Store.watchLive() } }
             }
             Label {
                 Layout.leftMargin: 20; Layout.rightMargin: 20; Layout.bottomMargin: 8
                 Layout.fillWidth: true
-                visible: root.s !== null || Store.error !== ""
+                visible: root.page !== "live" && (root.s !== null || Store.error !== "")
                 color: Store.error !== "" ? Ui.red : Ui.subtext
                 text: Store.error !== "" ? Store.error
                     : root.s?.set ? "Item level " + root.s.set.ilvl + " · gear seen " + Store.when(root.s.set.at) + (root.s.set.from === "game" ? ", from the game" : root.s.set.from === "log" ? ", at the last pull" : ", at your last logout")
@@ -115,15 +115,15 @@ Rectangle {
                     acceptedModifiers: Qt.ShiftModifier
                     onWheel: e => flick.contentX = Math.max(0, Math.min(flick.contentWidth - flick.width, flick.contentX - (e.angleDelta.x || e.angleDelta.y) / 2))
                 }
-                opacity: Store.busy && root.s !== null ? 0.5 : 1
+                opacity: Store.busy && root.s !== null && root.page !== "live" ? 0.5 : 1
                 Loader {
                     id: body
                     x: root.slim ? 10 : 18
                     width: flick.contentWidth - 2 * x
-                    active: root.s !== null
-                    sourceComponent: root.page === "gear" ? gearC : root.page === "week" ? weekC : root.page === "mine" ? mineC : root.page === "progress" ? progressC : root.page === "collection" ? collectionC : root.page === "sim" ? simC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
+                    sourceComponent: root.page === "live" ? liveC : root.s === null ? null : root.page === "gear" ? gearC : root.page === "week" ? weekC : root.page === "mine" ? mineC : root.page === "progress" ? progressC : root.page === "collection" ? collectionC : root.page === "sim" ? simC : root.page === "shop" ? shopC : root.page === "talents" ? talentsC : root.page === "patch" ? patchC : stepsC
                 }
                 Component { id: stepsC; StepsPage {} }
+                Component { id: liveC; LivePage {} }
                 Component { id: gearC; GearPage {} }
                 Component { id: weekC; WeekPage {} }
                 Component { id: mineC; MinePage {} }
@@ -153,5 +153,5 @@ Rectangle {
         onChosen: root.peek = false
     }
     HintCard {}
-    Label { anchors.centerIn: parent; visible: root.s === null && Store.busy; text: "Looking for your character…"; color: Ui.subtext; font.pixelSize: 18 }
+    Label { anchors.centerIn: parent; visible: root.s === null && Store.busy && root.page !== "live"; text: "Looking for your character…"; color: Ui.subtext; font.pixelSize: 18 }
 }

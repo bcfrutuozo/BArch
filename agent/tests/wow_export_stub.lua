@@ -10,6 +10,7 @@ function InCombatLockdown() return false end
 function IsInInstance() return false end
 function GetInstanceInfo() return "Nagrand Arena", "arena", 0 end
 local log = false
+C_CVar = { GetCVar = function() return "0" end, SetCVar = function() end }
 function LoggingCombat(on) if on ~= nil then log = on end return log end
 function GetRealmName() return "Area 52" end
 function UnitName() return "Tester" end

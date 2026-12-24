@@ -1,9 +1,9 @@
 -- BArch Export, second part: what BArch Armory's Collection and My week tabs show (agent/wow_collection.py): the mounts missing,
 -- the achievements nearly done, and of each character the raids and bosses already done this week, the Great Vault, the keystone,
 -- the weekly quests and the capped currencies. Kept in BArchCollectionDB, which the game writes at /reload and at logout.
--- It also turns the combat log on inside raids, Mythic+ and arenas, and off again if it was off. It only reads: nothing is pressed.
+-- It also keeps the combat log on from the login. It only reads: nothing is pressed.
 local frame = CreateFrame("Frame")
-local logging, scanning, scanned, waiting = false, false, false, false
+local scanning, scanned, waiting = false, false, false
 local weekly = {}                                    -- the weekly quests in the log: [id] = title
 local NEAR = 0.4                                     -- an achievement this far along is kept
 
@@ -223,23 +223,17 @@ local function account(told)
     end)
 end
 
--- ---- the combat log, on by itself where it is worth reading ----
+-- ---- the combat log, always on: asked again at each loading screen, since /combatlog typed by habit turns it off ----
 
 local function combatlog()
-    local _, kind, difficulty = GetInstanceInfo()
-    local wanted = kind == "raid" or kind == "arena" or (kind == "party" and (difficulty == 8 or difficulty == 23))   -- Mythic+ and Mythic
-    if wanted and not LoggingCombat() then
-        logging = true
-        LoggingCombat(true)
-        print("BArch Export: combat log on.")
-    elseif not wanted and logging then
-        logging = false
-        LoggingCombat(false)
-    end
+    if C_CVar.GetCVar("advancedCombatLogging") ~= "1" then C_CVar.SetCVar("advancedCombatLogging", "1") end
+    if LoggingCombat() then return end
+    LoggingCombat(true)
+    print("BArch Export: combat log on.")
 end
 
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_INSTANCE_INFO", "WEEKLY_REWARDS_UPDATE", "ENCOUNTER_END", "BOSS_KILL", "QUEST_TURNED_IN",
-        "CHALLENGE_MODE_COMPLETED", "CURRENCY_DISPLAY_UPDATE", "QUEST_LOG_UPDATE", "CHALLENGE_MODE_START", "PLAYER_LOGOUT" }) do
+        "CHALLENGE_MODE_COMPLETED", "CURRENCY_DISPLAY_UPDATE", "QUEST_LOG_UPDATE", "PLAYER_LOGOUT" }) do
     pcall(frame.RegisterEvent, frame, event)
 end
 frame:SetScript("OnEvent", function(_, event, id)
@@ -251,8 +245,6 @@ frame:SetScript("OnEvent", function(_, event, id)
         if not scanned and not IsInInstance() then
             C_Timer.After(20, function() if not scanned and not IsInInstance() then account(false) end end)
         end
-    elseif event == "CHALLENGE_MODE_START" then
-        part("combatlog", combatlog)
     elseif event == "ENCOUNTER_END" or event == "BOSS_KILL" then
         C_Timer.After(5, RequestRaidInfo)
     elseif event == "QUEST_TURNED_IN" then

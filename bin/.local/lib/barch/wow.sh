@@ -64,6 +64,22 @@ armory_vault() {
   return "$rc"
 }
 
+# the combat logs: which there are, the old ones packed (agent/wow_archive.py), one of them back as a text
+armory_logs() {
+  local out rc=0
+  case "${1:-}" in
+    "") out=$(python3 -I "$REPO/agent/wow_archive.py" list) || rc=$?
+      show "$out" '(.logs[] | "\(.at | strflocaltime("%d/%m/%Y %H:%M"))  \(.size / 1048576 | round) MB\t\(.name)\(if .packed then "  packed" else "" end)")' ;;
+    pack) out=$(python3 -I "$REPO/agent/wow_archive.py" pack) || rc=$?
+      show "$out" 'if .ok then "\(.count) packed: \(.before / 1048576 | round) MB are now \(.after / 1048576 | round) MB" else .error end' ;;
+    unpack) [[ ${2:-} ]] || usage_error "armory logs unpack <name>"
+      out=$(python3 -I "$REPO/agent/wow_archive.py" unpack "$2") || rc=$?
+      show "$out" 'if .ok then .file else .error end' ;;
+    *) usage_error "armory logs [pack|unpack <name>]" ;;
+  esac
+  return "$rc"
+}
+
 # the key of Warcraft Logs' API, kept out of the repo and tried once
 armory_key() {
   local id secret file="$HOME/.config/barch/warcraftlogs.json" out
@@ -86,10 +102,11 @@ cmd_armory() {
     week) armory_week "${2:-}"; return ;;
     vault) armory_vault; return ;;
     key) armory_key; return ;;
+    logs) armory_logs "${2:-}" "${3:-}"; return ;;
   esac
   [[ ${1:-} != explain ]] || { explain=1; shift; }
   mode=${1:-raid}
-  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)(/[a-z]+)?$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon|week|vault|key"
+  [[ $mode =~ ^(raid|mm|solo|2v2|3v3|blitz)(/[a-z]+)?$ ]] || usage_error "armory [raid|mm|solo|2v2|3v3|blitz] · armory explain [mode] · armory sim|simc|addon|week|vault|key|logs"
   mode=${mode%%/*}                                # the window also takes a tab: raid/week
   if [[ $explain == 1 ]]; then
     out=$(python3 -I "$REPO/agent/wow_armory.py" explain --mode "$mode") || rc=$?

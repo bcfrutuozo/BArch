@@ -12,6 +12,7 @@
 #include <QProcess>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSGRendererInterface>
 #include <QTimer>
 
@@ -60,13 +61,19 @@ bool handOver(const QString &app, const QString &where) {
 
 // the pointer of a picture, off screen: away from the window unless a place was asked for
 static void point(QQuickWindow *win, const QString &place) {
-    const QStringList at = QString(place).remove('!').split(',');
+    const QStringList at = QString(place).remove(QRegularExpression("[!\\[\\]]")).split(',');
     const QPointF p = at.size() == 2 ? QPointF(at[0].toDouble(), at[1].toDouble()) : QPointF(-10, -10);
     const auto send = [&](QEvent::Type type, Qt::MouseButton button, Qt::MouseButtons held) {
         QMouseEvent e(type, p, win->mapToGlobal(p), button, held, Qt::NoModifier);
         QCoreApplication::sendEvent(win, &e);
     };
+    if (place.endsWith(']')) {                    // the end of a drag that began at a place with [
+        send(QEvent::MouseMove, Qt::NoButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::NoButton);
+        return;
+    }
     send(QEvent::MouseMove, Qt::NoButton, Qt::NoButton);
+    if (place.endsWith('[')) send(QEvent::MouseButtonPress, Qt::LeftButton, Qt::LeftButton);
     if (!place.endsWith('!')) return;
     send(QEvent::MouseButtonPress, Qt::LeftButton, Qt::LeftButton);
     send(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::NoButton);

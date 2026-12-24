@@ -48,6 +48,9 @@ Desktop (through the bar):
   armory week [--force]       reads the best of all 40 specs for the week (Tuesday, by itself) and what changed
   armory vault                what is left of the week on each character: Great Vault, quests to hand in (BArch Export addon)
   armory key                  asks for a free Warcraft Logs key: the raid mode then counts the top 50 raiders
+  armory logs [pack | unpack <name>]
+                              the game's combat logs: the list | packs the ones older than three days (by itself when
+                              the Armory opens) | one back as a text, to upload it
   armory simc | addon         builds SimulationCraft or its newest source (after a patch) | puts its addon in the game
   clip [<file>]               BArch Clip (quickshell/clip): a video editor like the iPhone's: cut the
                               borders away (crop), turn, mirror, trim, Preview, Save (a new file

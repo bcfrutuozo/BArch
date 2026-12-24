@@ -135,6 +135,85 @@ Singleton {
         stdout: StdioCollector { onStreamFinished: { try { store.progress = JSON.parse(text) } catch (e) {} } }
     }
 
+    // ---- the fights (agent/wow_live.py): counted from the combat log while the game writes it, once the Live tab was opened ----
+    property var liveState: null                     // {reading: % of what was behind, at, log, written}
+    property var liveFight: null                     // the one of now, or the last that ended
+    property var pickedFight: null
+    property var fights: []                          // the ones kept, the oldest first
+    property int livePick: 0                         // one of them; 0: now
+    property string liveError: ""
+    readonly property var shownFight: livePick === 0 ? liveFight : pickedFight
+    readonly property string live: Quickshell.env("BARCH_REPO") + "/agent/wow_live.py"
+    function watchLive() { liveError = ""; readLive.running = true }
+    function pickFight(id) {
+        livePick = id
+        deepFight = null
+        deepError = ""
+        if (id !== 0) readFight(id)
+    }
+    // ---- one of them in full (agent/wow_deep.py), read again from the log ----
+    property var deepFight: null
+    property string deepError: ""
+    readonly property bool deepBusy: readDeep.running
+    function dive(id) {
+        if (readDeep.running) return
+        deepError = ""
+        readDeep.asked = id
+        readDeep.command = ["python3", "-I", Quickshell.env("BARCH_REPO") + "/agent/wow_deep.py", String(id)]
+        readDeep.running = true
+    }
+    Process {
+        id: readDeep
+        property int asked: 0
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = { ok: false, error: "no answer" }
+                try { r = JSON.parse(text) } catch (e) {}
+                if (store.shownFight?.id !== readDeep.asked) return          // another one was chosen meanwhile
+                store.deepError = r.ok ? "" : "Deep dive: " + r.error + "."
+                store.deepFight = r.ok ? r.fight : null
+            }
+        }
+    }
+    function readFight(id) {
+        if (oneFight.running) { oneFight.next = id; return }
+        oneFight.asked = id
+        oneFight.command = ["python3", "-I", live, "show", String(id)]
+        oneFight.running = true
+    }
+    Process {
+        id: readLive
+        command: ["python3", "-I", store.live, "watch"]
+        stdout: SplitParser {
+            onRead: line => {
+                let e = null
+                try { e = JSON.parse(line) } catch (x) { return }
+                if (e.type === "state") store.liveState = e
+                else if (e.type === "fight") store.liveFight = e.fight
+                else if (e.type === "list") {
+                    store.fights = e.fights
+                    if (store.liveFight === null && e.fights.length > 0) store.readFight(e.fights[e.fights.length - 1].id)
+                }
+            }
+        }
+        onExited: store.liveError = "The combat log is no longer being read: press Refresh."
+    }
+    Process {
+        id: oneFight
+        property int asked: 0
+        property int next: 0
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let r = { ok: false }
+                try { r = JSON.parse(text) } catch (e) {}
+                if (!r.ok) return
+                if (store.livePick === oneFight.asked) store.pickedFight = r.fight
+                else if (store.livePick === 0 && !store.liveFight?.live) store.liveFight = r.fight
+            }
+        }
+        onExited: if (next !== 0) { const id = next; next = 0; Qt.callLater(() => store.readFight(id)) }
+    }
+
     // the game wrote the addon's file (/barch, /reload, a logout): everything follows what is worn now
     FileView {
         path: store.collection?.file ?? ""
@@ -151,6 +230,9 @@ Singleton {
             if (store.sim !== null) store.readLast()
         }
     }
+
+    // the combat logs of days ago are packed (agent/wow_archive.py); on the cores away from the game, nobody waits for it
+    Process { running: true; command: ["python3", "-I", Quickshell.env("BARCH_REPO") + "/agent/wow_archive.py", "pack"] }
 
     // ---- the window: the side bar open or closed, kept ----
     property bool sideOpen: true

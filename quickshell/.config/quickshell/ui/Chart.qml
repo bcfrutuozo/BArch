@@ -14,6 +14,7 @@ Item {
     property real fixedMax: NaN
     property int decimals: 1
     property var format: null
+    property var timeFormat: null        // (t => text) replaces the clock of the time axis: a fight's own seconds
     property real from: NaN
     property real to: NaN
     property real markT: NaN
@@ -59,6 +60,7 @@ Item {
         return (Math.abs(v) >= 100 ? Math.round(v) : v.toFixed(decimals)) + (unit ? " " + unit : "")
     }
     function timeLabel(t, span) {
+        if (timeFormat) return timeFormat(t)
         const d = new Date(t * 1000)
         return span > 2 * 86400 ? Qt.formatDateTime(d, "dd/MM") : Qt.formatDateTime(d, "HH:mm")
     }

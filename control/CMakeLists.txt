@@ -293,8 +293,8 @@ target_link_libraries(barch-control PRIVATE
 
 # ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
 barch_section(section_armory BArch.Armory armory
-    UI    Badge.qml Card.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml
-    PAGES ArmoryView.qml Bar.qml Carry.qml Changes.qml CollectionPage.qml GearPage.qml Hint.qml HintCard.qml Icon.qml Label.qml MinePage.qml NoAddon.qml PatchPage.qml Picks.qml ProgressPage.qml Side.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml WeekPage.qml)
+    UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml
+    PAGES ArmoryView.qml Bar.qml Carry.qml Changes.qml CollectionPage.qml DeepView.qml GearPage.qml Hint.qml HintCard.qml Icon.qml Label.qml Lanes.qml LivePage.qml MinePage.qml NoAddon.qml PatchPage.qml Picks.qml ProgressPage.qml Sheet.qml Side.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml TimeLines.qml WeekPage.qml)
 qt_add_executable(barch-armory WIN32 src/armory/main.cpp)
 qt_add_qml_module(barch-armory
     URI BArch.ArmoryApp

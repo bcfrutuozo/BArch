@@ -171,7 +171,7 @@ the raid most in tonight's last tries joins the next plan; a boss without a plan
 After each boss fight a panel on the side monitor (`quickshell/wow/`) says up to three things to do better, with
 the damage and its place in the raid, the Holy Power lost, the lowest health, the potion, the cooldowns used out of those that
 fitted, what killed you and the comparison with the previous try; the plan takes its place at the next pull. `agent/wow.py` reads the text file the
-game writes (`/combatlog` at each login, **Advanced Combat Logging** on), as Warcraft Logs does, and nothing of the
+game writes (the BArch Export addon keeps it on, see below), as Warcraft Logs does, and nothing of the
 game itself; the bar runs it only while the game is open. Fights under 20 seconds are left out; the last 1000 are kept in
 `~/.local/state/barch/wow/history.jsonl` (`barch wow list`). The bar's log says how
 late the game wrote the end of the fight. The advice is written for a Retribution paladin and for healers: these get (`agent/wow_heal.py`)
@@ -180,8 +180,13 @@ saves was ready; the plan leaves out the burst.
 
 After an **arena** match (2v2, 3v3, and each round of a Solo Shuffle) the panel says what killed you, which defensives were still ready,
 what you were controlled by and for how long (`agent/wow_arena.py`, `barch wow arena`); matches go to `arenas.jsonl`. "Ready" goes by the
-guides' cooldowns and by what was seen pressed: a talent not taken cannot be told. The BArch Export addon turns the combat log on in
-raids, arenas and Mythic dungeons and off again on leaving, unless it was already on.
+guides' cooldowns and by what was seen pressed: a talent not taken cannot be told.
+
+**The log itself**: the BArch Export addon turns the combat log on (advanced logging included) at the login and checks it at each loading
+screen, so `/combatlog` is never typed (typed by habit, it turns it off until the next one). A log nobody wrote to for three days is
+packed into `Logs/Archive` when the Armory opens (`agent/wow_archive.py`): the same lines in some seventeen times less, read back and compared
+before the text is removed, and kept for good. Up to then it is a text, for the Warcraft Logs uploader; `barch armory logs` lists them
+all and `barch armory logs unpack NAME` brings one back.
 
 ### Armory
 
@@ -206,6 +211,22 @@ their minds is not told. It also brings SimulationCraft up to date and simulates
 when another set or build became the best. `barch-armory.timer` does it on Tuesdays at 15:30 UTC and after a boot, and a
 notification tells what changed in the specs I play; on Windows (and whenever it is late) the window does it on opening. It takes
 some ten minutes, one page a second to each site; 26 weeks stay in `~/.local/state/barch/wow/weeks/`. `barch armory week` runs it by hand.
+
+**Live** is a damage meter outside the game (`agent/wow_live.py`), for the other monitor: it counts the combat log as soon as the
+game writes it, in a process of its own at a low priority on the cores without the big cache (`agent/wow_cores.py`), so nothing of it is
+paid in the game's frames. The game writes the log in blocks, some in the middle of a fight (a minute apart on a training dummy)
+and one as the combat ends: during the pull the meter to look at is the game's own, and here the numbers are exact once it is over.
+It tells: damage, healing (without what was too much, shields counted), damage taken, interrupts and dispels of everybody with pets under their owners; the deaths with their last twelve seconds; and of the player clicked (me at first) the line over time
+against the average of the others of the same job, each spell (hits, criticals, average, biggest, casts on the mouse) and the targets. A fight is a boss, an arena match or any other pull
+(training dummies too) until nobody hits anything for eight seconds. The last 80 bosses, 30 matches and 12 pulls stay in
+`~/.local/state/barch/wow/live/`, in the list at the top; what was logged with the Armory closed is read when the tab opens.
+
+**Deep dive**, on any of those fights, is the long version (`agent/wow_deep.py`, read again from the log each time, packed ones too, so nothing more
+is kept): the lines of up to six players over the whole fight, each second or averaged, with the enemies' health and the deaths under them.
+Dragging over the lines takes a stretch, and every number below is then of it: everyone (active time, casts a minute, criticals, best ten seconds) and who
+did it when; me side by side with another, spell by spell (at first who shares my spec) and target by target; the casts of both under the enemies'; how
+long each buff and debuff was on, against the other's; what hit me next to the middle player of the group; and what to improve, with the
+cooldowns, the pauses and the resources wasted. `python3 agent/wow_live.py import` lists the fights of the logs already in the game's folder.
 
 **Progress** puts the nights together (`agent/wow_progress.py`): each boss try by try, the mistakes that come back and whether the later
 half of the fights still has them; in the arena modes, the record against each composition. The fights are read on Linux, so on Windows it is empty.
