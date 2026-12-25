@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# /usr/local/bin/barch-toolkit-uki: the Toolkit's boot file, one that asks a password (docs/machine.md).
+#
+#   barch-toolkit-uki passwd                       (root) choose the password: its Argon2id hash goes to $HASH_FILE
+#   barch-toolkit-uki build <iso dir> <hash> <out> the UKI, not signed (barch-bootstick-sign signs it)
+#
+# Anything signed with this machine's Secure Boot key gets the TPM's answer the installed system gets, so a signed
+# live ISO would hand its root shell the key of the disk. The UKI is the ISO's own kernel and initramfs plus a layer
+# (a second cpio, whose files win) that, inside the signature with the kernel's command line:
+#   - spoils PCR 7 before anything else, so the TPM opens no disk in this boot, not even after the right password;
+#   - asks the password (three tries, then a reboot);
+#   - copies the ISO's system to RAM and compares that copy with the hash of the ISO this was built from;
+#   - turns every rescue shell of the initramfs into a reboot.
+# <iso dir> needs arch/boot/x86_64/{vmlinuz-linux,initramfs-linux.img}, arch/x86_64/airootfs.sfs and boot/<uuid>.uuid.
+set -euo pipefail
+
+HASH_FILE=/etc/barch/toolkit.passwd
+ITER=4 MEM=1048576 LANES=4      # Argon2id: 1 GiB, about 1.5 s a guess
+
+die() { echo "barch-toolkit-uki: $*" >&2; exit 1; }
+
+kdf() {   # kdf <password> <salt hex>: the hash in hex (by stdin: arguments are readable by other users)
+  printf %s "$1" | python3 -I -c '
+import sys
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+salt, t, m, lanes = sys.argv[1:]
+print(Argon2id(salt=bytes.fromhex(salt), length=32, iterations=int(t), lanes=int(lanes),
+               memory_cost=int(m)).derive(sys.stdin.buffer.read()).hex())' "$2" $ITER $MEM $LANES
+}
+
+cmd_passwd() {
+  local a b salt hash
+  ((EUID == 0)) || die "passwd needs root"
+  echo "The Toolkit's password. The boot has a US keyboard: only what sits on the same keys as in ABNT2 is accepted"
+  echo "(letters without accents, digits, space and ! @ # \$ % * ( ) - = , .), 12 characters or more."
+  IFS= read -rsp "Password: " a; echo
+  ((${#a} >= 12)) || die "too short"
+  LC_ALL=C; [[ $a =~ ^[]A-Za-z0-9\ !@#$%*\(\)=,.-]+$ && $a != *]* ]] || die "it has a character that would change place in the boot"
+  IFS= read -rsp "Again: " b; echo
+  [[ $a == "$b" ]] || die "they differ"
+  salt=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  hash=$(kdf "$a" "$salt")
+  [[ $hash =~ ^[0-9a-f]{64}$ ]] || die "no hash came out"
+  install -d -m 755 "$(dirname "$HASH_FILE")"
+  (umask 077; printf 'SALT=%s\nHASH=%s\nITER=%s\nMEM=%s\nLANES=%s\n' "$salt" "$hash" $ITER $MEM $LANES > "$HASH_FILE")
+  chmod 600 "$HASH_FILE"
+  echo "saved in $HASH_FILE (the hash, not the password)"
+}
+
+cmd_build() {
+  local iso=$1 hashfile=$2 out=$3 uuid sum initrd p
+  iso=$(realpath "$iso")
+  initrd=$iso/arch/boot/x86_64/initramfs-linux.img
+  for p in "$initrd" "$iso/arch/boot/x86_64/vmlinuz-linux" "$iso/arch/x86_64/airootfs.sfs" "$hashfile"; do
+    [[ -f $p ]] || die "$p is missing"
+  done
+  # five plain assignments and nothing else: the boot sources this file
+  [[ $(grep -cE '^(SALT=[0-9a-f]{32}|HASH=[0-9a-f]{64}|ITER=[0-9]+|MEM=[0-9]+|LANES=[0-9]+)$' "$hashfile") == 5 \
+     && $(wc -l < "$hashfile") == 5 ]] || die "$hashfile is not a password file (barch-toolkit-uki passwd)"
+  uuid=$(cd "$iso/boot" && ls -- *.uuid 2>/dev/null) || die "the ISO has no boot/<uuid>.uuid"
+  uuid=${uuid%.uuid}
+  [[ $uuid =~ ^[0-9-]+$ ]] || die "unexpected ISO id: $uuid"
+  sum=$(sha512sum < "$iso/arch/x86_64/airootfs.sfs" | cut -d' ' -f1)
+
+  work=$(mktemp -d)      # not local: the trap runs after the function
+  trap 'rm -rf "${work:?}"' EXIT
+  mkdir -p "$work/iso" "$work/layer/hooks" "$work/layer/barch"
+  (cd "$work/iso" && lsinitcpio -x "$initrd" >/dev/null) || die "could not open the ISO's initramfs"
+  # the layer leans on these pieces of archiso's initramfs: if one goes, stop here and not at the boot
+  for p in init init_functions hooks/udev hooks/archiso usr/bin/openssl usr/bin/sha512sum usr/bin/hexdump usr/bin/reboot; do
+    [[ -e $work/iso/$p ]] || die "the ISO's initramfs has no $p (its layout changed)"
+  done
+  for p in _search_for_archisodevice _mnt_dev _mnt_fs _mnt_overlayfs; do
+    grep -q "^$p()" "$work/iso/hooks/archiso" || die "archiso's hook has no $p (it changed)"
+  done
+  grep -q '^launch_interactive_shell()' "$work/iso/init_functions" || die "the initramfs opens its shells another way (it changed)"
+  # shellcheck disable=SC2016
+  grep -q '^run_hookfunctions .run_hook. .hook. \$HOOKS$' "$work/iso/init" || die "the initramfs runs its hooks another way (it changed)"
+
+  cat > "$work/layer/config" <<'CONFIG'
+MODULES=""
+EARLYHOOKS="udev"
+HOOKS="udev barchlock archiso barchroot"
+LATEHOOKS=""
+CLEANUPHOOKS="udev"
+EMERGENCYHOOKS=""
+CONFIG
+  { cat "$work/iso/init_functions"; cat <<'FUNCS'; } > "$work/layer/init_functions"
+
+# BArch: no shell before the system is up, whatever goes wrong
+barch_stop() {
+    echo
+    echo "  $*"
+    echo "  Restarting..."
+    sleep 6
+    reboot -f
+    while :; do sleep 60; done
+}
+launch_interactive_shell() { barch_stop "The Toolkit could not start."; }
+FUNCS
+  cat > "$work/layer/hooks/barchlock" <<'LOCK'
+#!/usr/bin/ash
+# spoils PCR 7 in every bank the TPM has, then asks the password
+
+barch_spoil() {   # barch_spoil <bank> <algorithm id> <digest bytes>
+    local pcr="/sys/class/tpm/tpm0/pcr-$1/7" before after digest size
+    [ -e "$pcr" ] || return 0
+    before="$(cat "$pcr")"
+    digest="$(printf "%0$(($3 * 2))d" 0 | sed 's/0/b/g')"
+    size="$(printf '%08x' $((33 + $3)))"
+    # TPM2_PCR_Extend(PCR 7) with an empty password session
+    exec 3<>/dev/tpm0 || return 1
+    echo "8002${size}00000182000000070000000940000009000000000000000001$2$digest" | busybox xxd -r -p >&3
+    dd bs=4096 count=1 <&3 >/dev/null 2>&1
+    exec 3>&-
+    after="$(cat "$pcr")"
+    [ -n "$after" ] && [ "$before" != "$after" ]
+}
+
+run_hook() {
+    local try=0 pass hex out
+    echo 0 > /proc/sys/kernel/sysrq
+    if [ -e /sys/class/tpm/tpm0 ]; then
+        barch_spoil sha1 0004 20 && barch_spoil sha256 000b 32 && barch_spoil sha384 000c 48 \
+            && barch_spoil sha512 000d 64 || barch_stop "The TPM did not take the lock."
+    fi
+    . /barch/passwd
+    [ "${#HASH}" -eq 64 ] || barch_stop "This boot file has no password."
+    clear
+    printf '\n\n  BArch Toolkit\n\n'
+    while [ "$try" -lt 3 ]; do
+        printf '  Password: '
+        IFS= read -r -s pass </dev/console
+        echo
+        hex="$(printf %s "$pass" | hexdump -v -e '1/1 "%02x"')"
+        out="$(openssl kdf -keylen 32 -kdfopt hexpass:"$hex" -kdfopt hexsalt:"$SALT" -kdfopt iter:"$ITER" \
+            -kdfopt memcost:"$MEM" -kdfopt lanes:"$LANES" -kdfopt threads:1 -binary ARGON2ID 2>/dev/null \
+            | hexdump -v -e '1/1 "%02x"')"
+        pass="" hex=""
+        if [ "$out" = "$HASH" ]; then
+            barch_unlocked=yes-by-password
+            return 0
+        fi
+        try=$((try + 1))
+        echo "  Wrong password."
+        sleep 2
+    done
+    barch_stop "Three wrong passwords."
+}
+LOCK
+  cat > "$work/layer/hooks/barchroot" <<'ROOT'
+#!/usr/bin/ash
+# archiso's mount, always from a copy in RAM that matches the ISO this boot file was built from
+
+run_hook() {
+    [ "$barch_unlocked" = yes-by-password ] || barch_stop "Locked."
+    export mount_handler=barch_mount_handler
+}
+
+barch_mount_handler() {
+    local newroot="$1" sum ram=/run/archiso/copytoram/airootfs.sfs
+    [ "$barch_unlocked" = yes-by-password ] || barch_stop "Locked."
+    _search_for_archisodevice
+    _mnt_dev "$archisodevice" /run/archiso/bootmnt -r defaults
+    mount --mkdir -t tmpfs -o x-initrd.mount,size=75%,mode=0755 copytoram /run/archiso/copytoram
+    echo "  Copying the system to memory..."
+    cp /run/archiso/bootmnt/arch/x86_64/airootfs.sfs "$ram" || barch_stop "The stick could not be read."
+    umount /run/archiso/bootmnt
+    echo "  Checking it..."
+    sum="$(sha512sum < "$ram" | cut -d' ' -f1)"
+    [ "$sum" = "$(cat /barch/airootfs.sha512)" ] || barch_stop "The system on the stick is not the one this was made for."
+    mount --mkdir -t tmpfs -o "x-initrd.mount,size=${cow_spacesize}",mode=0755 cowspace /run/archiso/cowspace
+    mkdir -p "/run/archiso/cowspace/${cow_directory}"
+    chmod 0700 "/run/archiso/cowspace/${cow_directory}"
+    copytoram=n     # already there
+    _mnt_fs "$ram" /run/archiso/airootfs
+    _mnt_overlayfs /run/archiso/airootfs "$newroot" /
+}
+ROOT
+  cp "$hashfile" "$work/layer/barch/passwd"
+  echo "$sum" > "$work/layer/barch/airootfs.sha512"
+  chmod 755 "$work/layer" "$work/layer/hooks" "$work/layer/barch" "$work/layer/hooks/"*
+  chmod 644 "$work/layer/config" "$work/layer/init_functions" "$work/layer/barch/"*
+  (cd "$work/layer" && find . -mindepth 1 | LC_ALL=C sort | cpio --quiet -o -H newc -R 0:0) > "$work/layer.cpio"
+
+  # with a command line inside, systemd-stub takes none from outside while Secure Boot is on
+  ukify build --linux="$iso/arch/boot/x86_64/vmlinuz-linux" --initrd="$initrd" --initrd="$work/layer.cpio" \
+    --cmdline="archisobasedir=arch archisosearchuuid=$uuid quiet loglevel=3" \
+    --os-release=$'ID=barch-toolkit\nNAME="BArch Toolkit"\nPRETTY_NAME="BArch Toolkit"\n' \
+    --output="$out" >/dev/null || die "ukify could not build the boot file"
+}
+
+case ${1:-} in
+  passwd) cmd_passwd ;;
+  build) (($# == 4)) || die "build <iso dir> <hash file> <out>"; cmd_build "$2" "$3" "$4" ;;
+  *) die "expected passwd or build <iso dir> <hash file> <out>" ;;
+esac

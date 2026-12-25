@@ -89,6 +89,7 @@ SYSTEM_FILES=(
   /usr/local/bin/numlock
   /usr/local/bin/barch-bt-le
   /usr/local/bin/barch-bootstick-sign
+  /usr/local/bin/barch-toolkit-uki
   /etc/polkit-1/rules.d/50-barch-agent-snapshot.rules
   /etc/polkit-1/rules.d/50-barch-killswitch.rules
   /etc/polkit-1/rules.d/50-barch-net.rules

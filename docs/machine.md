@@ -16,7 +16,8 @@ True for this machine only; review before using the repo elsewhere.
   ~/.cache/barch/limine/wallpaper.png` installs it with the menu's colors and margins (`RESOLUTION=1920x1080` with `sudo -E`
   if the firmware has no 4K mode). Always dark: Limine's config is fixed and enrolled, it cannot follow the hour. The menu is Arch Linux, Windows (renamed from limine-scan's "Windows Boot Manager") and **Toolkit**
   (the USB stick below, a hand-written entry at the end of `limine.conf`: `protocol: efi`,
-  `path: fslabel(TOOLKIT):/EFI/BOOT/BOOTx64.EFI`, no hash: the firmware checks a chainloaded image's signature).
+  `path: fslabel(TOOLKIT):/EFI/BArch/toolkit.efi`, no hash: the firmware checks a chainloaded image's signature; it asks
+  a password, see the stick below).
   The self entries "Limine" and "EFI fallback" were removed and `FIND_BOOTLOADERS=no` keeps the fallback out (the
   file `EFI/BOOT/BOOTX64.EFI` stays, as the firmware's fallback). After any hand edit of `limine.conf`:
   `sudo limine-enroll-config`, or Limine refuses to boot (Secure Boot enforces the enrolled checksum).
@@ -46,20 +47,24 @@ True for this machine only; review before using the repo elsewhere.
   images (every published v1A `E7E48AMSI.*`, 1A0E to 1A77, release notes in `BIOS/notas/`; flashed from M-FLASH)
   and the BIOS profiles (`.ocb`, OC Profile > Load from USB), with a `LEIA-ME.txt`; `MSI.ROM` stays at the root,
   the only place the Flash BIOS Button looks. Also `godlike-tools` and Memtest86+ in `EFI/memtest/` (the ISO's
-  own menu has one too). `barch-bootstick.timer` keeps it on the newest monthly ISO, signed for Secure Boot so
-  Limine's Toolkit entry boots it: `barch bootstick update` starts the root helper
-  `barch-bootstick-sign@latest.service` (polkit `50-barch-bootstick-sign.rules`: wheel, only `@latest` and
-  `@clean`, no password). The helper takes nothing from the user or the stick (no `/home`, its own
-  `/run/barch-bootstick`): it finds the newest ISO on the mirror, downloads it, checks its b2sum and its
-  signature against pacman's keyring (no revoked key) and signs with sbctl only the three binaries the ISO
-  boots through (`EFI/BOOT/BOOTx64.EFI`, `arch/boot/x86_64/vmlinuz-linux`, `boot/memtest86+/memtest86x64.efi`).
-  The user side checks that output is root's alone, extracts that ISO with the signed binaries over its own,
-  copies it next to the old one and only then swaps the paths listed in `.barch-bootstick` (the stick's
-  marker), so nothing else on it is touched; then `@clean` frees `/run`. `~/.local/state/barch/bootstick-signed.b2`
-  records what was put there, so `barch bootstick status` says whether the stick is still signed and an
-  unsigned stick of the current version only gets its three files replaced. Daily, a no-op until the 1st's ISO
-  is out or while the stick is away; a notification says when it changed. By hand, sbctl needs
-  `--disable-landlock` for a file outside the ESP.
+  own menu has one too). `barch-bootstick.timer` keeps it on the newest monthly ISO:
+  `barch bootstick update` starts the root helper `barch-bootstick-sign@latest.service` (polkit
+  `50-barch-bootstick-sign.rules`: wheel, only `@latest` and `@clean`, no password). The helper takes nothing from the
+  user or the stick (no `/home`, its own `/run/barch-bootstick`): it finds the newest ISO on the mirror, downloads it,
+  checks its b2sum and its signature against pacman's keyring (no revoked key), makes the Toolkit's boot file out of it
+  and signs that alone. The user side checks that output is root's alone, copies the ISO and the boot file next to the
+  old ones and only then swaps the paths listed in `.barch-bootstick` (the stick's marker), so nothing else on it is
+  touched; then `@clean` frees `/run`. Daily, a no-op until the 1st's ISO is out or while the stick is away; a
+  notification says when it changed.
+- **The Toolkit's password:** the TPM gives the disk's key to whatever boots with our Secure Boot key (PCR 7), so a signed
+  live ISO opened the disk for anyone at the keyboard (seen in a VM, 2026-12-25). **Never sign the ISO's own binaries**, nor
+  any other loader or live kernel. What is signed is `EFI/BArch/toolkit.efi` (`barch-toolkit-uki`): a UKI of the ISO's
+  kernel and initramfs plus a layer that spoils PCR 7 (no disk opens by the TPM in that boot: inside the Toolkit it is
+  always the LUKS passphrase), asks the password (three tries), copies the system to RAM and checks it against the ISO's
+  hash, and reboots where the initramfs would open a shell. The password is separate from every other:
+  `sudo barch-toolkit-uki passwd` keeps its Argon2id hash in `/etc/barch/toolkit.passwd` (not in the repo), and
+  `barch bootstick update --force` puts a new one on the stick. Boot files with an old password keep working where a copy exists.
+  With Secure Boot off (the BIOS asks its administrator password) the stick boots as any Arch ISO, Memtest86+ included.
 - **Session start:** autologin on tty1 (`getty@tty1.service.d/autologin.conf`), then `~/.bash_profile`
   (`bash/`) runs `uwsm start -e -D Hyprland hyprland.desktop`. Only there: tty2 and up (and ssh) stay plain shells, the
   way in if Hyprland does not start.

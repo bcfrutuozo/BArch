@@ -97,12 +97,13 @@ bootstick_write() {
   sync
 }
 
-# The signed binaries: the Secure Boot key's half is the root helper's (barch-bootstick-sign@latest.service, see
-# /usr/local/bin/barch-bootstick-sign). It downloads the newest ISO, verifies it and signs these three, then leaves
-# the ISO and them in $BOOTSTICK_RUN, root's and read only for us; nothing written here is ever signed.
+# The Toolkit's boot file, which asks a password: the root helper's (barch-bootstick-sign@latest.service, see
+# /usr/local/bin/barch-bootstick-sign and barch-toolkit-uki). It downloads the newest ISO, verifies it, makes that file
+# out of it and signs it, then leaves the ISO and it in $BOOTSTICK_RUN, root's and read only for us; nothing written
+# here is ever signed. The ISO's own binaries go to the stick unsigned: they boot only with Secure Boot off.
 BOOTSTICK_RUN=/run/barch-bootstick
-BOOTSTICK_SIGNED=(EFI/BOOT/BOOTx64.EFI arch/boot/x86_64/vmlinuz-linux boot/memtest86+/memtest86x64.efi)
-BOOTSTICK_SUMS=$STATE/bootstick-signed.b2   # b2sums of the signed binaries last put on the stick
+BOOTSTICK_UKI=EFI/BArch/toolkit.efi
+BOOTSTICK_SUMS=$STATE/bootstick-signed.b2   # b2sum of the signed boot file last put on the stick
 
 bootstick_helper() {   # bootstick_helper <latest|clean>
   systemctl start --no-ask-password "barch-bootstick-sign@$1.service"
@@ -123,12 +124,8 @@ bootstick_trusted() {
     done
   done
 }
-bootstick_signed_list() {   # the signed binaries the helper made (memtest may be missing from an ISO)
-  local p
-  for p in "${BOOTSTICK_SIGNED[@]}"; do [[ -f $BOOTSTICK_RUN/signed/$p ]] && echo "$p"; done
-}
-bootstick_stick_signed() {   # the stick still holds the signed binaries this machine put there
-  [[ -s $BOOTSTICK_SUMS ]] && (cd "$STICK" && b2sum -c --status "$BOOTSTICK_SUMS") 2>/dev/null
+bootstick_stick_signed() {   # the stick still holds the signed boot file this machine put there
+  grep -q " $BOOTSTICK_UKI\$" "$BOOTSTICK_SUMS" 2>/dev/null && (cd "$STICK" && b2sum -c --status "$BOOTSTICK_SUMS") 2>/dev/null
 }
 bootstick_save_sums() {
   mkdir -p "$STATE"
@@ -136,7 +133,7 @@ bootstick_save_sums() {
 }
 
 bootstick_update() {
-  local force=$1 latest have iso dir free need ver p signed=()
+  local force=$1 latest have iso dir free need ver p
   need curl; need bsdtar; need b2sum; need jq; need udisksctl
   bootstick_find || { bootstick_save true "the stick is not plugged in" "" ""; echo "the boot stick is not plugged in"; return 0; }
   have=$(tr -d '\r\n' < "$STICK/arch/version" 2>/dev/null)
@@ -147,7 +144,7 @@ bootstick_update() {
     echo "the boot stick is up to date ($have, signed)"; return 0
   fi
 
-  echo "asking the signing helper for Arch $latest (download, signature check, Secure Boot signing)"
+  echo "asking the signing helper for Arch $latest (download, signature check, the boot file's signature)"
   if ! bootstick_helper latest; then
     p=$(jq -r '.error // empty' "$BOOTSTICK_RUN/status.json" 2>/dev/null)
     bootstick_fail "the signing helper failed: ${p:-see journalctl -u barch-bootstick-sign@latest}" "$have" "$latest"
@@ -155,49 +152,31 @@ bootstick_update() {
   ver=$(jq -r 'select(.ok) | .version' "$BOOTSTICK_RUN/status.json" 2>/dev/null)
   [[ $ver =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]] || bootstick_fail "the signing helper left no result" "$have" "$latest"
   iso=$BOOTSTICK_RUN/archlinux-$ver-x86_64.iso
-  mapfile -t signed < <(bootstick_signed_list)
-  ((${#signed[@]} >= 2)) || bootstick_fail "the signing helper left no signed binaries" "$have" "$ver"
-  bootstick_trusted "$iso" "$BOOTSTICK_RUN/status.json" "${signed[@]/#/$BOOTSTICK_RUN/signed/}" \
+  [[ -f $BOOTSTICK_RUN/signed/$BOOTSTICK_UKI ]] || bootstick_fail "the signing helper left no signed boot file" "$have" "$ver"
+  bootstick_trusted "$iso" "$BOOTSTICK_RUN/status.json" "$BOOTSTICK_RUN/signed/$BOOTSTICK_UKI" \
     || bootstick_fail "the helper's output in $BOOTSTICK_RUN is not root's alone; not using it" "$have" "$ver"
 
-  if [[ $have == "$ver" && $force != 1 ]]; then
-    # same ISO, only the signatures missing: the three files are replaced one by one (tmp, then rename)
-    echo "signing the binaries of Arch $ver on $STICK"
-    for p in "${signed[@]}"; do
-      cmp -s "$BOOTSTICK_RUN/signed/$p" "$STICK/$p" && continue
-      if ! { cp "$BOOTSTICK_RUN/signed/$p" "$STICK/$p.barch-tmp" && mv "$STICK/$p.barch-tmp" "$STICK/$p"; }; then
-        rm -f "$STICK/$p.barch-tmp"; bootstick_helper clean || true
-        bootstick_fail "could not write $p to the stick" "$have" "$ver"
-      fi
-    done
-    sync
-  else
-    dir=$BOOTSTICK_CACHE/extract
-    rm -rf "$dir"; mkdir -p "$dir"
-    bsdtar -xf "$iso" -C "$dir" || { bootstick_helper clean || true; bootstick_fail "could not extract $iso" "$have" "$ver"; }
-    chmod -R u+w "$dir"
-    [[ $(tr -d '\r\n' < "$dir/arch/version") == "$ver" ]] || bootstick_fail "$iso holds another version" "$have" "$ver"
-    for p in "${signed[@]}"; do cp "$BOOTSTICK_RUN/signed/$p" "$dir/$p"; done
-    bootstick_helper clean || true
-    free=$(df -B1 --output=avail "$STICK" | tail -1)
-    need=$(( $(du -sb "$dir" | cut -f1) + 64 * 1024 * 1024 ))
-    ((free > need)) || bootstick_fail "not enough room on the stick for Arch $ver (needs $((need / 1048576)) MiB free)" "$have" "$ver"
-    echo "writing $ver to $STICK"
-    bootstick_write "$dir" || { rm -rf "$STICK/.barch-new"; bootstick_fail "writing to the stick failed; the old ISO is still there" "$have" "$ver"; }
-    rm -rf "${dir:?}"
-  fi
+  dir=$BOOTSTICK_CACHE/extract
+  rm -rf "$dir"; mkdir -p "$dir"
+  bsdtar -xf "$iso" -C "$dir" || { bootstick_helper clean || true; bootstick_fail "could not extract $iso" "$have" "$ver"; }
+  chmod -R u+w "$dir"
+  [[ $(tr -d '\r\n' < "$dir/arch/version") == "$ver" ]] || bootstick_fail "$iso holds another version" "$have" "$ver"
+  mkdir -p "$dir/$(dirname "$BOOTSTICK_UKI")"
+  cp "$BOOTSTICK_RUN/signed/$BOOTSTICK_UKI" "$dir/$BOOTSTICK_UKI" || bootstick_fail "could not copy the boot file" "$have" "$ver"
   bootstick_helper clean || true
-  bootstick_save_sums "${signed[@]}"
+  free=$(df -B1 --output=avail "$STICK" | tail -1)
+  need=$(( $(du -sb "$dir" | cut -f1) + 64 * 1024 * 1024 ))
+  ((free > need)) || bootstick_fail "not enough room on the stick for Arch $ver (needs $((need / 1048576)) MiB free)" "$have" "$ver"
+  echo "writing $ver to $STICK"
+  bootstick_write "$dir" || { rm -rf "$STICK/.barch-new"; bootstick_fail "writing to the stick failed; the old ISO is still there" "$have" "$ver"; }
+  rm -rf "${dir:?}"
+  bootstick_helper clean || true
+  bootstick_save_sums "$BOOTSTICK_UKI"
   bootstick_save true "" "$ver" "$latest"
   bootstick_release
   logger -t barch-bootstick -- "updated ${have:-?} -> $ver (signed)"
-  if [[ $have == "$ver" ]]; then
-    echo "the boot stick's Arch $ver is now signed for Secure Boot"
-    "$BARCH" notify --low --app "Boot stick" "Arch $ver signed on the boot stick" "It now boots from Limine with Secure Boot on." >/dev/null 2>&1 || true
-  else
-    echo "the boot stick now has Arch $ver, signed (was ${have:-unknown})"
-    "$BARCH" notify --low --app "Boot stick" "Arch $ver on the boot stick" "Updated from ${have:-an unknown version} and signed for Secure Boot; the BIOS files were kept." >/dev/null 2>&1 || true
-  fi
+  echo "the boot stick now has Arch $ver and its signed boot file (was ${have:-unknown})"
+  "$BARCH" notify --low --app "Boot stick" "Arch $ver on the boot stick" "Its boot file is signed and asks the Toolkit's password; the BIOS files were kept." >/dev/null 2>&1 || true
 }
 
 cmd_bootstick() {

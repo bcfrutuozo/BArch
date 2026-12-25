@@ -1,5 +1,5 @@
-# Secure Boot half of the boot stick: downloads the newest Arch ISO, verifies it and signs its three boot
-# binaries (latest), or frees /run/barch-bootstick (clean). Started by `barch bootstick update`; polkit lets
+# Secure Boot half of the boot stick: downloads the newest Arch ISO, verifies it, makes the Toolkit's boot file out
+# of it (the one that asks a password) and signs that (latest), or frees /run/barch-bootstick (clean). Started by `barch bootstick update`; polkit lets
 # wheel users start it without a password. It never sees /home: what it signs comes only from the ISO it
 # verified itself.
 [Unit]

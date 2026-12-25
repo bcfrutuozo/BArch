@@ -327,7 +327,8 @@ Backup (restic, encrypted, to the NAS; list: backup/include.txt in the repo):
 Boot stick (the Arch live USB, FAT32, kept on the newest monthly ISO; no root):
   bootstick status            the stick's Arch version against the mirror's, and the last run
   bootstick update [--force]  download the newest ISO, check its b2sum and Arch signature, extract it over
-                              the last one on the stick (BIOS files and the rest kept); barch-bootstick.timer
+                              the last one on the stick (BIOS files and the rest kept) with a signed boot file that
+                              asks the Toolkit's password (sudo barch-toolkit-uki passwd); barch-bootstick.timer
                               does it daily, a no-op until the 1st's ISO is out or while the stick is away
   bootstick init <mount>      mark a FAT stick holding an extracted Arch ISO as the boot stick (.barch-bootstick)
 

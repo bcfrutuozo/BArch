@@ -54,7 +54,7 @@ barch voice lang [<code>|list]     # the language of the commands (pt, en, es, a
 barch voice dictate [start|stop|toggle|cancel]   # dictation (Super+D): typed in the focused window
 barch voice dictate lang [<code>|follow|list]     # its language; follow = the commands' one
 barch backup init|run|check [--full]|status|list|restore [SNAPSHOT] <path>...   # restic to the NAS, verified weekly (see backup.md)
-barch bootstick status|update [--force]|init <mount>   # the Arch live USB on the newest monthly ISO, signed for Secure Boot (see machine.md)
+barch bootstick status|update [--force]|init <mount>   # the Arch live USB on the newest monthly ISO, its signed boot file asks a password (see machine.md)
 barch rules list|test <event> [k=v..]|fire <id>|enable|disable <id>|lint|edit   # agent/rules.json (see agent.md)
 barch events status|log [n] [--filter x] [--since 7d]   # the daemon and what happened (windows, VPN, boots, costs…)
 barch metrics list|series <metric> [--since 24h]|summary   # metrics.db: temperatures, load, boots, failures, Claude cost
