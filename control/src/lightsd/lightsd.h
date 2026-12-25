@@ -37,7 +37,7 @@ public:
     void paint(quint64 job, effect::Look look, bool full);
     void check();
     void release();
-    void flash(effect::Rgb c, int times);          // the keyboard and the mouse, then the caller paints again
+    void flash(effect::Rgb c, int times, bool keys);          // the mouse and (keys) the keyboard, then the caller paints again
     // the board's screen: what dashboard.json asks for (a video only when it differs from the one sent), and its data
     void screen(const QJsonObject &cfg);
     void feedScreen();

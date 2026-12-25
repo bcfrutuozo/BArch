@@ -11,7 +11,7 @@ namespace effect {
 
 enum class Kind : uint8_t {
     Static,          // the color
-    Rainbow,         // the spectrum moving along the LEDs (the keyboard and the mouse, which have none, hold the color)
+    Rainbow,         // the spectrum moving along the LEDs (the keyboard's is the one it powers up in; the mouse holds the color)
 };
 
 struct Rgb {

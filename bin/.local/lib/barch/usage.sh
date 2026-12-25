@@ -277,7 +277,7 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
   rgb [status]|apply|on|off   the machine's lights in the theme's color, as BArch Control's Lighting page sets them
                               (agent/rgb.py writes rgb.json, barch-lightsd.service paints)
   rgb control on|off          whether the lights, the board's screen and the mouse's buttons are ours
-  rgb effect static|rainbow   the machine's effect (keyboard and mouse hold the color)
+  rgb effect static|rainbow   the machine's effect (the mouse holds the color)
   rgb color <tone|#hex>       a palette tone (accent, green, red...) or a fixed color
   rgb brightness <0-100>      rgb flash [tone|#hex] [times]   blink, then back (for rules)
   drop [status]               BArch Drop (agent/drop.py, barch-drop.service): files and links from the iPhone over

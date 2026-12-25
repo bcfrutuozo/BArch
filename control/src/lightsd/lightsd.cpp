@@ -36,12 +36,13 @@ bool parse(const QString &s, uint &rgb) {
 
 // ---------------------------------------------------------------- painting
 
-// the keyboard and the mouse have no rainbow of their own: they hold the color, at their own brightness
+// the keyboard and the mouse hold the color, at their own brightness. In the rainbow the keyboard is told nothing: it
+// powers up in its own and keeps it until the first frame (after one, only a replug brings it back)
 void Painter::paint(quint64 job, effect::Look look, bool full) {
     if (job != wanted) return;
     const uint8_t r = look.hand.r, g = look.hand.g, b = look.hand.b;
     try {
-        if (const auto keyboard = nzxt::open()) nzxt::paint(*keyboard, {r, g, b});
+        if (const auto keyboard = look.kind == effect::Kind::Rainbow ? nullptr : nzxt::open()) nzxt::paint(*keyboard, {r, g, b});
     } catch (const std::exception &e) {
         qWarning() << "lights: keyboard:" << e.what();
         emit failed();
@@ -198,9 +199,9 @@ void Painter::check() {
 }
 
 // the paint queued behind it puts the color back
-void Painter::flash(effect::Rgb c, int times) {
+void Painter::flash(effect::Rgb c, int times, bool keys) {
     try {
-        const auto keyboard = nzxt::open();
+        const auto keyboard = keys ? nzxt::open() : nullptr;
         auto mouse = corsair::open();
         const auto show = [&](effect::Rgb v) {
             if (keyboard) nzxt::paint(*keyboard, {v.r, v.g, v.b});
@@ -402,7 +403,8 @@ void LightsService::flash(const QJsonObject &o) {
     uint rgb = 0;
     if (!parse(o["color"].toString(), rgb)) return;
     const effect::Rgb c{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
-    QMetaObject::invokeMethod(m_painter, [p = m_painter, c, times = qBound(1, o["times"].toInt(3), 20)] { p->flash(c, times); });
+    const bool keys = target().kind != effect::Kind::Rainbow;          // a frame would end the keyboard's own
+    QMetaObject::invokeMethod(m_painter, [p = m_painter, c, keys, times = qBound(1, o["times"].toInt(3), 20)] { p->flash(c, times, keys); });
     apply(false);
 }
 

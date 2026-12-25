@@ -57,6 +57,7 @@ std::optional<Link> open();       // nothing: neither the cable nor the receiver
 
 // the mouse leaves its own profile: the side buttons only report (they give nothing by themselves in this mode),
 // the DPI button and the wheel's click too while they are bound (bound: a mask of kButtons' bits), the others click
+// its own effect plays only in its own profile: in software mode with the lights untouched it holds white (2026-12-25)
 void software(Link &l, uint32_t bound = 0);
 void paint(Link &l, Rgb c);
 bool inSoftware(Link &l);         // false: it went back to its own profile (woke up, plugged again)
