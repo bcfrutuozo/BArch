@@ -18,10 +18,10 @@ WALL_REL = "/limine/wallpaper.png"
 WALL = "/boot" + WALL_REL
 
 import os
-# resolução do menu: pode trocar com  RESOLUTION=1920x1080 sudo -E python3 limine-theme.py
-# the old 4080 over HDMI only offered 1080p in its GOP; the 5090 over DisplayPort is expected to offer 4K
-# (Limine picks a mode by itself when the one asked for is missing)
-RESOLUTION = os.environ.get("RESOLUTION", "3840x2160")
+# resolução do menu: pode trocar com  RESOLUTION=3840x2160 sudo -E python3 limine-theme.py
+# 1080p is what this firmware gives Limine and the kernel, with the 5090 too (2026-12-25): asked for 4K, the menu came
+# without the theme, whose 4K margins leave a 1080p screen too few lines
+RESOLUTION = os.environ.get("RESOLUTION", "1920x1080")
 # The menu's text goes inside limine-wallpaper.py's panel, made for 4K. Limine drops the whole theme when the margin leaves
 # it too few lines (720 px did, at 4K with a 3x3 font).
 BIG = int(RESOLUTION.split("x")[0]) >= 3840
