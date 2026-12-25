@@ -59,6 +59,8 @@ True for this machine only; review before using the repo elsewhere.
 - **Session start:** autologin on tty1 (`getty@tty1.service.d/autologin.conf`), then `~/.bash_profile`
   (`bash/`) runs `uwsm start -e -D Hyprland hyprland.desktop`. Only there: tty2 and up (and ssh) stay plain shells, the
   way in if Hyprland does not start.
+  Nothing of it is written on the screen: agetty runs with `--skip-login --noissue`, `~/.hushlogin` quiets `login`, and
+  uwsm's output goes only to the journal (`journalctl -b -t uwsm`).
 - **Monitors:** AW3225QF on `DP-1` (4K 240 Hz, 10-bit, HDR, scale 2, the bar lives here);
   P2723QE on `HDMI-A-2`, portrait, to the left. Values in `hypr/.config/hypr/conf/monitors.lua`
   (`BArch.monitors`); the bar changes HDR/SDR brightness through `BArch.set_monitor(...)`.

@@ -3,8 +3,8 @@
 // Salvar: a cada janela aberta/movida (e a cada 2 min) grava ~/.local/state/quickshell/session.json
 // com { class, workspace } de cada janela. Fechar janela só salva 10 s depois, para que o
 // fechamento em massa do logout/desligamento não apague a sessão.
-// Restaurar: ao iniciar a barra sem nenhuma janela aberta (login), pergunta numa notificação
-// ("Restore" / "Dismiss"). Cada app é aberto pelo .desktop dele e, quando a janela aparece,
+// Restaurar: ao iniciar a barra sem nenhuma janela aberta (login), pergunta numa janela no meio da tela
+// (SessionAsk.qml), depois do desbloqueio. Cada app é aberto pelo .desktop dele e, quando a janela aparece,
 // vai para o workspace salvo.
 //
 // Ficam de fora: jogos, diálogos, PiP, portais e janelas sem app conhecido (sem .desktop).
@@ -86,21 +86,29 @@ Singleton {
     Timer { id: firstLook; interval: 6000; onTriggered: root.snapshot() }
 
     // ---------- restaurar ----------
+    // the question is a window (SessionAsk.qml), shown only once the screen is unlocked: the login starts locked, and
+    // it takes the keyboard. The marker is the lock's own (lock/Lock.qml)
+    property bool asking: false
+    property string savedApps: ""        // "Brave, Foot ×3"
     function offer() {
-        const names = []
+        const count = new Map()
         for (const w of saved) {
-            const e = entryFor(w.cls)
-            const n = e ? e.name : w.cls
-            if (!names.includes(n)) names.push(n)
+            const e = entryFor(w.cls), n = e ? e.name : w.cls
+            count.set(n, (count.get(n) || 0) + 1)
         }
-        askProc.command = ["notify-send", "-a", "Session", "-i", "view-refresh", "-t", "30000",
-                           "-A", "restore=Restore", "-A", "dismiss=Dismiss",
-                           "Restore Session?", names.slice(0, 6).join(", ") + (names.length > 6 ? "…" : "")]
-        askProc.running = true
+        savedApps = Array.from(count, ([n, c]) => c > 1 ? n + " ×" + c : n).join(", ")
+        unlocked.running = true
+    }
+    function answer(yes) {
+        if (!asking) return
+        asking = false
+        if (yes) restore()
     }
     Process {
-        id: askProc
-        stdout: StdioCollector { onStreamFinished: if (text.trim() === "restore") root.restore() }
+        id: unlocked
+        command: ["sh", "-c", 'while [ -e "$1" ]; do sleep 0.5; done; sleep 0.4', "sh",
+                  (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/barch-lock/locked"]
+        onExited: code => { if (code === 0) root.asking = true }
     }
 
     function restore() {
@@ -150,5 +158,7 @@ Singleton {
         target: "session"
         function restore(): void { root.restore() }
         function save(): void { root.snapshot() }
+        function ask(): void { root.offer() }              // the login's question, now
+        function dismiss(): void { root.answer(false) }
     }
 }

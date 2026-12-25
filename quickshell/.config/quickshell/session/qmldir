@@ -1,2 +1,3 @@
 singleton Session Session.qml
 PowerMenu 1.0 PowerMenu.qml
+SessionAsk 1.0 SessionAsk.qml

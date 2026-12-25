@@ -53,7 +53,7 @@ The main pieces:
   deletes it (it asks first), **New event** creates one, and a click on a day of the month above sets the date
   (`agent/calendar_event.py`: straight to the server, refused if it changed meanwhile; not with guests, and a repeating
   one only in title and place). It stops at the first refused password, or fail2ban would ban this desktop;
-  quick notes (Super+N); session restore at login.
+  quick notes (Super+N); session restore at login, asked in a window in the middle of the screen once it is unlocked.
 - **Lock screen** (`quickshell/lock/`, Super+L, idle and login): blurred wallpaper per monitor, clock,
   date and weather, notifications that arrived while away, music playing; follows the theme live
   through `~/.local/state/quickshell/theme.json` and shows the scene chosen for it in

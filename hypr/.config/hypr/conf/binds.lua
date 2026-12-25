@@ -17,6 +17,8 @@ local mainMod = "SUPER"
 -- Apps e janelas
 hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal), { description = "Apps|Terminal" })
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(terminal .. " -T Unraid ssh nas"), { description = "Apps|Unraid Terminal (ssh nas)" })
+-- sudo -i: asks my password, then a login shell of root in /root
+hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(terminal .. " -T Root sudo -i"), { description = "Apps|Root Terminal (sudo -i)" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Apps|File Manager" })
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("qs ipc call launcher toggle"), { release = true, description = "Apps|Launcher" })
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("qs ipc call launcher openWith 'c '"), { description = "Apps|Clipboard History" })

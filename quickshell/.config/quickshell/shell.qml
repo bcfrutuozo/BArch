@@ -73,6 +73,7 @@ ShellRoot {
   Peek { id: peek; barScreens: bars.names; barHeight: Theme.islandHeight + Theme.gap }
   // restaurar a sessão: o singleton só existe se alguém o usar, então é "tocado" aqui
   readonly property bool sessionReady: Session.ready
+  SessionAsk {}
 
   // Balões de notificação (servidor próprio, no lugar do swaync)
   NotificationPopups {}
