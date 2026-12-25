@@ -25,7 +25,7 @@ Item {
     }
 
     // ---------- configuração ----------
-    property string luksDevice: "/dev/nvme0n1p2"
+    property string luksDevice: "/dev/disk/by-partlabel/cryptroot"
     property string tpmPcrs: "7"
     property int cleanupDays: 30
     property int backupDays: 2              // sem backup bem-sucedido há mais que isso = problema

@@ -34,7 +34,9 @@ True for this machine only; review before using the repo elsewhere.
   `oomctl` (what it watches, the pressure), `systemd-cgls --user-unit app.slice`.
 - **Disk:** LUKS2 unlocked by the TPM bound to PCR 7. After firmware, dbx or Secure Boot changes
   the disk asks for the password; the bar warns and offers:
-  `sudo systemd-cryptenroll /dev/nvme0n1p2 --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`
+  `sudo systemd-cryptenroll /dev/disk/by-partlabel/cryptroot --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7`
+  (by label: the `nvmeXn1` numbers swap between boots). The `vault` stick (`/mnt/Vault`) is bound to the same PCR and
+  stays closed until the same command runs on `/dev/disk/by-partlabel/barch-vault`.
 - **USB devices slow to show up:** the Scimitar never answers the kernel's first question when its cable goes in, and only
   a reset of the port (after 3 tries of 5 s) wakes it: 15 s to appear. `/etc/tmpfiles.d/barch-usb.conf` sets
   `usbcore.initial_descriptor_timeout` to 500 ms at boot (usbcore is built in, so not modprobe.d): 2 s. For every port;
