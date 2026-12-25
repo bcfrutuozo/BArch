@@ -60,7 +60,7 @@ Scope {
 
     // ================= theme (the bar's theme.json) =================
     property var theme: ({
-        flavor: "dracula", dark: true, font: "SF Pro Text", iconFont: "Symbols Nerd Font",
+        flavor: "dracula", dark: true, font: "Noto Sans", iconFont: "Symbols Nerd Font",
         colors: { crust: "#191a21", base: "#282a36", surface: "#44475a", overlay: "#6272a4", subtext: "#8b94c3",
                   text: "#f8f8f2", accent: "#bd93f9", green: "#50fa7b", yellow: "#f1fa8c", red: "#ff5555" }
     })
@@ -104,7 +104,7 @@ Scope {
     readonly property color pill: Qt.alpha(base, dark ? 0.45 : 0.6)
     readonly property color outline: Qt.alpha(fg, 0.14)
     readonly property color shadow: dark ? Qt.rgba(0, 0, 0, 0.4) : Qt.rgba(0, 0, 0, 0.1)
-    readonly property string font: "SF Pro Display"      // the Display face; the bar uses Text
+    readonly property string font: "Noto Sans"
     readonly property string iconFont: theme.iconFont
 
     // ================= password =================

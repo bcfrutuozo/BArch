@@ -16,12 +16,16 @@ declare -A PACKAGES=(
   [nvim]=".config/nvim"
   [mpv]=".config/mpv"
   [uwsm]=".config/uwsm"
-  [bash]=".bash_profile .hushlogin"
+  [bash]=".bash_profile .hushlogin .bashrc .config/bash"
+  [fastfetch]=".config/fastfetch"
+  [grc]=".config/grc"
+  [git]=".config/git/config"
+  [tealdeer]=".config/tealdeer/config.toml"
   [environment]=".config/environment.d .XCompose"
   [fcitx5]=".config/fcitx5/config .config/fcitx5/profile .config/fcitx5/conf/keyboard.conf .config/autostart/org.fcitx.Fcitx5.desktop"
   [systemd]=".config/systemd/user"
   [games]="Games/battle.net/run.sh Games/3dmark/run.sh .config/gamemode.ini .local/share/applications/steam.desktop .local/share/applications/Superposition.desktop .local/share/applications/3dmark.desktop .local/share/applications/battlenet.desktop"
-  [bin]=".local/bin/kernel-update .local/bin/gsr-replay-saved .local/share/kernel-update .local/bin/theme-auto .local/bin/apps-theme .local/bin/papirus-accent .local/bin/barch .local/bin/nas-mount .local/bin/keyring-wait"
+  [bin]=".local/bin/kernel-update .local/bin/gsr-replay-saved .local/share/kernel-update .local/bin/theme-auto .local/bin/apps-theme .local/bin/papirus-accent .local/bin/barch .local/bin/nas-mount .local/bin/keyring-wait .local/bin/ssh-tint"
   [calendar]=".config/khal"
   [audio]=".config/pipewire .config/wireplumber"
   [obs]=".local/share/applications/obs-stream.desktop .local/share/applications/obs-guitarra.desktop"
@@ -54,6 +58,8 @@ SYSTEM_FILES=(
   /etc/limine-entry-tool.conf
   /etc/limine-snapper-sync.conf
   /etc/boot/hooks/pre.d/50-barch-windows-version
+  /etc/bash.bashrc
+  /usr/local/share/barch/prompt.bash
   /boot/limine.conf
   /boot/limine/limine.conf
   /boot/limine/wallpaper.png

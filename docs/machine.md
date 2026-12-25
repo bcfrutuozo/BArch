@@ -74,6 +74,29 @@ True for this machine only; review before using the repo elsewhere.
   way in if Hyprland does not start.
   Nothing of it is written on the screen: agetty runs with `--skip-login --noissue`, `~/.hushlogin` quiets `login`, and
   uwsm's output goes only to the journal (`journalctl -b -t uwsm`).
+- **Terminal:** foot in Monaspace Neon (`otf-monaspace-nerd`, called "MonaspiceNe Nerd Font"), with a margin and see-through
+  over Hyprland's blur, 78 % of background in the dark and 90 % in the light (`termAlphaDark`, `termAlphaLight` in `Theme.qml`;
+  foot must ask for the blur, `blur=yes`). The interface is Noto Sans.
+  **The prompt** (`bash/.config/bash/prompt.bash`) says who and where: `[user@machine] path  branch ●changes $`. The machine
+  is green here and orange anywhere else, root is red with a `#`, and red means nothing else: a failed command leaves its
+  code in yellow, one of 5 s or more how long it took. It is one file without dependencies: on another machine, copy it and
+  source it from its `.bashrc` without `BARCH_LOCAL=1`, and it is orange. Root here reads a copy of its own
+  (`/usr/local/share/barch/prompt.bash`, from `/etc/bash.bashrc`): after a change, install it again.
+  **ssh** turns the window's background orange while it lasts, whatever the other side is (`ssh-tint`, which `~/.bashrc` runs for
+  `ssh`, and Super+Shift+T for the NAS). `command ssh` skips it. To
+  the NAS it also takes the prompt along (`PROMPT_HOSTS` in `ssh-tint`), so root is red there too with nothing installed on Unraid. Every terminal window opens with **fastfetch**
+  (`fastfetch/`, `open.sh`) beside a block of the boot screen's ciphertext (without it in a narrow window), the root one
+  (Super+Ctrl+T) too, before the password; `fetch` shows it again.
+  **Color in the output** (`bash/.config/bash/colors.bash`): `ls` is `eza` (icons, git; `-t`, `-S` and `-r` keep ls's meaning, any other
+  option goes to the real one), `cat file` is `bat` (the name in a frame, the syntax in color), `man` too, `df` draws a bar for each disk (yellow from 70 %, red from 90 %;
+  another option than `-h` gets the real one), and `grc` paints `ps`, `ping`, `free`, `mount` and others. Only
+  for a person at a terminal: a pipe, a file and every script get the plain command, and so does `command ls`.
+  `sudo ls`, `sudo cat`, `sudo df`... keep the color (a `sudo` function: only the command runs as root, not what paints it), `top` alone is
+  `btop`, `du` alone is `dust`. `tldr <command>` is the short manual (`tealdeer/`).
+  **Moving around** (`bash/.config/bash/tools.bash`): `cd` is zoxide's, the same for a path that exists, else the visited folder that
+  matches (`cdi` lists them); Ctrl+R is the history in fzf, Ctrl+T puts a file in the line, Alt+C enters a folder.
+  **git** (`git/.config/git/config`, read before `~/.gitconfig`, which keeps the identity and stays out of the repo): `diff`, `show` and `log`
+  through delta when it is installed (`n`/`N` jump between files), `git lg` the graph in one line per commit.
 - **Boot screen:** `tools/plymouth/` (`barch.script`, `make.py`), ciphertext on black that settles into "BArch" when the
   initrd has really opened and mounted the disk (Plymouth's root mounted event); the password box shows only if the TPM did
   not open it, and shutting down plays it backwards. From 8:00 to 18:00 it is light, else dark, by the board's clock:

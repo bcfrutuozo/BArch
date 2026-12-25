@@ -173,7 +173,7 @@ Linux: `qt6-base qt6-declarative qt6-shadertools openssl cmake ninja`, then
 
 Windows: Visual Studio with C++ and Qt 6.10.3 (msvc2022_64) in `C:\Qt`, then `build-windows.bat`:
 `build\windows\dist\barch-control.exe`, with Qt next to it. It also keeps **BArch Control** in the Start menu, pointing there. The icon and mono fonts are downloaded
-(Nerd Fonts 3.5.1) and embedded; Segoe UI stands in for SF Pro.
+(Nerd Fonts 3.5.1) and embedded; Segoe UI stands in for Noto Sans.
 
 ## Configuration
 

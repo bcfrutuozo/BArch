@@ -247,12 +247,15 @@ Singleton {
     function batteryColor(level) { return level < 0 ? fg : levelColor(level) }
 
     // ================= tipografia =================
-    readonly property string font: "SF Pro Text"
+    readonly property string font: "Noto Sans"
     readonly property string iconFont: "Symbols Nerd Font"
     readonly property int fontSize: 13
     // Fonte de largura fixa: terminal (foot) e, por consequência, o nvim
-    readonly property string monoFont: "JetBrainsMono Nerd Font"
+    readonly property string monoFont: "MonaspiceNe Nerd Font"
     readonly property int monoSize: 11
+    // How much of the terminal's background is there: the rest is what is behind it, blurred
+    readonly property real termAlphaDark: 0.78
+    readonly property real termAlphaLight: 0.90
 
     // ================= forma =================
     readonly property int islandHeight: 32
@@ -299,9 +302,16 @@ Singleton {
         }
     }
 
-    function footSection(name, p) {
+    // orange: another machine (the prompt's 208, ssh-tint's background); 236 is the edge of the cipher (fastfetch/cipher.sh)
+    function orange(p) { return paletteIsDark(p) ? mix(p.yellow, p.red, 0.38) : mix(mix(p.yellow, p.red, 0.35), "#000000", 0.12) }
+    function remoteBg(p) { return hx(paletteIsDark(p) ? mix("#000000", orange(p), 0.2) : mix("#ffffff", orange(p), 0.17)) }
+
+    function footSection(name, p, alpha) {
         const t = terminal(p)
         const lines = ["[" + name + "]", "foreground=" + hx(t.fg), "background=" + hx(t.bg)]
+        // matching: also under what paints that same background itself (nvim). blur: Hyprland blurs only who asks
+        if (footNewSections) lines.push("alpha=" + alpha.toFixed(2), "alpha-mode=matching", "blur=yes")
+        lines.push("208=" + hx(orange(p)), "236=" + hx(mix(t.bg, p.subtext, 0.22)))
         for (let i = 0; i < 8; i++) lines.push("regular" + i + "=" + hx(t.regular[i]))
         for (let i = 0; i < 8; i++) lines.push("bright" + i + "=" + hx(t.bright[i]))
         lines.push("selection-foreground=" + hx(t.selFg), "selection-background=" + hx(t.selBg))
@@ -313,11 +323,13 @@ Singleton {
         "[main]",
         // foot >= 1.26 aceita dark|light; versões anteriores, 1|2
         "initial-color-theme=" + (footNewSections ? (isDark ? "dark" : "light") : (isDark ? "1" : "2")),
-        "font=" + monoFont + ":size=" + monoSize,
+        "font=" + monoFont + ":size=" + monoSize + ", JetBrainsMono Nerd Font:size=" + monoSize,
         "",
-        footSection(footNewSections ? "colors-dark" : "colors", darkPalette),
+        "# remote-dark=" + remoteBg(darkPalette),       // read by ~/.local/bin/ssh-tint
+        "# remote-light=" + remoteBg(lightPalette),
+        footSection(footNewSections ? "colors-dark" : "colors", darkPalette, termAlphaDark),
         "",
-        footSection(footNewSections ? "colors-light" : "colors2", lightPalette),
+        footSection(footNewSections ? "colors-light" : "colors2", lightPalette, termAlphaLight),
         ""
     ].join("\n")
 
@@ -616,6 +628,7 @@ Singleton {
         if (!modeKnown) return
         Quickshell.execDetached(["pkill", isDark ? "-USR1" : "-USR2", "-x", "foot"])
         Quickshell.execDetached(["pkill", isDark ? "-USR1" : "-USR2", "-x", "footclient"])
+        Quickshell.execDetached(["pkill", isDark ? "-USR1" : "-USR2", "-f", "^[^ ]*python3 [^ ]*/ssh-tint "])
     }
     onSystemSchemeChanged: if (systemScheme !== "") modeKnownTimer.restart()
     Timer { id: modeKnownTimer; interval: 1000; onTriggered: root.modeKnown = true }

@@ -42,7 +42,10 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `ghostty/` | `~/.config/ghostty/config.ghostty` | Ghostty config as cmux reads it (it embeds libghostty): Ctrl+C copies a selection (^C without one), Ctrl+V pastes, Ctrl+Shift+C/V send the originals, like foot |
 | `nvim/` | `~/.config/nvim` | Neovim for C#/Avalonia and C++ (LSP, debug, build/run/test) |
 | `mpv/` | `~/.config/mpv` | Video player (HDR, NVDEC) |
-| `bash/` | `~/.bash_profile`, `~/.hushlogin` | Starts Hyprland (uwsm) on the tty1 autologin, with nothing written on the screen |
+| `fastfetch/` | `~/.config/fastfetch` | The machine at a glance in every new terminal, beside a block of ciphertext ([docs/machine.md](docs/machine.md), Terminal) |
+| `git/`, `tealdeer/` | `~/.config/git/config`, `~/.config/tealdeer` | git's diffs through delta (no identity here: that is `~/.gitconfig`), and `tldr` keeping its pages fresh ([docs/machine.md](docs/machine.md), Terminal) |
+| `grc/` | `~/.config/grc` | Our color rules for `free` and `lsblk`, over the ones of the grc package ([docs/machine.md](docs/machine.md), Terminal) |
+| `bash/` | `~/.bash_profile`, `~/.hushlogin`, `~/.bashrc`, `~/.config/bash` | The prompt: green on this machine, orange on another, red for root ([docs/machine.md](docs/machine.md), Terminal). Starts Hyprland (uwsm) on the tty1 autologin, with nothing written on the screen |
 | `uwsm/`, `environment/` | `~/.config/uwsm`, `~/.config/environment.d`, `~/.XCompose` | Session environment (Qt theme, cursor), what the accent keys write (`'c` is ç: [docs/machine.md](docs/machine.md)) |
 | `fcitx5/` | `~/.config/fcitx5`, `~/.config/autostart` | fcitx5 only as the composer of accents, for the browsers ([docs/machine.md](docs/machine.md), Accents) |
 | `systemd/` | `~/.config/systemd/user` | User services (cliphist, replay, NAS mount, voice control, BArch Drop) |

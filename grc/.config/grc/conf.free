@@ -1,0 +1,11 @@
+# Header
+regexp=^\s+total.*$
+colours=bright_black
+======
+# Mem: total, used, free, shared, cache, available
+regexp=^(Mem:)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)
+colours=default,bold cyan,bold white,bold yellow,default,bright_black,bright_black,bold green
+======
+# Swap: total, used, free
+regexp=^(Swap:)\s+(\S+)\s+(\S+)\s+(\S+)
+colours=default,bold magenta,bold white,bold yellow,bold green

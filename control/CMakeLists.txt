@@ -338,15 +338,15 @@ foreach(app IN ITEMS barch-control barch-armory)
 endforeach()
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
-# SF Pro is Apple's and cannot be shipped: main.cpp substitutes Segoe UI Variable there.
+# Noto Sans, the interface's, is not: appwindow.cpp substitutes Windows's own Segoe UI Variable.
 if(WIN32)
     include(FetchContent)
     set(NF "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1")
     FetchContent_Declare(symbols_font URL "${NF}/NerdFontsSymbolsOnly.zip" DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
-    FetchContent_Declare(mono_font URL "${NF}/JetBrainsMono.zip" DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+    FetchContent_Declare(mono_font URL "${NF}/Monaspace.zip" DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
     FetchContent_MakeAvailable(symbols_font mono_font)
     set(fonts "${symbols_font_SOURCE_DIR}/SymbolsNerdFont-Regular.ttf"
-              "${mono_font_SOURCE_DIR}/JetBrainsMonoNerdFont-Regular.ttf")
+              "${mono_font_SOURCE_DIR}/MonaspiceNeNerdFont-Regular.otf")
     foreach(f IN LISTS fonts)
         get_filename_component(name "${f}" NAME)
         set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")

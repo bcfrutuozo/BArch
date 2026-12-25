@@ -7,8 +7,8 @@
 mode="${1:-dark}"
 
 cursor_size=24
-font="SF Pro Text 11"
-mono="JetBrainsMono Nerd Font 11"
+font="Noto Sans 11"
+mono="MonaspiceNe Nerd Font 11"
 
 if [[ "$mode" == dark ]]; then
   gtk="BArch-dark"; icons="Papirus-Dark"; scheme="prefer-dark"; prefer=1

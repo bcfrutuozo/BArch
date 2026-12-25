@@ -114,7 +114,7 @@ hl.config({
         disable_hyprland_logo    = true,
         disable_splash_rendering = true,
         background_color         = "rgba(000000ff)",
-        font_family = "SF Pro Display",
+        font_family = "Noto Sans",
         -- Se o programa de bloqueio morrer, a sessão continua travada (tela vermelha) e isto
         -- permite subir outro bloqueio no lugar: scripts/lock.sh inicia o lock de novo (Super+Ctrl+Alt+L)
         allow_session_lock_restore = true,

@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""ssh with the terminal's background turned orange while it lasts: ssh-tint <ssh's arguments>
+
+A command typed on the wrong machine is what this is for, so it depends on nothing of the other side: a router looks as
+foreign as a server. ~/.bashrc calls it for `ssh`, and Super+Shift+T for the NAS. Only the background changes (OSC 11;
+OSC 111 gives it back) and foot keeps the transparency. The colors are the theme's: the two "# remote-" lines that Theme.qml
+leaves in ~/.config/foot/theme.ini. When light turns into dark meanwhile, foot forgets the color and the theme sends
+SIGUSR1 or SIGUSR2 here too.
+
+`ssh <one of PROMPT_HOSTS>` also takes the prompt along (~/.config/bash/prompt.bash: root in red, the machine in orange) inside
+the command it runs there, a bash 5 that reads its own profile first. Nothing is written on the other side.
+"""
+import base64
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+PROMPT_HOSTS = ("nas",)         # names in ~/.ssh/config of machines whose login shell is bash 5
+PROMPT = os.path.expanduser("~/.config/bash/prompt.bash")
+THEME = os.path.expanduser("~/.config/foot/theme.ini")
+
+
+def colors(text: str) -> tuple[str, dict]:
+    """The mode the theme is in and the background for each: ("dark", {"dark": "33261d", ...})."""
+    mode = re.search(r"^initial-color-theme=(dark|light)", text, re.M)
+    return (mode[1] if mode else "dark"), dict(re.findall(r"^# remote-(dark|light)=([0-9a-f]{6})$", text, re.M))
+
+
+def command(args: list[str], prompt: str) -> list[str]:
+    """ssh's command line: with the prompt when all that was asked is a session on one of PROMPT_HOSTS."""
+    if len(args) != 1 or args[0] not in PROMPT_HOSTS or not prompt:
+        return ["ssh", *args]
+    rc = "[ -r /etc/profile ] && . /etc/profile\n[ -r ~/.bash_profile ] && . ~/.bash_profile\n" + prompt
+    packed = base64.b64encode(rc.encode()).decode()
+    return ["ssh", "-t", args[0], f"exec bash --rcfile <(echo {packed} | base64 -d) -i"]
+
+
+def main() -> int:
+    try:
+        prompt = open(PROMPT, encoding="utf-8").read()
+    except OSError:
+        prompt = ""
+    argv = command(sys.argv[1:], prompt)
+    try:
+        tty = os.open("/dev/tty", os.O_WRONLY | os.O_NOCTTY | os.O_CLOEXEC)
+        mode, tint = colors(open(THEME, encoding="utf-8").read())
+    except OSError:
+        os.execvp("ssh", argv)
+    if not tint or not os.environ.get("TERM", "").startswith("foot"):
+        os.execvp("ssh", argv)
+
+    def paint(which: str):
+        if which in tint:
+            os.write(tty, f"\033]11;#{tint[which]}\033\\".encode())
+
+    def changed(signum, _frame):
+        time.sleep(0.2)             # foot got the same signal: after it
+        paint("dark" if signum == signal.SIGUSR1 else "light")
+
+    signal.signal(signal.SIGUSR1, changed)
+    signal.signal(signal.SIGUSR2, changed)
+    # ^C, ^\ and ^Z are for ssh, which has the terminal. Handlers, not SIG_IGN: ssh would inherit that one
+    signal.signal(signal.SIGINT, lambda *_: None)
+    signal.signal(signal.SIGQUIT, lambda *_: None)
+    paint(mode)
+    try:
+        code = subprocess.call(argv)
+    except OSError as e:
+        print(f"ssh-tint: {e}", file=sys.stderr)
+        code = 127
+    finally:
+        os.write(tty, b"\033]111\033\\")
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

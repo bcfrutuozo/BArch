@@ -1,0 +1,36 @@
+// Every new terminal (open.sh), and `fetch` (docs/machine.md, Terminal). The block beside it is the boot
+// screen's ciphertext, other pairs each time (cipher.sh). Colors are the terminal's: the theme's.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
+  "logo": { "type": "command-raw", "source": "~/.config/fastfetch/cipher.sh 21", "padding": { "right": 4 } },
+  "display": {
+    "percent": { "type": 11, "width": 4 },
+    "separator": " ",
+    "color": { "keys": "blue" },
+    "key": { "width": 16 },
+    "bar": { "width": 10, "border": null, "char": { "elapsed": "\u25a0", "total": "\u25a0" }, "color": { "elapsed": "auto", "total": "90" } }
+  },
+  "modules": [
+    {"type": "os", "key": "\uf303  {#90}OS        "},
+    {"type": "kernel", "key": "\uf120  {#90}Kernel    ", "format": "{release}"},
+    {"type": "uptime", "key": "\uf017  {#90}Uptime    "},
+    {"type": "packages", "key": "\uf1c0  {#90}Packages  "},
+    "break",
+    {"type": "wm", "key": "\uf108  {#90}WM        "},
+    {"type": "display", "key": "\uf108  {#90}Display   ", "compactType": "original-with-refresh-rate"},
+    {"type": "theme", "key": "\uf1fc  {#90}Theme     ", "format": "{2}"},
+    {"type": "font", "key": "\uf031  {#90}UI font   ", "format": "{2}"},
+    {"type": "terminal", "key": "\uf120  {#90}Terminal  "},
+    {"type": "shell", "key": "\uf120  {#90}Shell     "},
+    // not "terminalfont", which does not follow the include of foot.ini
+    {"type": "command", "key": "\uf031  {#90}Font      ", "text": "sed -n 's/^font=\\([^:]*\\):size=\\([0-9]*\\).*/\\1 (\\2pt)/p' ~/.config/foot/theme.ini"},
+    "break",
+    {"type": "cpu", "key": "\uf2db  {#90}CPU       "},
+    {"type": "gpu", "key": "\uf0e7  {#90}GPU       ", "format": "{name}"},
+    {"type": "board", "key": "\uf2db  {#90}Board     ", "format": "{name}"},
+    "break",
+    {"type": "memory", "key": "\uf2db  {#90}Memory    ", "format": "{percentage-bar} {percentage}  {used} / {total}"},
+    {"type": "swap", "key": "\uf1c0  {#90}Swap      ", "format": "{percentage-bar} {percentage}  {used} / {total}"},
+    {"type": "disk", "key": "\uf07b  {#90}Disk {mountpoint}", "folders": "/:/games", "format": "{size-percentage-bar} {size-percentage}  {size-used} / {size-total}  {filesystem}"}
+  ]
+}

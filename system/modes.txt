@@ -1,5 +1,6 @@
 700 /boot/limine.conf
 700 /boot/limine/wallpaper.png
+644 /etc/bash.bashrc
 644 /etc/bluetooth/main.conf
 755 /etc/boot/hooks/pre.d/50-barch-windows-version
 644 /etc/brave/policies/managed/barch-privacy.json
@@ -88,6 +89,7 @@
 755 /usr/local/bin/desktop-notify
 755 /usr/local/bin/numlock
 755 /usr/local/bin/smartd-alert
+644 /usr/local/share/barch/prompt.bash
 644 /usr/share/plymouth/themes/barch/barch.plymouth
 644 /usr/share/plymouth/themes/barch/barch.script
 644 /usr/share/plymouth/themes/barch/box.png

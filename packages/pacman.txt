@@ -10,6 +10,7 @@ aspnet-targeting-pack
 audacity
 base
 base-devel
+bat
 bc
 bear
 blender
@@ -34,6 +35,7 @@ edk2-ovmf
 efibootmgr
 ethtool
 evolution
+eza
 f2fs-tools
 fastfetch
 fcitx5
@@ -54,6 +56,7 @@ gnome-keyring
 gnome-themes-extra
 gptfdisk
 gpu-screen-recorder
+grc
 grim
 gvfs
 gvfs-afc
@@ -121,6 +124,7 @@ obs-studio
 occt
 openrgb
 openssh
+otf-monaspace-nerd
 pacman-contrib
 papirus-icon-theme
 pavucontrol

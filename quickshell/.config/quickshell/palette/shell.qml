@@ -26,8 +26,8 @@ ShellRoot {
 
     readonly property string palettesPath: Quickshell.shellDir + "/../theme/palettes.json"
     readonly property string generator: Quickshell.shellDir + "/../../../../tools/palette_from_image.py"
-    readonly property string font: "SF Pro Text"
-    readonly property string monoFont: "JetBrainsMono Nerd Font"
+    readonly property string font: "Noto Sans"
+    readonly property string monoFont: "MonaspiceNe Nerd Font"
     readonly property string iconFont: "Symbols Nerd Font"
     readonly property int fontSize: 13
     readonly property var tones: P.tones

@@ -1,0 +1,23 @@
+# Read before ~/.gitconfig, where the identity and the credentials stay (not in the repo).
+# delta when it is installed, else what git does by itself. It asks the terminal if it is light or dark.
+[pager]
+	diff = "if command -v delta >/dev/null; then delta; else less -FRX; fi"
+	show = "if command -v delta >/dev/null; then delta; else less -FRX; fi"
+	log = "if command -v delta >/dev/null; then delta; else less -FRX; fi"
+[interactive]
+	diffFilter = "if command -v delta >/dev/null; then delta --color-only; else cat; fi"
+[delta]
+	navigate = true
+	line-numbers = true
+	line-numbers-minus-style = red
+	line-numbers-plus-style = green
+	line-numbers-zero-style = bright-black
+	syntax-theme = ansi
+	file-style = bold cyan
+	file-decoration-style = "bright-black ul"
+	hunk-header-style = bright-black
+	hunk-header-decoration-style = none
+[log]
+	date = format:%Y-%m-%d %H:%M
+[alias]
+	lg = log --graph --format='%C(yellow)%h%C(reset) %C(brightblack)%ad%C(reset) %s %C(brightblack)%an%C(reset)%C(auto)%d'

@@ -37,7 +37,7 @@ protection bans an address after a few refused keys, so never probe with guessed
 **History** (`server/collector`, container `barch-collector`): the same samplers on the NAS itself, round the clock,
 whichever system the PC runs, plus what the PCs send about themselves; see its README.
 
-**Shell:** **Super+Shift+T** opens foot with `ssh nas` (root at `100.100.0.10`, the `nas` host of
+**Shell:** **Super+Shift+T** opens foot with `ssh-tint nas` (ssh with an orange background, [machine.md](machine.md), Terminal) (root at `100.100.0.10`, the `nas` host of
 `~/.ssh/config`, which stays out of the repo; key-only, a shared connection kept for 10 min so the
 next one opens at once; `SetEnv TERM=xterm-256color`, since Unraid has no `foot` terminfo and
 with `TERM=foot` readline drops to a dumb line: paste, arrows and every TUI break). The key goes in once with `ssh-copy-id nas`; Unraid keeps root's

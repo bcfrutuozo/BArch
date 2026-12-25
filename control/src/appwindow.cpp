@@ -32,9 +32,9 @@ void prepare() {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
     QQuickStyle::setStyle("Basic");          // the controls bring their own look
 #ifdef Q_OS_WIN
-    for (const char *f : {":/fonts/SymbolsNerdFont-Regular.ttf", ":/fonts/JetBrainsMonoNerdFont-Regular.ttf"})
+    for (const char *f : {":/fonts/SymbolsNerdFont-Regular.ttf", ":/fonts/MonaspiceNeNerdFont-Regular.otf"})
         if (QFontDatabase::addApplicationFont(f) < 0) qWarning() << "font not loaded:" << f;
-    QFont::insertSubstitutions("SF Pro Text", {"Segoe UI Variable Text", "Segoe UI"});
+    QFont::insertSubstitutions("Noto Sans", {"Segoe UI Variable Text", "Segoe UI"});
 #endif
 }
 

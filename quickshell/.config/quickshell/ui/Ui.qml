@@ -30,8 +30,8 @@ Singleton {
     readonly property color sunken: dark ? Qt.darker(base, 1.12) : Qt.darker(base, 1.03)
     readonly property color faint: Qt.rgba(text.r, text.g, text.b, 0.06)
 
-    readonly property string font: theme.font || "SF Pro Text"
-    readonly property string monoFont: "JetBrainsMono Nerd Font"
+    readonly property string font: theme.font || "Noto Sans"
+    readonly property string monoFont: "MonaspiceNe Nerd Font"
     readonly property string iconFont: theme.iconFont || "Symbols Nerd Font"
     readonly property int fontSize: 13
     readonly property int radius: 8
