@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = json.loads((ROOT / "quickshell/.config/quickshell/theme/palettes.json").read_text())["dracula"]
-MONO = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-%s.ttf"
+MONO = "/usr/share/fonts/OTF/MonaspiceNeNerdFont-%s.otf"
 W, H = 3840, 2160
 PANEL = (1120, 610, 2720, 1550)
 NAME_Y, KEYS_Y = 370, 1640

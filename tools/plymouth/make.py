@@ -17,9 +17,9 @@ HERE = Path(__file__).resolve().parent
 PALETTES = json.loads((HERE.parents[1] / "quickshell/.config/quickshell/theme/palettes.json").read_text())
 DARK = PALETTES["dracula"]
 LIGHT = {**PALETTES["onelight"], "accent": "#644ac9"}
-MONO = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-%s.ttf"
+MONO = "/usr/share/fonts/OTF/MonaspiceNeNerdFont-%s.otf"
 PAIRS = 32          # barch.script's
-GLYPH = 92          # px, for a screen of 2160 lines
+GLYPH = 86          # px, for a screen of 2160 lines
 LOCKED, OPEN = "\U000f033e", "\U000f033f"
 
 
