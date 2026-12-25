@@ -23,7 +23,7 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   memory), and `barch-rgb` to try them: the page (`lightsmodel.*`) only writes `rgb.json` (`lightsettings.h`).
   `src/lightsd/` (`barch-lightsd`, no window) follows it, with only commands the devices forget when unplugged or powered
   off (`allowed()`, `writeAllowed()`: nothing is ever saved to them; the keyboard keeps the last frame, having no known
-  way back to its own lighting but a replug, so in the rainbow it is sent none). On Windows it runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
+  way back to its own lighting but its own Fn + F1 or a replug, so in the rainbow it is sent none). On Windows it runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
   Administrator), which BArch Control registers once, asking UAC; declined, it runs from the Run key without the memory.
   `build-windows.bat` fetches `SmbusPIIX4.bin` (PawnIO.Modules 0.2.12, its hash checked) next to it. On Linux
   it is the user service `barch-lightsd.service` (`main_linux.cpp`: SIGTERM and logind's sleep instead of the window

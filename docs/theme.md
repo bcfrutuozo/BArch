@@ -45,15 +45,15 @@ GTK 4/libadwaita, qt6ct, fontconfig and MangoHud. The keyboard (NZXT Function 2,
 Scimitar Elite Wireless SE, through its Slipstream receiver or its cable) follow it too. On Windows `barch-lightsd`
 (`control/`) paints them over USB, without NZXT CAM or iCUE: again when the theme or the settings change, when a device
 is plugged in, after a resume and when the mouse wakes up (it goes back to its own profile while asleep, and is asked
-every ten seconds whether it still is in software mode). The keyboard has no known way back to its own lighting:
-turning the control off leaves it in the last color until it is unplugged or its own lighting keys (Fn) are used.
+every ten seconds whether it still is in software mode). The keyboard has no known way back to its own lighting from the PC:
+turning the control off leaves it in the last color until it is unplugged or its own lighting keys are used (Fn + F1 is its rainbow).
 The rest of the machine follows the same color from the same service, without MSI Center or Armoury Crate: the
 board (MEG X870E GODLIKE) with what hangs on its headers (the Arctic Liquid Freeze III and the bottom fans), the MSI
 EZ120 fan hub (which also hands the fans' speed to the board: the BIOS's curve), the ASUS TUF RTX 5090 and the two
 Trident Z5 RGB sticks, in the color or (Lighting, Effect) the rainbow each of them runs by itself, at a speed of 1-5
 (the hub hands its fans to the board's ARGB header it is cabled to, so they are part of the board's wave instead of
 drifting from it; the mouse holds the color, and the keyboard is sent nothing, so it stays in the rainbow it powers
-up in: after a color it needs a replug to go back to it, and `flash` leaves it out). The keyboard and the mouse have a
+up in: after a color, Fn + F1 on it (or a replug) goes back to it, and `flash` leaves it out). The keyboard and the mouse have a
 brightness of their own (Keyboard and mouse): the color's tone as bright as they go, scaled, so a dim color for the
 machine (#000011) still shows on them. No effect is played from this PC: a synced breathing
 or wave cost up to a sixth of a core, the memory's SMBus most of it. Nothing is saved to any of them: powered off, they show their own profile until the service

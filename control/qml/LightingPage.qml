@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property bool custom: Lights.color.startsWith("#")
     readonly property var effects: [
         { id: "static", label: "Static", hint: "every device in the color" },
-        { id: "rainbow", label: "Rainbow", hint: "the board, the fan hub, the graphics card and the memory run it themselves (nothing for this PC to do); the keyboard shows its own once replugged or powered on again, and the mouse holds the color" }
+        { id: "rainbow", label: "Rainbow", hint: "the board, the fan hub, the graphics card and the memory run it themselves (nothing for this PC to do); the mouse holds the color. The keyboard has its own: press Fn + F1 on it when it comes from a color" }
     ]
     spacing: 0
 

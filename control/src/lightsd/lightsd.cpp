@@ -37,7 +37,7 @@ bool parse(const QString &s, uint &rgb) {
 // ---------------------------------------------------------------- painting
 
 // the keyboard and the mouse hold the color, at their own brightness. In the rainbow the keyboard is told nothing: it
-// powers up in its own and keeps it until the first frame (after one, only a replug brings it back)
+// powers up in its own and keeps it until the first frame (after one, Fn + F1 on it or a replug brings it back)
 void Painter::paint(quint64 job, effect::Look look, bool full) {
     if (job != wanted) return;
     const uint8_t r = look.hand.r, g = look.hand.g, b = look.hand.b;
@@ -218,7 +218,7 @@ void Painter::flash(effect::Rgb c, int times, bool keys) {
     }
 }
 
-// the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used,
+// the keyboard has no way back to its own lighting: it keeps this color until unplugged or its lighting keys are used (Fn + F1),
 // and the board, the fan hub, the card and the memory keep it until the machine is powered off (nothing was saved)
 void Painter::release() {
     try {

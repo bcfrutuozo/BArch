@@ -1,8 +1,10 @@
 // The lights of the NZXT Function 2 keyboard over USB, without NZXT CAM: every key in one color.
 // The protocol is the one the community's SignalRGB plugin for the Function 2 uses, checked on this keyboard (ANSI,
 // 1e71:2130). Only the lighting frame exists here (allowed()): the commands that change the keyboard's own lighting
-// slots (Fn + F1...F4), which it keeps, are not known well enough, and nothing gives the lights back to it either: the
-// keyboard keeps the last frame until it is unplugged or its own lighting keys are used.
+// slots (Fn + F1...F4), which it keeps, are not known well enough, and nothing known gives the lights back to it from here: the
+// keyboard keeps the last frame until it is unplugged or those keys are used (Fn + F1 is its rainbow). Tried on 2026-12-25:
+// a frame that holds no key only turns it dark, 39 01 alone changes nothing, and neither does cycling its USB port; the
+// keys only say 09 04 00 (MI_02 COL03), with no slot in it.
 #pragma once
 #include "hid.h"
 
