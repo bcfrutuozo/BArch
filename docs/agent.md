@@ -18,7 +18,8 @@ Claude Code works on this machine on its own, read-only unless you are in the se
   crashed at 10:58" with the list, and its log (`failures/hyprland-<stamp>.log`: coredumps,
   crash report, journal of the session unit) is what **Investigate** opens. When Hyprland exits
   cleanly instead (a logout, a restart after an update), the same services fall with it but nothing
-  is notified: their logs are saved already dismissed. So is a failure whose log says `Driver/library
+  is notified: their logs are saved already dismissed, at once when the session itself is ending (a
+  reboot leaves no 30 s to wait). So is a failure whose log says `Driver/library
   version mismatch`: the NVIDIA driver was updated and the old module is still loaded (nvidia-cdi-refresh
   fails five times in a row then), which only the reboot fixes. The logs of the last
   day count in the System Center's sidebar and in the Inbox until dismissed (`barch failure dismiss`,

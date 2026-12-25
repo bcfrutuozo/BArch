@@ -10,7 +10,12 @@
 # The socket file outlives the exit (libwayland unlinks it in wl_display_destroy, ~0.6 s after
 # the clients got their broken pipe on 2026-11-09), so the socket is connected to, not just looked
 # at; with the variables already cleaned up by uwsm the session is over. When neither says so,
-# wait up to 2 s for start-hyprland's own "exit cleanly" / "exit not-cleanly" line.
+# wait up to 2 s for start-hyprland's own line about the exit ($EXIT_LINE).
+#
+# start-hyprland's strings are "exit cleanly" / "exit not-cleanly", but what a clean exit leaves in
+# the journal is "Hyprland exited with code 0" (2026-12-25).
+EXIT_LINE='exit (not-)?cleanly|exited with code 0$'
+
 compositor_lost() {
   local i
   [[ -z ${WAYLAND_DISPLAY:-} || -z ${XDG_RUNTIME_DIR:-} ]] && return 0
@@ -21,8 +26,9 @@ s.settimeout(0.5)
 s.connect(sys.argv[1])
 EOF
   for ((i = 0; i < 5; i++)); do
-    journalctl --user -u 'wayland-wm@*.service' --since -120s -o cat --no-pager 2>/dev/null |
-      grep -qE 'exit (not-)?cleanly' && return 0
+    # the last word must be an exit: one followed by a start is of the session before this one
+    journalctl --user -b -u 'wayland-wm@*.service' --since -120s -o cat --no-pager 2>/dev/null |
+      grep -E "$EXIT_LINE|^Starting: .*start-hyprland" | tail -1 | grep -qE "$EXIT_LINE" && return 0
     ((i < 4)) && sleep 0.5
   done
   return 1
@@ -31,7 +37,26 @@ EOF
 # how the compositor ended since <epoch>: "clean", "crash" or "" (nothing logged)
 compositor_exit() {
   journalctl --user -u 'wayland-wm@*.service' --since "@$(($1 - 5))" -o cat --no-pager 2>/dev/null |
-    grep -oE 'exit (not-)?cleanly' | tail -1 | sed 's/exit not-cleanly/crash/; s/exit cleanly/clean/'
+    grep -oE "$EXIT_LINE" | tail -1 | sed 's/exit not-cleanly/crash/; s/exit.*/clean/'
+}
+
+# The session is ending (logout, reboot): systemd is stopping the compositor's unit, or already did.
+# In a crash the unit stays active (start-hyprland restarts Hyprland inside it) or ends as failed.
+session_ending() {
+  local states
+  states=$(systemctl --user show 'wayland-wm@*.service' -p ActiveState --value 2>/dev/null) || return 1
+  ! grep -qE '^(active|activating|reloading|failed)$' <<<"$states"
+}
+
+# A .cascade/ whose report never ran (the session ended inside its 30 s) must not lend its date and
+# its units to the next crash: older than ten minutes, its logs are dismissed and it goes.
+drop_stale_cascade() {
+  local cdir=$STATE/failures/.cascade since
+  [[ -d $cdir ]] || return 0
+  since=$(cat "$cdir/since" 2>/dev/null)
+  [[ $since =~ ^[0-9]+$ ]] && (($(date +%s) - since < 600)) && return 0
+  cat "$cdir/logs" >>"$STATE/failures/.dismissed" 2>/dev/null
+  rm -rf "$cdir"
 }
 
 # failure --cascade-report: the one notification for a compositor crash, with its casualties
@@ -138,7 +163,9 @@ failure_manage() {
 # notification per service they are collected in .cascade/ and `failure --cascade-report`,
 # scheduled 30 s after the first one (the bar is back by then), decides: Hyprland exited cleanly
 # (logout, a restart after an update) → no notification, the logs go straight to .dismissed;
-# otherwise one notification for the crash with the list.
+# otherwise one notification for the crash with the list. When the session itself is ending (a
+# portal started again over D-Bus in the middle of a reboot) that timer would die with it: the log
+# is saved already dismissed.
 cmd_failure() {
   case ${1:-} in list|dismiss|delete) failure_manage "$@"; return ;; esac
   local unit="" scope=--user glob
@@ -207,7 +234,14 @@ cmd_failure() {
     return 0
   fi
 
+  if ((cascade)) && session_ending; then
+    echo "${log##*/}" >>"$dir/.dismissed"
+    echo "$log"
+    return 0
+  fi
+
   if ((cascade)); then
+    drop_stale_cascade
     # a casualty of the compositor: no notification of its own, the unit's mark stays untouched
     mkdir -p "$dir/.cascade"
     [[ -e $dir/.cascade/since ]] || date +%s >"$dir/.cascade/since"
