@@ -54,10 +54,17 @@ The main pieces:
   (`agent/calendar_event.py`: straight to the server, refused if it changed meanwhile; not with guests, and a repeating
   one only in title and place). It stops at the first refused password, or fail2ban would ban this desktop;
   quick notes (Super+N); session restore at login, asked in a window in the middle of the screen once it is unlocked.
-- **Lock screen** (`quickshell/lock/`, Super+L, idle and login): blurred wallpaper per monitor, clock,
-  date and weather, notifications that arrived while away, music playing; follows the theme live
-  through `~/.local/state/quickshell/theme.json` and shows the scene chosen for it in
-  `wallpaper.json`. It is its own Quickshell process, so it does not
+- **Lock screen** (`quickshell/lock/`, Super+L, idle and login): the time drawn by the boot screen's
+  ciphertext, hex pairs that never stop changing (`CipherClock.qml`: one shader, `cipher.frag`; after a change compile it
+  as its first lines say; if it cannot load, a plain clock takes its place). A wrong password turns the digits red, the
+  right one dissolves them into the blurred wallpaper of the scene chosen in `wallpaper.json`. Below the password, small widgets
+  (`LockChip.qml`) open with the mouse over them: the day with the next events of the week (khal; a dot says there are some, with none it does not
+  open), the weather with the hours and days ahead (`weather-lock.json`, written by the bar, without the city), Claude Code's
+  sessions (`claude agents --json` every 10 s while locked: working, waiting for an answer, failed, done, and which ended while away)
+  and how many notifications arrived while away; the music's is at the bottom, above the user (cover, position, previous, pause, next; it stays
+  there once paused). Anyone in front of the screen can read them. After 30 s without a key or the mouse,
+  and nothing typed, only a dim clock wanders on black until hypridle turns the monitors off at 10 min. It
+  follows the theme live through `~/.local/state/quickshell/theme.json`. It is its own Quickshell process, so it does not
   fall with the bar, and it stays resident: `scripts/lock.sh` starts it at login and every lock
   request (hypridle, Super+L) is just `ipc call lock lock`, so the screen is up as soon as each
   monitor draws a frame instead of after a Quickshell start. The wallpapers it shows are small,

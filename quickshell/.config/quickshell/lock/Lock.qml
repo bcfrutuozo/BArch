@@ -101,6 +101,9 @@ Scope {
     readonly property color accent: theme.colors.accent
     readonly property color okColor: theme.colors.green
     readonly property color failColor: theme.colors.red
+    readonly property color waitColor: theme.colors.yellow
+    readonly property color code: theme.colors.overlay                                   // the ciphertext around the clock
+    readonly property color ground: dark ? Qt.darker(theme.colors.crust, 3.2) : base     // almost black: the main monitor is an OLED
     readonly property color pill: Qt.alpha(base, dark ? 0.45 : 0.6)
     readonly property color outline: Qt.alpha(fg, 0.14)
     readonly property color shadow: dark ? Qt.rgba(0, 0, 0, 0.4) : Qt.rgba(0, 0, 0, 0.1)
@@ -151,7 +154,7 @@ Scope {
     }
     Timer {
         id: unlockTimer
-        interval: 350
+        interval: 500
         onTriggered: {
             if (root.preview) { Qt.quit(); return }
             lockLoader.item.locked = false   // the compositor confirms through secureStateChanged -> checkLock
@@ -161,32 +164,100 @@ Scope {
     // if the compositor never reports the unlock, go idle anyway (the surfaces are gone either way)
     Timer { id: unlockFallback; interval: 2000; onTriggered: if (root.unlocking) root.finishUnlock() }
 
+    // ================= screensaver =================
+    // The clock alone, dim and wandering on black, after a while without a key or the mouse (hypridle turns the monitors
+    // off later). Not with something typed: what is in the field stays in sight.
+    property int restAfter: 30              // s
+    property bool resting: false
+    function activity() { root.resting = false; restTimer.restart() }
+    Timer {
+        id: restTimer
+        interval: root.restAfter * 1000
+        running: root.preview
+        onTriggered: if (root.wantLocked || root.preview) { if (root.buffer === "" && !root.busy && !root.unlocking) root.resting = true; else restart() }
+    }
+    onBufferChanged: root.activity()
+
     // ================= extra data =================
     SystemClock { id: clock; precision: SystemClock.Minutes }
     readonly property date now: clock.date
 
-    // current weather, written by the bar's weather widget: "<glyph>\t<temp>\t<description>"
-    property string weatherGlyph: ""
-    property string weatherText: ""
+    // weather and forecast, written by the bar's weather widget: { icon, temp, text, feels, humidity, wind, hours, days }
+    property var weather: null
     FileView {
-        path: (Quickshell.env("XDG_CACHE_HOME") || root.home + "/.cache") + "/quickshell/weather-now.txt"
+        path: (Quickshell.env("XDG_CACHE_HOME") || root.home + "/.cache") + "/quickshell/weather-lock.json"
         watchChanges: true
+        printErrors: false
         onFileChanged: reload()
         onLoaded: {
-            const f = text().trim().split("\t")
-            root.weatherGlyph = f.length >= 3 ? f[0] : ""
-            root.weatherText = f.length >= 3 ? f[1] + "  " + f[2] : ""
+            try {
+                const w = JSON.parse(text())
+                root.weather = w && w.icon && Array.isArray(w.hours) && Array.isArray(w.days) ? w : null
+            } catch (e) { }                 // half written: the next change brings the rest
         }
-        onLoadFailed: { root.weatherGlyph = ""; root.weatherText = "" }
+        onLoadFailed: root.weather = null
     }
 
-    // music playing
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? null
-    readonly property string mediaText: {
-        if (!player) return ""
-        const t = player.trackTitle || ""
-        if (t === "") return ""
-        return player.trackArtist ? player.trackArtist + " — " + t : t
+    // the next events of the week, from khal as the bar's agenda (agenda/Agenda.qml): [{ day, title, time, place }].
+    // Asked as the screen locks and every five minutes, after the notifications' first question
+    property var events: []
+    readonly property var nextEvents: events.filter(e => e.until > now).slice(0, 4)
+    Process {
+        id: agendaProc
+        command: ["khal", "list", "--json", "title", "--json", "start-time", "--json", "end-time", "--json", "all-day",
+                  "--json", "uid", "--json", "location", "--json", "cancelled", "today", "7d"]
+        stdout: StdioCollector { onStreamFinished: root.events = root.parseEvents(text) }
+    }
+    Timer { interval: 300000; running: root.wantLocked || root.preview; repeat: true; onTriggered: agendaProc.running = true }
+    function parseEvents(out) {                 // one list per day, today first
+        const found = [], seen = new Set(), start = new Date()
+        const yes = v => v === true || /^(true|1)$/i.test(v || "")
+        out.split("\n").filter(l => l.startsWith("[")).forEach((line, i) => {
+            let list = []
+            try { list = JSON.parse(line) } catch (e) { return }
+            const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+            const at = (t, or) => { const m = /^(\d+):(\d+)/.exec(t || or); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), m[1], m[2]) }
+            for (const e of list) {
+                if (e.cancelled && !/^false$/i.test(e.cancelled) || seen.has(e.uid + e.title)) continue
+                seen.add(e.uid + e.title)       // one that takes several days, only once
+                const whole = yes(e["all-day"]) || !e["start-time"], from = e["start-time"], to = e["end-time"]
+                let until = whole ? at("23:59") : at(to || from, "23:59")
+                if (!whole && until < at(from)) until = at("23:59")         // it goes past midnight
+                found.push({ day: i === 0 ? "Today" : i === 1 ? "Tomorrow" : day.toLocaleDateString(Qt.locale("en_US"), "dddd"),
+                             title: e.title || "(no title)", time: whole ? "All day" : to ? from + " – " + to : from,
+                             place: (e.location || "").replace(/\s+/g, " ").trim(), until: until })
+            }
+        })
+        return found
+    }
+
+    // music: what is playing, and still there after it is paused here
+    property var lastPlayer: null
+    readonly property var player: Mpris.players.values.find(p => p.isPlaying)
+        ?? Mpris.players.values.find(p => p === lastPlayer && (p.trackTitle || "") !== "") ?? null
+    onPlayerChanged: if (player) lastPlayer = player
+
+    // Claude Code's sessions, asked to itself (`claude agents --json`, the documented way) every ten seconds while
+    // locked: [{ name, what: "waiting" | "working" | "failed" | "done", now }]; `now`: it ended since the screen locked
+    property var sessions: []
+    property var wasBusy: ({})
+    Process {
+        id: sessionsProc
+        command: ["claude", "agents", "--json", "--all"]
+        stdout: StdioCollector { onStreamFinished: root.sessions = root.parseSessions(text) }
+    }
+    Timer { interval: 10000; running: root.wantLocked || root.preview; repeat: true; onTriggered: sessionsProc.running = true }
+    function parseSessions(out) {
+        let list = []
+        try { list = JSON.parse(out) } catch (e) { return [] }
+        const order = ["waiting", "working", "failed", "done"]
+        return list.map(s => {
+            const what = s.status === "waiting" || s.state === "blocked" && s.status !== "busy" ? "waiting"
+                : s.status === "busy" || s.state === "working" ? "working" : s.state === "failed" ? "failed" : "done"
+            if (what === "working" || what === "waiting") root.wasBusy[s.sessionId] = true
+            return { name: s.name || "Claude", what: what, now: root.wasBusy[s.sessionId] === true, open: s.pid !== undefined }
+        }).filter(s => s.open || s.now)             // not the ones that ended before
+          .sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what)).slice(0, 6)
     }
 
     // notifications that arrived since the screen locked (asked to the bar, only while locked).
@@ -199,7 +270,7 @@ Scope {
         command: ["qs", "-p", root.home + "/.config/quickshell/shell.qml", "ipc", "call", "notifs", "awayCount", String(root.lockedAt)]
         stdout: StdioCollector { onStreamFinished: root.awayCount = parseInt(text.replace(/\D/g, "")) || 0 }
     }
-    Timer { id: awayFirst; interval: 1500; onTriggered: awayProc.running = true }
+    Timer { id: awayFirst; interval: 1500; onTriggered: { awayProc.running = true; agendaProc.running = true; sessionsProc.running = true } }
     Timer { interval: 5000; running: root.wantLocked || root.preview; repeat: true; onTriggered: awayProc.running = true }
 
     // ================= session lock =================
@@ -244,7 +315,11 @@ Scope {
         root.lockedAt = Math.floor(Date.now() / 1000)
         root.buffer = ""; root.failText = ""; root.attempts = 0; root.busy = false
         root.awayCount = 0
+        root.lastPlayer = root.player
+        root.wasBusy = {}
+        root.sessions = []
         root.wantLocked = true
+        root.activity()
         markerSet.running = true
         l.locked = true
         acquireTimer.restart()
@@ -253,6 +328,7 @@ Scope {
     function finishUnlock() {
         root.unlocking = false
         root.wantLocked = false
+        root.resting = false
         markerClear.running = true
         root.buffer = ""
         if (root.relockPending) { root.relockPending = false; root.lock() }

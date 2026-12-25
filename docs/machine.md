@@ -150,7 +150,7 @@ True for this machine only; review before using the repo elsewhere.
   (gamescope 3.17, Hyprland 0.56) — use the SDR brightness slider instead.
 - **Browser line under the address bar:** at scale 1.5 the seam between a Chromium browser's toolbar and its page is a
   half-transparent row in a window declared opaque; Hyprland drew nothing behind it, except in some frames, and it blinked. The
-  `browser-seam` rule (`hypr/conf/rules.lua`: opacity 0.999, no blur) has the wallpaper always drawn there.
+  `browser-seam` rule (`hypr/conf/rules.lua`: opacity 0.99999, no blur) has the wallpaper always drawn there.
 - **Browser white in HDR:** Brave, Chromium and Helium, seeing an HDR output, send the page as PQ with a 203-nit white, whatever the
   SDR brightness is, so it looked dull beside the other windows. `browser/` turns that off (`WaylandWpColorManagerV1`): the page
   follows the SDR brightness slider and saturation, and HDR videos play as SDR in the browser.

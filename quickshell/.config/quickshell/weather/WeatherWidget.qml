@@ -119,10 +119,16 @@ Item {
                     root.wx = d
                     root.error = ""
                     root.checkRain(d)
-                    // resumo para a tela de bloqueio (lock/Lock.qml lê este arquivo)
-                    Theme.writeFile(Quickshell.env("HOME") + "/.cache/quickshell/weather-now.txt",
-                        String.fromCodePoint(root.iconFor(d.current.code, d.current.day)) + "\t"
-                        + Math.round(d.current.temp) + "°\t" + root.describe(d.current.code) + "\n")
+                    // para o widget da tela de bloqueio (lock/Lock.qml lê este arquivo): ícones já escolhidos, sem o nome da cidade
+                    Theme.writeFile(Quickshell.env("HOME") + "/.cache/quickshell/weather-lock.json", JSON.stringify({
+                        icon: root.glyph(root.iconFor(d.current.code, d.current.day)), temp: root.deg(d.current.temp),
+                        text: root.describe(d.current.code), feels: root.deg(d.current.feels),
+                        humidity: Math.round(d.current.humidity) + "%", wind: Math.round(d.current.wind) + " km/h",
+                        hours: d.hourly.filter((h, i) => i > 0 && i % 2 === 0).slice(0, 6).map(h => ({
+                            at: root.hhmm(h.time), icon: root.glyph(root.iconFor(h.code, h.day)), temp: root.deg(h.temp), rain: h.rain })),
+                        days: d.daily.slice(0, 4).map(e => ({
+                            date: e.date, icon: root.glyph(root.iconFor(e.code, true)), min: root.deg(e.min), max: root.deg(e.max), rain: e.rain }))
+                    }))
                 } catch (e) { root.error = "Unexpected response" }
             }
         }

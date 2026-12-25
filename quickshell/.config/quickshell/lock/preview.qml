@@ -6,5 +6,6 @@
 import Quickshell
 
 ShellRoot {
-    Lock { preview: true }
+    // BARCH_LOCK_REST: seconds until the screensaver, to see it sooner
+    Lock { preview: true; restAfter: Number(Quickshell.env("BARCH_LOCK_REST")) || 30 }
 }

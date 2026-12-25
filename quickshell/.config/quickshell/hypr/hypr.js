@@ -477,7 +477,7 @@ var IDLE_GENERAL = [
 ]
 var IDLE_PRESETS = [
     { label: "Lock the session", timeout: 300, on: "loginctl lock-session", resume: "" },
-    { label: "Screen off", timeout: 330, on: "hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'", resume: "hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'" },
+    { label: "Screen off", timeout: 600, on: "hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'", resume: "hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'" },
     { label: "Suspend", timeout: 1800, on: "systemctl suspend", resume: "" },
     { label: "Dim the keyboard light", timeout: 150, on: "brightnessctl -sd rgb:kbd_backlight set 0", resume: "brightnessctl -rd rgb:kbd_backlight" }
 ]
