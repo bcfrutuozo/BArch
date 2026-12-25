@@ -45,7 +45,6 @@ import "record"
 import "minimize"
 import "pin"
 import "session"
-import "corner"
 import "peek"
 import "notes"
 import "privacy"
@@ -69,7 +68,6 @@ ShellRoot {
   Keybinds {}
   Switcher {}
   Overview {}
-  HotCorner {}
   QuickNotes {}
   // Super tapped twice: the bar in front of everything, with the focus (barch peek)
   Peek { id: peek; barScreens: bars.names; barHeight: Theme.islandHeight + Theme.gap }

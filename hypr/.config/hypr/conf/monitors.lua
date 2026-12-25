@@ -25,7 +25,7 @@ BArch.monitors = {
         sdr_min_luminance = 0.005,
         sdr_max_luminance = 250,
         sdrbrightness = 1.0,
-        sdrsaturation = 1.0,
+        sdrsaturation = 1.15,
 
         -- 400 True Black panel limit
         min_luminance = 0.0002,

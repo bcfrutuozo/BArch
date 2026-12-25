@@ -37,6 +37,8 @@ PopupWindow {
   // Opção aguardando o segundo clique de confirmação
   property string armed: ""
   onVisibleChanged: armed = ""
+  readonly property int rowHeight: 34
+  readonly property int rowStep: rowHeight + 2
 
   Rectangle {
     anchors.fill: parent
@@ -45,13 +47,25 @@ PopupWindow {
     border.width: Theme.popupBorderWidth
     radius: Theme.popupRadius
 
+    // One highlight for the whole menu, never one per row: rows fading in and out on their own were lit two at a time.
+    Rectangle {
+      visible: powerMouse.row >= 0
+      x: powerCol.x
+      y: powerCol.y + powerMouse.row * powerMenu.rowStep
+      width: powerCol.width
+      height: powerMenu.rowHeight
+      radius: 10
+      color: Theme.surface
+    }
+
     ColumnLayout {
       id: powerCol
       anchors.fill: parent
       anchors.margins: 8
-      spacing: 2
+      spacing: powerMenu.rowStep - powerMenu.rowHeight
 
       Repeater {
+        id: powerRows
         model: [
           { key: "reload",  icon: "\uDB81\uDC50", label: "Reload Hyprland", cmd: ["hyprctl", "reload"], confirm: false },
           { key: "lock",    icon: "\uDB80\uDF3E", label: "Lock",      cmd: ["loginctl", "lock-session"], confirm: false },
@@ -68,11 +82,9 @@ PopupWindow {
           readonly property bool isArmed: powerMenu.armed === modelData.key
 
           Layout.fillWidth: true
-          implicitHeight: 34
+          implicitHeight: powerMenu.rowHeight
           radius: 10
-          color: isArmed ? Theme.red
-               : entryMouse.containsMouse ? Theme.surface : "transparent"
-          Behavior on color { ColorAnimation { duration: 120 } }
+          color: isArmed ? Theme.red : "transparent"
 
           RowLayout {
             anchors.fill: parent
@@ -92,21 +104,27 @@ PopupWindow {
               Layout.fillWidth: true
             }
           }
-
-          MouseArea {
-            id: entryMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: {
-              if (entry.modelData.confirm && !entry.isArmed) {
-                powerMenu.armed = entry.modelData.key
-                return
-              }
-              Popups.hide(powerMenu)
-              Quickshell.execDetached(entry.modelData.cmd)
-            }
-          }
         }
+      }
+    }
+
+    // over the rows and the gaps between them: the pointer is always on exactly one
+    MouseArea {
+      id: powerMouse
+      readonly property int row: containsMouse
+        ? Math.max(0, Math.min(powerRows.count - 1, Math.floor(mouseY / powerMenu.rowStep))) : -1
+      anchors.fill: powerCol
+      hoverEnabled: true
+      onRowChanged: powerMenu.armed = ""   // the second click counts only without leaving the option
+      onClicked: {
+        const entry = powerRows.model[row]
+        if (!entry) return
+        if (entry.confirm && powerMenu.armed !== entry.key) {
+          powerMenu.armed = entry.key
+          return
+        }
+        Popups.hide(powerMenu)
+        Quickshell.execDetached(entry.cmd)
       }
     }
   }

@@ -96,6 +96,9 @@ True for this machine only; review before using the repo elsewhere.
   `~/.local/share/icons/hicolor` (the logo is Blizzard's, so it stays out of the repo).
   WoW has no native HDR; gamescope's inverse tone mapping didn't work nested in Hyprland
   (gamescope 3.17, Hyprland 0.56) — use the SDR brightness slider instead.
+- **Browser white in HDR:** Brave, Chromium and Helium, seeing an HDR output, send the page as PQ with a 203-nit white, whatever the
+  SDR brightness is, so it looked dull beside the other windows. `browser/` turns that off (`WaylandWpColorManagerV1`): the page
+  follows the SDR brightness slider and saturation, and HDR videos play as SDR in the browser.
 - **GPU tuning (RTX 5090, found on Windows on 2026-12-07):** the card sits at its 600 W limit (the BIOS's maximum
   too) in every heavy load, so the gain is more clock per volt, never more power: **core +350, memory +2500, clock
   limit 3000 MHz**, ~4% in 3DMark's Steel Nomad Stress Test at the same 600 W and 69-70 °C. A flat curve at 950 mV did

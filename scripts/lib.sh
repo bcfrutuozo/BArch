@@ -28,6 +28,7 @@ declare -A PACKAGES=(
   [clip]=".local/share/applications/barch-clip.desktop"
   [spotify]=".local/share/applications/spotify-launcher.desktop"
   [whatsapp]=".local/share/applications/barch-whatsapp.desktop"
+  [browser]=".config/brave-origin-flags.conf .config/chromium-flags.conf .config/helium-browser-flags.conf"
 )
 
 # User services to enable on a fresh install

@@ -19,4 +19,6 @@ cliphist.service
 hyprsunset.service
 librepods.service
 nas-mount.service
+systemd-ptybrokerd.socket
+systemd-storage-fs.socket
 theme-auto.timer

@@ -4,8 +4,8 @@ Press **Super+/** for the full, always up-to-date list of shortcuts (Hyprland an
 The main pieces:
 
 - **Workspaces** with the icons of the apps on each one; **Alt+Tab** with live previews (releasing
-  Alt swaps the chosen window into the current one's place; Space only focuses); **Super+Tab** or the
-  top-right corner of the main monitor opens the workspace overview (drag windows between workspaces).
+  Alt swaps the chosen window into the current one's place; Space only focuses); **Super+Tab**
+  opens the workspace overview (drag windows between workspaces).
 - **Bar in front:** tapping Super twice, quickly, brings the bar over everything, a fullscreen game included, and
   takes the focus from the window: it gets no keys, and moving the mouse over it does not give it back. A click on
   the window does (the window does not receive that click), and so does changing workspace or opening a window. A key
