@@ -1,0 +1,200 @@
+# barch.script — the boot screen: a block of ciphertext while the root disk is locked. When the initrd has
+# opened and mounted it (Plymouth's root mounted event, not a timer) the five pairs in the middle settle, one by one,
+# into "BArch" and the rest goes out. Shutting down plays the same backwards. The images come from make.py.
+#
+# Everything on screen is drawn from one number, `open`: 0 = locked, FULL = open.
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+u = H / 1080;                 # the images are drawn for 2160 lines
+
+# By day (clock.conf leaves this file in /run before Plymouth starts) the light images on a light background.
+look = "";
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+if (Image("../../../../../run/barch-boot/light.png")) {
+  look = "light/";
+  Window.SetBackgroundTopColor(DAY_COLOR);                # make.py puts the palette's here
+  Window.SetBackgroundBottomColor(DAY_COLOR);
+}
+
+PAIRS = 32;
+COLS = 9;
+ROWS = 5;
+FULL = 90;                    # frames (50 a second) from locked to open
+FIRST = 8;                    # when the first letter settles, then one every STEP
+STEP = 11;
+JOIN = 58;                    # when the letters start to close up
+pitch_x = 78 * u;
+pitch_y = 62 * u;
+letter_x = 31 * u;            # between the letters of the finished word
+mid_y = H * 0.46;
+
+fun load(name) {
+  i = Image(look + name);
+  if (H == 2160) return i;
+  return i.Scale(Math.Int(i.GetWidth() * H / 2160), Math.Int(i.GetHeight() * H / 2160));
+}
+for (n = 0; n < PAIRS; n++) {
+  dim[n] = load("dim-" + n + ".png");
+  lit[n] = load("lit-" + n + ".png");
+}
+for (n = 0; n < 5; n++) letter[n] = load("letter-" + n + ".png");
+half_w = dim[0].GetWidth() / 2;
+half_h = dim[0].GetHeight() / 2;
+
+fun pick() { return Math.Int(Math.Random() * PAIRS * 0.9999); }
+fun ease(x) { x = 1 - Math.Clamp(x, 0, 1); return 1 - x * x * x; }
+
+# ---------- the block ----------
+n = 0;
+for (r = 0; r < ROWS; r++) {
+  for (c = 0; c < COLS; c++) {
+    dx = c - 4;
+    dy = r - 2;
+    cell[n].middle = (dy == 0 && dx >= -2 && dx <= 2);
+    cell[n].index = dx + 2;
+    cell[n].far = Math.Sqrt(dx * dx / 25 + dy * dy / 9);
+    cell[n].x = W / 2 + dx * pitch_x - half_w;
+    cell[n].y = mid_y + dy * pitch_y - half_h;
+    cell[n].wait = Math.Int(Math.Random() * 12);
+    cell[n].settled = 0;
+    if (cell[n].middle) cell[n].sprite = Sprite(lit[pick()]);
+    else cell[n].sprite = Sprite(dim[pick()]);
+    cell[n].sprite.SetPosition(cell[n].x, cell[n].y, 10);
+    cell[n].sprite.SetOpacity(0);
+    n++;
+  }
+}
+CELLS = n;
+
+# ---------- the line under it ----------
+closing = (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot");
+if (closing) busy_image = load("label-locking.png");
+else busy_image = load("label-decrypting.png");
+done_image = load("label-unlocked.png");
+label_y = mid_y + 2.5 * pitch_y + 34 * u;
+busy = Sprite(busy_image);
+busy.SetPosition(W / 2 - busy_image.GetWidth() / 2, label_y, 10);
+busy.SetOpacity(0);
+done = Sprite(done_image);
+done.SetPosition(W / 2 - done_image.GetWidth() / 2, label_y, 10);
+done.SetOpacity(0);
+
+open = 0;
+mounted = 0;
+asking = 0;
+frame = 0;
+veil = 1;                     # how much of the block shows: less behind the password
+if (closing) open = FULL;
+
+fun refresh() {
+  global.frame++;
+  if (closing) {
+    if (frame > 15 && open > 0) global.open--;
+  } else if (mounted && open < FULL) global.open++;
+  if (asking) goal = 0.35;
+  else goal = 1;
+  global.veil += (goal - veil) * 0.12;
+  shown = Math.Clamp(frame / 15, 0, 1);
+  if (closing) shown = 1;
+  joined = ease((open - JOIN) / (FULL - JOIN));
+
+  for (n = 0; n < CELLS; n++) {
+    k = cell[n];
+    if (k.middle && open >= FIRST + k.index * STEP) {
+      if (!k.settled) {
+        k.sprite.SetImage(letter[k.index]);
+        k.settled = 1;
+      }
+      k.sprite.SetX(k.x + (k.index - 2) * (letter_x - pitch_x) * joined);
+      k.sprite.SetOpacity(shown);
+      continue;
+    }
+    k.wait--;
+    if (k.settled) {
+      k.settled = 0;
+      k.wait = 0;
+      k.sprite.SetX(k.x);
+    }
+    if (k.wait <= 0) {
+      if (k.middle) {
+        k.sprite.SetImage(lit[pick()]);
+        k.wait = 3 + Math.Int(Math.Random() * 4);
+      } else {
+        k.sprite.SetImage(dim[pick()]);
+        k.wait = 5 + Math.Int(Math.Random() * 22);
+        k.glow = 0.75 + Math.Random() * 0.5;
+      }
+    }
+    if (k.middle) k.sprite.SetOpacity(shown * veil);
+    else {
+      left = 1 - Math.Clamp((open - 6 - k.far * 26) / 14, 0, 1);
+      k.sprite.SetOpacity(shown * veil * left * k.glow * Math.Clamp(0.62 - 0.5 * k.far, 0.06, 1));
+    }
+  }
+
+  told = Math.Clamp((open - 52) / 12, 0, 1);
+  if (asking) told_busy = 0;
+  else if (closing) told_busy = 1 - told;
+  else told_busy = 1 - Math.Clamp((open - 40) / 12, 0, 1);
+  busy.SetOpacity(shown * told_busy);
+  if (closing) done.SetOpacity(0);
+  else {
+    done.SetOpacity(told);
+    done.SetY(label_y - 1.3 * pitch_y * joined);          # up, next to the word
+  }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun root_mounted() { global.mounted = 1; }
+Plymouth.SetRootMountedFunction(root_mounted);
+
+# ---------- the disk's password (only when the TPM did not open it) ----------
+MOST = 24;
+box_image = load("box.png");
+box_y = label_y - 6 * u;
+box = Sprite(box_image);
+box.SetPosition(W / 2 - box_image.GetWidth() / 2, box_y, 20);
+box.SetOpacity(0);
+ask_image = load("label-password.png");
+ask = Sprite(ask_image);
+ask.SetPosition(W / 2 - ask_image.GetWidth() / 2, box_y + box_image.GetHeight() + 14 * u, 20);
+ask.SetOpacity(0);
+dot_image = load("dot.png");
+for (n = 0; n < MOST; n++) {
+  dot[n] = Sprite(dot_image);
+  dot[n].SetOpacity(0);
+}
+
+fun display_password(prompt, count) {
+  global.asking = 1;
+  box.SetOpacity(1);
+  ask.SetOpacity(1);
+  if (count > MOST) count = MOST;
+  for (n = 0; n < MOST; n++) {
+    dot[n].SetPosition(W / 2 + (n - (count - 1) / 2) * 12 * u - dot_image.GetWidth() / 2,
+                       box_y + box_image.GetHeight() / 2 - dot_image.GetHeight() / 2, 30);
+    dot[n].SetOpacity(n < count);
+  }
+}
+fun display_normal() {
+  global.asking = 0;
+  box.SetOpacity(0);
+  ask.SetOpacity(0);
+  for (n = 0; n < MOST; n++) dot[n].SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayNormalFunction(display_normal);
+
+# ---------- messages (a disk check, for one) ----------
+message = Sprite();
+fun show_message(text) {
+  m = Image.Text(text, 0.55, 0.58, 0.76, 1, "Sans " + Math.Int(12 * u));
+  message.SetImage(m);
+  message.SetPosition(W / 2 - m.GetWidth() / 2, H * 0.90, 30);
+  message.SetOpacity(1);
+}
+fun hide_message(text) { message.SetOpacity(0); }
+Plymouth.SetMessageFunction(show_message);
+Plymouth.SetHideMessageFunction(hide_message);

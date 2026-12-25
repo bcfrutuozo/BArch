@@ -57,7 +57,8 @@ SYSTEM_FILES=(
   /boot/limine/wallpaper.png
   /boot/EFI/limine/limine.conf
   /etc/plymouth/plymouthd.conf
-  "/usr/share/plymouth/themes/barch/*"
+  "/usr/share/plymouth/themes/barch/**"
+  "/etc/systemd/system/plymouth-*.service.d/*.conf"
   /etc/crypttab
   /etc/fstab
   /etc/pacman.conf

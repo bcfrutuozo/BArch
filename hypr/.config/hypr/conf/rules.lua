@@ -101,6 +101,18 @@ hl.window_rule({
     workspace = "special:minimized silent",
 })
 
+-- Chromium browsers blinked in a line under the address bar: at scale 1.5 the seam between toolbar and
+-- page falls on half a pixel and comes half transparent, in a window that says it is opaque. Hyprland
+-- then draws no wallpaper (nor blur) behind it, so the row was gray, and right only in some frames.
+-- 0.999 makes it always draw what is behind; without blur nothing is left to change between frames.
+hl.window_rule({
+    name  = "browser-seam",
+    match = { class = "^(brave|chromium|helium).*" },
+
+    opacity = "0.999 0.999 1.0",
+    no_blur = true,
+})
+
 -- Picture-in-Picture (Brave/Chromium e Firefox): flutuando, por cima de tudo,
 -- em todos os workspaces, no canto inferior direito.
 hl.window_rule({

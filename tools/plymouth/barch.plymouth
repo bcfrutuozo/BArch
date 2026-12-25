@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BArch
+Description=Ciphertext that settles into the name once the disk is open
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/barch
+ScriptFile=/usr/share/plymouth/themes/barch/barch.script
