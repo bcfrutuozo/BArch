@@ -1,0 +1,6 @@
+# The package starts fcitx5 at login by itself: here it is a user service (systemd/, fcitx5.service)
+[Desktop Entry]
+Type=Application
+Name=Fcitx 5
+Exec=fcitx5
+Hidden=true

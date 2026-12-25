@@ -8,11 +8,13 @@
 #include <QDebug>
 #include <QDirIterator>
 #include <QMessageAuthenticationCode>
+#include <QRegularExpression>
 
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <QSettings>
 #endif
 
 #include <optional>
@@ -224,9 +226,26 @@ bool sync(const QString &home, const QString &shared, const QByteArray &key, boo
     return changed;
 }
 
+QString versionText(const QString &build, const QString &release, const QString &revision) {
+    const QString v = QString("%1 %2 (%3.%4)").arg(build.toInt() >= 22000 ? "11" : "10", release, build, revision);
+    static const QRegularExpression shape(R"(^1\d \d\dH[12] \(\d{5}\.\d{1,6}\)$)");
+    return shape.match(v).hasMatch() ? v : QString();
+}
+
+bool noteVersion(const QString &shared, const QString &version) {
+    const QString file = QDir::cleanPath(shared + "/../windows-version");
+    const QByteArray data = version.toUtf8() + '\n';
+    return version.isEmpty() || readAll(file) == data || writeAll(file, data);
+}
+
 bool run() {
     const QString dir = folder();
     if (dir.isEmpty()) return false;
+#ifdef Q_OS_WIN
+    const QSettings v(R"(HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion)", QSettings::NativeFormat);
+    if (!noteVersion(dir, versionText(v.value("CurrentBuild").toString(), v.value("DisplayVersion").toString(), v.value("UBR").toString())))
+        qWarning() << "settings: Windows's version could not be noted";
+#endif
     const QByteArray k = key(QDir::homePath());
     if (k.isEmpty()) qWarning() << "settings: no key (settings.key or collector.json in ~/.config/barch): not synced";
 #ifdef Q_OS_WIN

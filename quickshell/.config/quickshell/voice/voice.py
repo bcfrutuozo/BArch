@@ -375,6 +375,8 @@ def type_text(text: str) -> bool:
         if r.returncode == 0:
             return True
         log("dictation: text not typed:", r.stderr.strip()[-200:])
+        if r.returncode == 3:
+            return False                    # a modifier is down: wtype would run shortcuts too
     return False
 
 

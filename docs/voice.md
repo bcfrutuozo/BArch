@@ -38,7 +38,10 @@ once (punctuation included, up to `dictation_max_s`, 30 minutes) and the text is
 copied to the clipboard (`dictation_output`: `type`, `clipboard` or `both`, the default). `voice/typist.py` types it: a
 virtual keyboard of its own that sends 8 characters every 8 ms, as on Windows (measured: 0.33 s for 317 characters,
 against 1.33 s with `wtype`, which waits on every key and stays as the fallback). Not pasted: a paste shows all at
-once, and terminal apps such as Claude Code fold it into "[Pasted text]". A chime
+once, and terminal apps such as Claude Code fold it into "[Pasted text]". It waits for
+Super, Ctrl and Alt to be up (`hypr/conf/held.lua` keeps track of them) before the first character and between bursts: with
+Super still down each letter ran its shortcut (terminals, Thunar, the microphone recording). One held for 5 s: the
+text only goes to the clipboard, with a notification. A chime
 says it is done; a low one that nothing was heard (`dictation_wait_s` above 0: it gives up by itself after that long).
 **Super+Shift+D** cancels it without writing anything. With the service stopped, it (and Super+B) starts it first;
 nothing in the bar turns the service off, only `barch voice off`. It does not work while the session is locked (locking

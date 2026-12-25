@@ -26,7 +26,7 @@ hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc call notes toggle"), { descri
 hl.bind(mainMod .. " + period", hl.dsp.exec_cmd("qs ipc call launcher openWith ': '"), { description = "Apps|Emoji" })
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("qs ipc call launcher openWith 'a '"), { description = "Apps|Ask Claude" })
 -- Ditado (barch-voice): grava até Super+D de novo e digita o texto na janela em
--- foco. No soltar da tecla, para o Super não estar preso quando o wtype digitar
+-- foco, depois que o Super for solto (conf/held.lua, voice/typist.py)
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("barch voice dictate toggle"), { release = true, description = "Apps|Dictation (start / stop)" })
 hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd("barch voice dictate cancel"), { description = "Apps|Dictation: cancel" })
 -- Comando de voz: grava até Super+B de novo e executa, responde ou abre um agente num terminal

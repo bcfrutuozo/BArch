@@ -36,6 +36,7 @@ ethtool
 evolution
 f2fs-tools
 fastfetch
+fcitx5
 fd
 ffmpegthumbnailer
 file-roller

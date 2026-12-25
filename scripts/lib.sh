@@ -17,7 +17,8 @@ declare -A PACKAGES=(
   [mpv]=".config/mpv"
   [uwsm]=".config/uwsm"
   [bash]=".bash_profile .hushlogin"
-  [environment]=".config/environment.d"
+  [environment]=".config/environment.d .XCompose"
+  [fcitx5]=".config/fcitx5/config .config/fcitx5/profile .config/fcitx5/conf/keyboard.conf .config/autostart/org.fcitx.Fcitx5.desktop"
   [systemd]=".config/systemd/user"
   [games]="Games/battle.net/run.sh Games/3dmark/run.sh .config/gamemode.ini .local/share/applications/steam.desktop .local/share/applications/Superposition.desktop .local/share/applications/3dmark.desktop .local/share/applications/battlenet.desktop"
   [bin]=".local/bin/kernel-update .local/bin/gsr-replay-saved .local/share/kernel-update .local/bin/theme-auto .local/bin/apps-theme .local/bin/papirus-accent .local/bin/barch .local/bin/nas-mount .local/bin/keyring-wait"
@@ -52,6 +53,7 @@ SYSTEM_FILES=(
   /etc/default/limine
   /etc/limine-entry-tool.conf
   /etc/limine-snapper-sync.conf
+  /etc/boot/hooks/pre.d/50-barch-windows-version
   /boot/limine.conf
   /boot/limine/limine.conf
   /boot/limine/wallpaper.png

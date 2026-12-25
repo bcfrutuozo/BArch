@@ -1,6 +1,7 @@
 700 /boot/limine.conf
 700 /boot/limine/wallpaper.png
 644 /etc/bluetooth/main.conf
+755 /etc/boot/hooks/pre.d/50-barch-windows-version
 644 /etc/brave/policies/managed/barch-privacy.json
 644 /etc/chromium/policies/managed/barch-webrtc.json
 600 /etc/crypttab
@@ -82,6 +83,7 @@
 755 /usr/local/bin/barch-failure-relay
 755 /usr/local/bin/barch-killswitch
 755 /usr/local/bin/barch-net
+755 /usr/local/bin/barch-toolkit-uki
 755 /usr/local/bin/btrfs-scrub-report
 755 /usr/local/bin/desktop-notify
 755 /usr/local/bin/numlock

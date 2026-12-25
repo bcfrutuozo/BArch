@@ -5,6 +5,10 @@ wtype waits 4 ms on every key (1.3 s for 300 characters). This speaks the same W
 (zwp_virtual_keyboard_v1) without a library and sends CHUNK characters every PAUSE seconds, what
 control/dictation does on Windows with SendInput: fast, and the text still runs across the screen.
 The keymap is made for the text, one key per different character, so the layout does not matter.
+
+A letter typed while Super, Ctrl or Alt is down is a shortcut, so it waits for them to go up, before the first
+character and between bursts (Hyprland knows: conf/held.lua). Exit 3: one stayed down for HELD_MAX, nothing or
+only a part was typed.
 """
 import os
 import socket
@@ -15,7 +19,34 @@ import time
 CHUNK = 8                       # small bursts: some apps drop characters otherwise
 PAUSE = 0.008
 MAX_KEYS = 240                  # xkb keycodes end at 255
+HELD_MAX = 5.0                  # s with a modifier down before giving up
 MANAGER = "zwp_virtual_keyboard_manager_v1"
+
+
+class Held(Exception):
+    """Super, Ctrl or Alt did not go up."""
+
+
+def held() -> bool:
+    """Is Super, Ctrl or Alt down? No when Hyprland cannot say."""
+    try:
+        path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket.sock")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            s.connect(path)
+            s.sendall(b"/repl return BArch.held()")
+            answer = s.recv(256).decode(errors="replace").strip()
+        return answer.isdigit() and int(answer) > 0
+    except (OSError, KeyError):
+        return False
+
+
+def wait_released(most: float = HELD_MAX):
+    end = time.monotonic() + most
+    while held():
+        if time.monotonic() >= end:
+            raise Held
+        time.sleep(0.02)
 
 
 def keymap(chars: list[str]) -> bytes:
@@ -91,6 +122,7 @@ class Wayland:
 
 
 def type_text(text: str):
+    wait_released()
     w = Wayland()
     registry = w.new()
     w.send(1, 1, struct.pack("=I", registry))
@@ -111,6 +143,7 @@ def type_text(text: str):
         w.send(kbd, 2, struct.pack("=IIII", 0, 0, 0, 0))
         w.sync()
         for p in range(0, len(run), CHUNK):
+            wait_released()
             now = int((time.monotonic() - start) * 1000)
             w.sock.sendall(b"".join(w.message(kbd, 1, struct.pack("=III", now, k, state))
                                     for k in run[p:p + CHUNK] for state in (1, 0)))
@@ -124,5 +157,8 @@ def type_text(text: str):
 if __name__ == "__main__":
     try:
         type_text(sys.stdin.buffer.read().decode())
+    except Held:
+        print("typist: Super, Ctrl or Alt is still down", file=sys.stderr)
+        sys.exit(3)
     except (OSError, KeyError) as e:
         sys.exit(f"typist: {e}")

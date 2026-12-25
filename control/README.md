@@ -72,6 +72,7 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   `barch-settings.service` at login and logout (`barch control sync` by hand), so a change is there when the other system
   starts; a change on both sides keeps the newest and leaves the other as `.bak`. Without the folder nothing is synced.
   Keys only Linux uses (the firewalls, the NAS, ...) are not in it. What a button opens is a path of one system only.
+  On Windows it also leaves the system's version in `BArch/windows-version`, plain, for Limine's menu (`docs/machine.md`).
   `tests/test_settingsync.cpp`.
 - `qml/house/`: the NAS, the firewalls and the history, from the collector on the NAS (`server/collector`,
   `~/.config/barch/collector.json`). The first two pages are in `quickshell/center`; `Store.qml` gives them the same names.

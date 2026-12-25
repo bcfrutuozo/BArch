@@ -43,7 +43,8 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `nvim/` | `~/.config/nvim` | Neovim for C#/Avalonia and C++ (LSP, debug, build/run/test) |
 | `mpv/` | `~/.config/mpv` | Video player (HDR, NVDEC) |
 | `bash/` | `~/.bash_profile`, `~/.hushlogin` | Starts Hyprland (uwsm) on the tty1 autologin, with nothing written on the screen |
-| `uwsm/`, `environment/` | `~/.config/uwsm`, `~/.config/environment.d` | Session environment (Qt theme, cursor) |
+| `uwsm/`, `environment/` | `~/.config/uwsm`, `~/.config/environment.d`, `~/.XCompose` | Session environment (Qt theme, cursor), what the accent keys write (`'c` is ç: [docs/machine.md](docs/machine.md)) |
+| `fcitx5/` | `~/.config/fcitx5`, `~/.config/autostart` | fcitx5 only as the composer of accents, for the browsers ([docs/machine.md](docs/machine.md), Accents) |
 | `systemd/` | `~/.config/systemd/user` | User services (cliphist, replay, NAS mount, voice control, BArch Drop) |
 | `bin/` | `~/.local/bin` | `barch` (CLI: the command list and globals; each area's commands in `.local/lib/barch/<area>.sh`, sourced from the repo, not stowed; [docs/cli.md](docs/cli.md)), `kernel-update`, `theme-auto`, `apps-theme`, `papirus-accent`, `nas-mount`, `keyring-wait`, `gsr-replay-saved` (the notification after a replay or recording is saved) |
 | `claude/` | `~/.claude/settings.json` | Claude Code settings: the hooks that take the safety snapshots ([docs/agent.md](docs/agent.md)) |

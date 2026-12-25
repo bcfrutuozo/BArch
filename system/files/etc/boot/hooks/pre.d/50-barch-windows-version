@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# /etc/boot/hooks/pre.d/50-barch-windows-version: Windows's version in Limine's menu (docs/machine.md).
+#
+# Windows (barch-lightsd) notes its version on the games' disk each time it starts; this puts it in the comment of the
+# /Windows entry. It runs with every change of limine.conf (a kernel, a snapshot), between 10-limine-reset-enroll and
+# 90-limine-enroll-config, so the new file is enrolled and signed with the rest.
+# Anyone can write to that disk: only text shaped like a version is taken, and only that comment is changed.
+# Always exits 0: the menu's text is never worth stopping a kernel update.
+note=${1:-/games/BArch/windows-version}
+conf=${2:-/boot/limine.conf}
+
+[[ -f $note && ! -L $note && -f $conf ]] || exit 0
+version=$(timeout 5 head -c 64 -- "$note" 2>/dev/null | tr -d '\r\n\0')
+[[ $version =~ ^1[0-9]\ [0-9]{2}H[12]\ \([0-9]{5}\.[0-9]{1,6}\)$ ]] || exit 0
+
+new=$(mktemp "$conf.XXXXXX") || exit 0
+trap 'rm -f "$new"' EXIT
+# the first "comment: Windows..." between "/Windows" and the next entry
+awk -v text="Windows version: $version" '
+  /^[[:space:]]*\// { inside = ($0 ~ /^\/\+?Windows[[:space:]]*$/) }
+  inside && !done && /^[[:space:]]*comment: Windows( version: .*)?[[:space:]]*$/ {
+    match($0, /^[[:space:]]*/); print substr($0, 1, RLENGTH) "comment: " text; done = 1; next
+  }
+  { print }' "$conf" > "$new" || exit 0
+# nothing but that one line may differ
+[[ $(wc -l < "$new") == "$(wc -l < "$conf")" ]] || exit 0
+[[ $(diff "$conf" "$new" | grep -c '^>') == 1 ]] || exit 0
+chmod --reference="$conf" "$new" 2>/dev/null
+sync "$new" && mv -f "$new" "$conf" && echo "Limine: Windows is now $version"
+exit 0

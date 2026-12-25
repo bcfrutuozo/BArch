@@ -28,4 +28,9 @@ bool sync(const QString &home, const QString &shared, const QByteArray &key, boo
 
 bool run();          // this machine's
 
+// Windows's version for Limine's menu, "11 26H2 (26300.10253)": run() on Windows leaves it in BArch/windows-version, next
+// to the settings and not sealed, and a hook of Limine's on Linux reads it (50-barch-windows-version, docs/machine.md)
+QString versionText(const QString &build, const QString &release, const QString &revision);     // empty: not a version
+bool noteVersion(const QString &shared, const QString &version);        // shared: folder(). Writes only a change
+
 }  // namespace settingsync

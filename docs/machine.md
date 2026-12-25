@@ -21,6 +21,10 @@ True for this machine only; review before using the repo elsewhere.
   The self entries "Limine" and "EFI fallback" were removed and `FIND_BOOTLOADERS=no` keeps the fallback out (the
   file `EFI/BOOT/BOOTX64.EFI` stays, as the firmware's fallback). After any hand edit of `limine.conf`:
   `sudo limine-enroll-config`, or Limine refuses to boot (Secure Boot enforces the enrolled checksum).
+  The version in Windows's comment keeps itself: `barch-lightsd` on Windows notes it in `/games/BArch/windows-version` as
+  it starts, and `/etc/boot/hooks/pre.d/50-barch-windows-version` puts it in the menu at the next change of `limine.conf` (a
+  kernel, a snapshot), before Limine's own hook enrolls the file again. Anyone can write to that disk, so the hook takes
+  only text shaped like a version and changes only that line.
 - **Memory:** 64 GB plus 16 GB of zram (`zram-generator.conf`, zswap off). **systemd-oomd** (not
   earlyoom, since 2026-11-25) watches the user's `app.slice`: past 30 % memory pressure (PSI full)
   for 20 s, with reclaim going on, it kills the app scope with the most reclaim activity
@@ -76,6 +80,14 @@ True for this machine only; review before using the repo elsewhere.
   `clock.conf`, a drop-in of `plymouth-{start,poweroff,reboot}.service`, reads it before Plymouth opens (the script has no
   clock; the hook puts the start one in the boot image). After a change: `tools/plymouth/make.py ~/.cache/barch/plymouth/theme`,
   copy it over `/usr/share/plymouth/themes/barch` and `sudo limine-update` (the theme is inside the boot image).
+- **Accents:** the keyboard is US-International and the language `en_US`, whose accent table makes `'c` a ć and `'s` a ś.
+  `environment/.XCompose` (linked as `~/.XCompose`) lays Windows's behavior over it: `'c` is ç, and an accent that
+  Portuguese and Spanish do not put on that letter comes out as typed (`'s`, `don't`, `~/`). A program reads it as it
+  starts: foot, Qt, GTK. Chromium (Brave, Helium, WhatsApp, Electron) has a table of its own and ignores it, so
+  **fcitx5** (`fcitx5.service`) composes with the same file before the key reaches any program, only while a text field has
+  the focus: a game gets its keys as they are. `fcitx5/` turns off all the rest of it (hotkeys, tray, clipboard, X11) and
+  its own autostart entry; the profile must stay `keyboard-us-intl`, its default `us` has no accents. When it stops, the
+  keyboard goes on without it. Off for a moment: `systemctl --user stop fcitx5`.
 - **Monitors:** AW3225QF on `DP-1` (4K 240 Hz, 10-bit, HDR, scale 2, the bar lives here);
   P2723QE on `HDMI-A-2`, portrait, to the left. Values in `hypr/.config/hypr/conf/monitors.lua`
   (`BArch.monitors`); the bar changes HDR/SDR brightness through `BArch.set_monitor(...)`.

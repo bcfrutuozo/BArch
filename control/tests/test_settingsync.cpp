@@ -111,6 +111,13 @@ int main() {
     put(lin + "/.config/barch/collector.json", "{}");
     CHECK(settingsync::key(lin) == k && settingsync::key(mid).isEmpty());
 
+    // Windows's version, for Limine's menu
+    const QString v = settingsync::versionText("26300", "26H2", "10253");
+    CHECK(v == "11 26H2 (26300.10253)" && settingsync::versionText("19045", "22H2", "1") == "10 22H2 (19045.1)");
+    CHECK(settingsync::versionText("", "26H2", "1").isEmpty() && settingsync::versionText("26300", "26H2\nx", "1").isEmpty());
+    CHECK(settingsync::noteVersion(mid, v) && raw(mid + "/../windows-version") == "11 26H2 (26300.10253)\n");
+    CHECK(settingsync::noteVersion(mid, "") && raw(mid + "/../windows-version") == "11 26H2 (26300.10253)\n");
+
     std::printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

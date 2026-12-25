@@ -34,6 +34,35 @@ class DictationEnd(unittest.TestCase):
         self.assertEqual(ends(speech=0, frames=500, wait=500), "cancel")
 
 
+class Modifiers(unittest.TestCase):
+    def wait(self, answers, most=0.2):
+        real, typist.held = typist.held, lambda: answers.pop(0) if answers else False
+        try:
+            typist.wait_released(most)
+        finally:
+            typist.held = real
+
+    def test_waits_until_released(self):
+        answers = [True, True, False, True]
+        self.wait(answers)
+        self.assertEqual(answers, [True])           # asked until the first "no", and no more
+
+    def test_gives_up(self):
+        with self.assertRaises(typist.Held):
+            self.wait([True] * 1000)
+
+    def test_held_key_never_falls_back_to_wtype(self):
+        class Result:
+            returncode, stderr = 3, "held"
+        calls, real, log = [], voice.run, voice.log
+        voice.run, voice.log = lambda cmd, **_: calls.append(cmd) or Result, lambda *_: None
+        try:
+            self.assertFalse(voice.type_text("text"))
+        finally:
+            voice.run, voice.log = real, log
+        self.assertEqual(len(calls), 1)
+
+
 class Typist(unittest.TestCase):
     def test_batches_give_the_text_back(self):
         for text in ("Não, ação! Três vezes: aa bb.", "".join(chr(0x4E00 + i) for i in range(600)), ""):

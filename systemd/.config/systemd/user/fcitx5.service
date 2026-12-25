@@ -1,0 +1,14 @@
+# Composes the accents with ~/.XCompose ('c is ç) for the programs that do not read it: Chromium, Electron. No hotkeys,
+# no tray, no other language (fcitx5/). If it stops, the keyboard goes on without it. See docs/machine.md, Accents.
+[Unit]
+Description=fcitx5, accents for the US-International keyboard
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/fcitx5
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

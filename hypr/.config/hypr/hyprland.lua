@@ -10,6 +10,7 @@ require("themes.current")  -- cores, bordas, sombra, blur (tema ativo)
 require("conf.input")      -- teclado, mouse, gestos
 require("conf.autostart")  -- processos iniciados com a sessão
 require("conf.binds")      -- atalhos
+require("conf.held")      -- Super, Ctrl e Alt pressionados (o ditado espera soltar)
 require("conf.peek")       -- dois toques no Super: a barra na frente de tudo
 require("conf.rules")      -- regras de janela, layer e workspace
 

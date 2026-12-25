@@ -16,6 +16,7 @@ barch-settings.service
 barch-voice.service
 barch-whatsapp.service
 cliphist.service
+fcitx5.service
 hyprsunset.service
 librepods.service
 nas-mount.service

@@ -136,7 +136,7 @@ run_hook() {
         out="$(openssl kdf -keylen 32 -kdfopt hexpass:"$hex" -kdfopt hexsalt:"$SALT" -kdfopt iter:"$ITER" \
             -kdfopt memcost:"$MEM" -kdfopt lanes:"$LANES" -kdfopt threads:1 -binary ARGON2ID 2>/dev/null \
             | hexdump -v -e '1/1 "%02x"')"
-        pass="" hex=""
+        pass=REDACTED hex=""
         if [ "$out" = "$HASH" ]; then
             barch_unlocked=yes-by-password
             return 0
