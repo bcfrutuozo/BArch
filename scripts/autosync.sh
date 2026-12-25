@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The same BArch on both systems without anyone asking: brought from GitHub at the logon, sent to it at the logoff.
 #   ./scripts/autosync.sh login       # update.sh apply when GitHub is newer, then what a logoff could not send
+#   ./scripts/autosync.sh logoff      # Windows' logoff script: push, held at most a minute
 #   ./scripts/autosync.sh push        # what is only here: quick checks, commit, push. Nothing to send: exit 0 at once
-# Linux: the rule repo-update and barch-autosync.service; Windows: barch-theme. sync.sh stays the full save (every
+# Linux: the rule repo-update and barch-autosync.service; Windows: barch-theme, and the logoff script of
+# scripts/windows-logoff.ps1. sync.sh stays the full save (every
 # check, the package lists, the system files); this one checks only the files that changed. When anything looks wrong
 # nothing is sent, the files stay as they are and a notification says why.
 # ~/.config/barch/no-autosync turns it off; the log is ~/.local/state/barch/autosync.log.
@@ -109,6 +111,13 @@ login() {
 
 main() {
   [[ ! -e $HOME/.config/barch/no-autosync ]] || { say "off (no-autosync)"; return 0; }
+  if [[ ${1:-} == logoff ]]; then
+    local rc=0
+    say "logoff: started"
+    timeout -k 5 60 bash "$REPO/scripts/autosync.sh" push || rc=$?
+    say "logoff: ended with $rc"
+    return "$rc"
+  fi
   # one at a time; a lock older than ten minutes is of one that was cut short
   local lock=$STATE/autosync.lock
   [[ -z $(find "$lock" -maxdepth 0 -mmin +10 2>/dev/null) ]] || rmdir "$lock"
@@ -119,7 +128,7 @@ main() {
   case ${1:-} in
     login) login ;;
     push) push ;;
-    *) echo "usage: autosync.sh login|push" >&2; return 2 ;;
+    *) echo "usage: autosync.sh login|push|logoff" >&2; return 2 ;;
   esac
 }
 main "$@"

@@ -58,7 +58,7 @@ inline std::wstring bash() {
     return std::wstring(dir) + LR"(\bin\bash.exe)";
 }
 
-// scripts/autosync.sh login|push, hidden, behind everything else in the CPU's queue; its process, or null
+// scripts/autosync.sh login, hidden, behind everything else in the CPU's queue; its process, or null
 inline HANDLE autosync(const wchar_t *what) {
     const auto file = script();
     const auto sh = bash();

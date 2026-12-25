@@ -1,8 +1,8 @@
 // barch-theme (Windows): Light / Dark / Auto in the tray, the Control Center's choice (Theme.qml) for the Windows
 // theme. Auto is light from 8 to 18; a change made elsewhere meanwhile stays until the next turn of the hours.
 // The choice is saved in ~/.local/state/quickshell/appearance, as on Linux.
-// At logon it also looks for a newer BArch on GitHub and brings it, and at the logoff it sends what is only here
-// (update.h, scripts/autosync.sh; barch-events and barch-autosync.service do on Linux).
+// At logon it also looks for a newer BArch on GitHub and brings it (update.h, scripts/autosync.sh; barch-events does on
+// Linux). What is only here is sent at the logoff by Windows itself (scripts/windows-logoff.ps1): a program cannot start another by then.
 // It also keeps the other apps' tray icons on the taskbar, and in their place after an update (traykeep.h).
 //
 // It also paints Windows with the palette of the mode (the accent, Windows Terminal's schemes, the wallpaper
@@ -51,7 +51,6 @@ enum Choice : UINT { None = 0, Light = 1, Dark = 2, Auto = 3 };
 constexpr UINT kStartup = 10, kQuit = 11, kUpdate = 12;
 constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2, kChecked = WM_APP + 3, kApply = WM_APP + 4, kRendered = WM_APP + 5;
 constexpr UINT_PTR kTimer = 1;
-constexpr DWORD kSaveMs = 60000;          // the longest a logoff is held
 constexpr const wchar_t *kClass = L"BArchTheme";
 constexpr const wchar_t *kPersonalize = LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)";
 constexpr const wchar_t *kRun = LR"(Software\Microsoft\Windows\CurrentVersion\Run)";
@@ -794,18 +793,6 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMECHANGE:
         applyAuto(false);
         return 0;
-    case WM_QUERYENDSESSION:
-        // the logoff waits while what is only here goes to GitHub (autosync.sh answers at once when there is nothing);
-        // Windows shows the reason after a few seconds, with its own button to go on without it
-        if (!(l & ENDSESSION_CLOSEAPP)) {
-            ShutdownBlockReasonCreate(h, L"Saving BArch to GitHub…");
-            if (const HANDLE p = update::autosync(L"push")) {
-                WaitForSingleObject(p, kSaveMs);
-                CloseHandle(p);
-            }
-            ShutdownBlockReasonDestroy(h);
-        }
-        return TRUE;
     case WM_POWERBROADCAST:
         if (w == PBT_APMRESUMEAUTOMATIC) applyAuto(false);
         return TRUE;
@@ -869,7 +856,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     window = CreateWindowExW(0, kClass, L"", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!window) return 1;
     WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
-    SetProcessShutdownParameters(0x3FF, 0);          // asked before the other programs, while everything still runs
 
     const Choice saved = load();
     if (!saved) setStartup(true);          // the first run

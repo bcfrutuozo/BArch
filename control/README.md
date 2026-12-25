@@ -98,7 +98,7 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   Control Center's choice. Auto is light from 8 to 18 (`schedule.h`, the hours of `theme-auto`); a change made in
   between stays until the next turn. One timer for that turn, checked again on resume and unlock. The first run
   registers it at logon; `barch-theme light|dark|auto` tells the running one.
-  At logon it also brings a newer BArch from GitHub, and at the logoff it sends what is only here (`update.h`, `docs/agent.md`).
+  At logon it also brings a newer BArch from GitHub (`update.h`, `docs/agent.md`).
   It also keeps the other apps' tray icons (`traykeep.h`): Windows 11 has no "show all icons", and an app that
   updates to another path (WindowsApps' `Name_<version>_...`, Discord's `app-<version>`) comes back as a new icon,
   hidden and last. Watching `HKCU\Control Panel\NotifyIconSettings`, a new icon is shown (`IsPromoted`, live) and

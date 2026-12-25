@@ -171,8 +171,10 @@ then what a logoff could not send) and `push` when it ends.
   notification lists what is left for a terminal (`install.sh`, `apply-system.sh`, the lock screen's relaunch).
   `barch-autosync.service` is the logout half, held at most a minute. `barch repo status|update` by hand.
 - **Windows:** `barch-theme` checks at logon and runs the login half hidden (BArch Control is rebuilt when it changed). What needs a
-  click is left for **Update BArch** in its tray menu: BArch Control was open, or Dictation changed (UAC asks). At the logoff it is
-  asked first and holds it at most a minute; Windows shows "Saving BArch to GitHub…" when that takes more than a few seconds. It
-  needs barch-theme registered at logon (**Start with Windows** in its menu).
+  click is left for **Update BArch** in its tray menu: BArch Control was open, or Dictation changed (UAC asks). It needs
+  barch-theme registered at logon (**Start with Windows** in its menu). The logoff half is a logoff script of Windows' local Group
+  Policy, which Windows runs and waits for (at most a minute here) before it ends the session: `scripts/windows-logoff.ps1`, once, as
+  Administrator (`-Remove` takes it out). A program already open cannot do it: what it starts while the session ends dies with
+  "bash.exe - Application Error (0xc0000142)".
 
 `~/.config/barch/no-autosync` (an empty file) turns both halves off; `~/.local/state/barch/autosync.log` says what each run did.
