@@ -46,6 +46,15 @@ True for this machine only; review before using the repo elsewhere.
   a reset of the port (after 3 tries of 5 s) wakes it: 15 s to appear. `/etc/tmpfiles.d/barch-usb.conf` sets
   `usbcore.initial_descriptor_timeout` to 500 ms at boot (usbcore is built in, so not modprobe.d): 2 s. For every port;
   if a slow device stops being recognized, back to 5000 there first.
+- **Boot time** (measured 2026-12-26 with `initcall_debug`; early kernel times are only right in the journal's
+  `_SOURCE_MONOTONIC_TIMESTAMP`, never in `-o short-monotonic`):
+  - `libahci.ignore_sss=1` on the kernel command line: the chipset's 8 SATA ports, all empty, are scanned together instead of
+    one by one (2.1 s to 0.3 s).
+  - `/etc/modprobe.d/snd-usb-audio.conf`: the onboard audio (USB `0db0:e5c3`) is not set up in each of its 66 modes when the
+    driver loads (`skip_iface_setup`, what the kernel already does for a sister MSI board): 4.3 s to 0.9 s.
+  - `/etc/initcpio/install/barch-usb-nowait` (hook added by `/etc/mkinitcpio.conf.d/usb-nowait.conf`): the boot image's udev does
+    not ask the USB devices for their names, which kept the initrd waiting until the last one was up. Only the image: the
+    real system keeps the rule. To undo: remove both files and `sudo limine-update`.
 - **USB sticks:** the 8 GB stick labelled **TOOLKIT** (FAT32, `/mnt/Toolkit` from fstab, `nofail`, owned by
   the user) is both the Arch live stick and the one for BIOS flashing: `BIOS/` holds the MSI
   images (every published v1A `E7E48AMSI.*`, 1A0E to 1A77, release notes in `BIOS/notas/`; flashed from M-FLASH)
