@@ -1,0 +1,10 @@
+# The graphics card held down while the UPS is on battery (on), and given back (off): /usr/local/bin/barch-gpu-saver.
+# Started by `barch ups saver`; polkit lets wheel users start these two instances without a password
+# (50-barch-gpu-saver.rules).
+[Unit]
+Description=BArch: GPU power saver (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/barch-gpu-saver %i
+TimeoutStartSec=60

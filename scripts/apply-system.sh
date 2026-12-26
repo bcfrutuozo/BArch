@@ -47,7 +47,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # The GPU drivers chosen in install.sh: without NVIDIA its module options, Docker's NVIDIA runtime
 # and the nvidia modules in the initramfs are left out (mkinitcpio would fail on the missing modules).
 gpu_choose
-NVIDIA_FILES='^/etc/(modprobe\.d/nvidia\.conf|docker/daemon\.json|systemd/system/barch-gpu\.service)$'
+NVIDIA_FILES='^/etc/(modprobe\.d/nvidia\.conf|docker/daemon\.json|systemd/system/barch-gpu(-saver@)?\.service|polkit-1/rules\.d/50-barch-gpu-saver\.rules)$'
 gpu_has nvidia || warn "no NVIDIA driver chosen: its module options, Docker runtime and initramfs modules are left out"
 
 mkinitcpio_conf() {   # the repo's mkinitcpio.conf with the hooks and modules this machine has no use for

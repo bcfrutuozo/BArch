@@ -1056,7 +1056,7 @@ class Daemon:
                         self.emit(name, data)
             except Exception as e:  # noqa: BLE001
                 log("ups:", e)
-            self.stop.wait(2)
+            self.stop.wait(1)
 
     def watch_repo(self):
         """BArch against GitHub (agent/repo.py), in its own thread: once per start of the daemon, tried

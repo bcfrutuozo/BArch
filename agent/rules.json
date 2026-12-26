@@ -553,9 +553,13 @@
       "when": {
         "event": "ups.battery"
       },
-      "notify": "{text}.",
+      "do": [
+        "barch ups saver on || { barch notify --critical --app Automation \"Power cut\" \"The graphics card could not be slowed down: close the game now.\"; exit 1; }"
+      ],
+      "notify": "{text}. Save your work and close the game.",
       "critical": true,
-      "cooldown": "5s"
+      "cooldown": "5s",
+      "timeout": "30s"
     },
     {
       "id": "ups-mains",
@@ -563,6 +567,9 @@
       "when": {
         "event": "ups.mains"
       },
+      "do": [
+        "systemd-run --user --quiet --collect --on-active=20 --timer-property=AccuracySec=1s \"$HOME/.local/bin/barch\" ups saver settle"
+      ],
       "notify": "{text}.",
       "cooldown": "5s"
     },

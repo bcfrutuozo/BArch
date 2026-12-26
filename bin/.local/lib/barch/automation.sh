@@ -111,6 +111,26 @@ cmd_disk() {
 }
 
 # ups status|battery: agent/ups.py, what barch-ups.service reads from the UPS
+# ups saver: the graphics card held down while the UPS is on battery (barch-gpu-saver@.service, root's). The ups-battery
+# rule turns it on and ups-mains asks for `settle` some seconds later: off, unless the mains went out again meanwhile.
+ups_saver() {
+  local sub=${1:-status} now=off
+  case $sub in
+    status) [[ -r /run/barch-gpu-saver/state ]] && read -r now < /run/barch-gpu-saver/state
+            if [[ $JSON == 1 ]]; then jq -nc --arg s "$now" '{ok: true, on: ($s == "on")}'; else echo "$now"; fi
+            return 0 ;;
+    settle) python3 -I "$REPO/agent/ups.py" status --json | jq -e '.ok and .on_battery' >/dev/null && return 0
+            sub=off ;;
+    on | off) ;;
+    *) usage_error "ups saver on|off|settle|status" ;;
+  esac
+  if [[ ! -x /usr/local/bin/barch-gpu-saver ]]; then
+    echo "barch: /usr/local/bin/barch-gpu-saver is not installed (scripts/apply-system.sh)" >&2; return 1
+  fi
+  systemctl start --no-ask-password "barch-gpu-saver@$sub.service" || return 1
+  if [[ $JSON == 1 ]]; then jq -nc --arg s "$sub" '{ok: true, on: ($s == "on")}'; else echo "$sub"; fi
+}
+
 cmd_ups() {
   local sub=${1:-status}
   (($#)) && shift
@@ -120,7 +140,8 @@ cmd_ups() {
             else python3 -I "$REPO/agent/ups.py" status; fi ;;
     battery) [[ ${1:-} =~ ^[0-9]{4}-[0-9]{2}$ ]] || usage_error "ups battery YYYY-MM"
              if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/ups.py" battery "$1" --json; else python3 -I "$REPO/agent/ups.py" battery "$1"; fi ;;
-    *) usage_error "ups status|battery YYYY-MM" ;;
+    saver) ups_saver "$@" ;;
+    *) usage_error "ups status|battery YYYY-MM|saver on|off|settle|status" ;;
   esac
 }
 

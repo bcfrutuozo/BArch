@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# /usr/local/bin/barch-gpu-saver on | off: the graphics card held down while the UPS is on battery.
+#
+# Run as root by barch-gpu-saver@.service, which wheel users may start without a password (polkit:
+# 50-barch-gpu-saver.rules); the caller is `barch ups saver` (the ups-battery and ups-mains rules of agent/rules.json).
+# `on` takes the card's lowest power limit (400 W on the RTX 5090) and a ceiling on its clock, which is what cuts most.
+# `off` gives the default limit back and the clocks of barch-gpu.service, or the driver's where that unit is not enabled.
+# The driver forgets both at a boot. State for the desktop: /run/barch-gpu-saver/state (on|off).
+set -euo pipefail
+
+max_mhz=1200
+state=/run/barch-gpu-saver
+
+smi() { timeout 10 nvidia-smi -i 0 "$@"; }
+watts() { smi --query-gpu="$1" --format=csv,noheader,nounits | cut -d. -f1; }
+
+case ${1:-} in
+  on)
+    install -d -m 755 "$state"
+    failed=0
+    # each on its own: one refused must not stop the other
+    smi -lgc "0,$max_mhz" || failed=1
+    smi -pl "$(watts power.min_limit)" || failed=1
+    echo on > "$state/state"
+    exit "$failed" ;;
+  off)
+    install -d -m 755 "$state"
+    failed=0
+    smi -pl "$(watts power.default_limit)" || failed=1
+    if systemctl is-enabled --quiet barch-gpu.service; then systemctl restart barch-gpu.service || failed=1
+    else smi -rgc || failed=1; fi
+    ((failed)) || echo off > "$state/state"
+    exit "$failed" ;;
+  *) echo "usage: $0 on | off" >&2; exit 2 ;;
+esac

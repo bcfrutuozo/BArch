@@ -65,6 +65,7 @@ barch nas status [--no-certs]|setup   # the NAS now, through Unraid's API: array
 barch disk status                  # the local disks: SMART (temperature, wear, spare, media errors, self-test), btrfs counters, last scrub
 barch mouse status                 # the Scimitar's battery over USB (through barch-lightsd while it runs): receiver, cable, asleep
 barch ups status | battery YYYY-MM  # the UPS over USB: battery, mains, load, power cuts (see bar.md); the month its battery was put in
+barch ups saver on|off|settle|status  # the graphics card held down, as a power cut does by itself; settle: off unless still on battery
 barch psu status|watch [seconds]   # the MSI power supply over USB: power, efficiency, temperature, each 12V-2x6 wire (see machine.md)
 barch repo status|update           # BArch against GitHub: what is new there or only here; fast-forward to it (see agent.md)
 barch fw status|clients|blocked [site] [n]|setup   # the pfSense firewalls through their REST API: gateways, IPsec, DNSBL, leases, blocks (see nas.md)

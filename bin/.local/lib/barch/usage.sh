@@ -270,6 +270,8 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
   ups status                  the UPS over USB (agent/ups.py, a Ragtech through NUT's driver, read only): battery, mains,
                               load, temperature, the last power cuts; exit 1 with problems
   ups battery YYYY-MM         when its battery was put in: the panel shows its age
+  ups saver on|off|status     the graphics card held to its lowest power limit and 1200 MHz, as a power cut does by
+                              itself (rules ups-battery, ups-mains); settle: off unless still on battery
   repo status                 BArch against GitHub (scripts/update.sh): commits to bring here, what is only here;
                               barch-events looks once per start and offers the update (repo.* rules)
   repo update                 fast-forward to it (never over local changes) and restart what changed

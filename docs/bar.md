@@ -184,6 +184,10 @@ The main pieces:
   `scripts/build-ups-driver.sh` builds it (pinned) into `~/.local/share/barch/nut` until `/usr/lib/nut/ragtech` exists. Read
   only (BArch Control has the whole of it, `barch center ups`): without `allow_shutdown`, never passed, the driver refuses to switch the UPS off. The port needs
   `/etc/udev/rules.d/70-barch-ups.rules` (`system/`). Nothing shuts the PC down by itself yet: a notification says the charge is ending.
+  In a **power cut** the graphics card is held down by itself (`barch ups saver`, the rules `ups-battery` and `ups-mains`): its lowest
+  power limit (400 W on the RTX 5090, which takes no less) and at most 1200 MHz, so a heavy game leaves the battery time to be closed;
+  the frame rate drops with it. Twenty seconds after the mains are back, if they stayed, the 600 W and the clocks of `barch-gpu.service`
+  return. The root half is `/usr/local/bin/barch-gpu-saver`, two instances of a unit that polkit lets wheel users start. Linux only.
   On **Windows** `barch-reportd` runs the same `agent/ups.py`, which asks the UPS through `agent/ups_win.py` (NUT's driver does not build there; only its two
   read requests are in the code): the same icon in the tray (`barch-inbox`), the same notifications, BArch Control's House › UPS, and the
   `ups.*` metrics in the collector, a sample a minute. `barch ups status` works there too. The list of power cuts is each system's own.

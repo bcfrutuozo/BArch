@@ -91,6 +91,7 @@ SYSTEM_FILES=(
   /usr/local/bin/barch-agent-snapshot
   /usr/local/bin/barch-failure-relay
   /usr/local/bin/barch-killswitch
+  /usr/local/bin/barch-gpu-saver
   /usr/local/bin/barch-net
   /usr/local/bin/barch-backup-root
   /usr/local/bin/barch-disk-health
@@ -100,6 +101,7 @@ SYSTEM_FILES=(
   /usr/local/bin/barch-toolkit-uki
   /etc/polkit-1/rules.d/50-barch-agent-snapshot.rules
   /etc/polkit-1/rules.d/50-barch-killswitch.rules
+  /etc/polkit-1/rules.d/50-barch-gpu-saver.rules
   /etc/polkit-1/rules.d/50-barch-net.rules
   /etc/polkit-1/rules.d/50-barch-bootstick-sign.rules
   "/etc/systemd/network/*"

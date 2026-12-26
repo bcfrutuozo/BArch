@@ -93,7 +93,7 @@ without any AI:
   device to the session's user; that device also takes writes, and `agent/psu.py` cannot send any
   (`REQUESTS`, checked by its tests). A monitor, not a protection: only the PSU cuts the power.
   The **UPS** (`agent/ups.py`, `barch-ups.service`, `barch ups status`; [bar.md](bar.md), UPS): `ups.charge|mains.v|battery.v|
-  load.pct|load.va|temp|on_battery`, and its events within two seconds: `ups.battery` (power cut), `ups.mains`,
+  load.pct|load.va|temp|on_battery`, and its events within some three seconds: `ups.battery` (power cut), `ups.mains`,
   `ups.low`, `ups.replace`, `ups.alarm`, `ups.down`, `ups.up`, each with its rule.
 - **Events**, stored and matched as they happen: Hyprland's socket2 (`window.open`,
   `window.close` with class and title, `window.fullscreen`, `window.urgent`, `monitor.added`,

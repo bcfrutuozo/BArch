@@ -1,0 +1,10 @@
+// Lets wheel users hold the graphics card down during a power cut and give it back, and nothing else, without a
+// password (barch ups saver → barch-gpu-saver@on.service / @off.service). The unit takes no other input.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        subject.isInGroup("wheel") &&
+        action.lookup("verb") === "start" &&
+        /^barch-gpu-saver@(on|off)\.service$/.test(action.lookup("unit"))) {
+        return polkit.Result.YES;
+    }
+});
