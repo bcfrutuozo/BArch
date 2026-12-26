@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Takes out of the boot image's copy of udev's 50-udev-default.rules the rule that asks every USB device for its
+# name (usb_id). The kernel keeps a hub locked until everything behind it is enumerated, so that rule holds
+# systemd-udevd, and with it the way out of the initrd, until the last USB device is up (1.7 s here, docs/machine.md).
+# The disk is NVMe and the USB keyboard's driver is built into the kernel: neither needs it.
+# The real system keeps the whole file and asks again once it is up.
+
+build() {
+    local rules="$BUILDROOT/usr/lib/udev/rules.d/50-udev-default.rules"
+
+    if grep -q '^SUBSYSTEM=="usb",.*IMPORT{builtin}="usb_id"' "$rules" 2>/dev/null; then
+        sed -i '/^SUBSYSTEM=="usb",.*IMPORT{builtin}="usb_id"/s/^/# barch-usb-nowait: /' "$rules"
+    else
+        warning "barch-usb-nowait: udev's usb_id rule not found, nothing changed"
+    fi
+}
+
+help() {
+    cat <<HELPEOF
+Leaves the initrd without waiting for the USB devices to be enumerated.
+Must come after the systemd hook, which adds the udev rules.
+HELPEOF
+}
