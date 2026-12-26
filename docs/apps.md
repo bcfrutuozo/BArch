@@ -4,7 +4,9 @@ The windows of this desktop and the smaller services next to them.
 
 **BArch Control** (`control/`, `barch control [section[/page]]`, "BArch Control" in the launcher) is the one window for
 everything that is a system: System, Hyprland, Machine (power supply, lights, the board's screen, the mouse's buttons),
-Look (theme, wallpaper), Packages, Backup, House (NAS, firewalls), Torrents, Music, Video and Books. Until 2026-12-22 most
+Look (theme, wallpaper), Packages, Backup, House (NAS, firewalls), Torrents, Music, Video and Books. The **search** above
+the sections (Ctrl+K or Ctrl+F) finds a page by its name or by what is on it, in English or Portuguese ("wallpaper", "papel de parede",
+"blur"), and forgives a typo; arrows choose, Enter opens it with its section, Esc clears. Until 2026-12-22 most
 of these were Quickshell apps with a window each; their names in the launcher, their `barch` commands and the voice
 commands still work and open their section. There is one window: a second call brings it to the front on the page asked
 for. A section reads nothing while it is not on the screen. System, Hyprland and Packages exist only on Linux.

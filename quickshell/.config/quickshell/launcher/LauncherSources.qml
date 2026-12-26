@@ -401,7 +401,8 @@ Scope {
         const every = "All of them, a new one every " + Wallpapers.catalog.minutes + " minutes"
         if (!q || (every + " rotate").toLowerCase().includes(q)) {
             const used = Wallpapers.usedIn("rotate")
-            out.push({ kind: "wall", title: every, subtitle: "Five by night, five by day" + (used ? "  ·  " + used : ""),
+            out.push({ kind: "wall", title: every, subtitle: Wallpapers.scenes.filter(s => s.side === "dark" && s.turn !== false).length + " by night, "
+                       + Wallpapers.scenes.filter(s => s.side === "light" && s.turn !== false).length + " by day" + (used ? "  ·  " + used : ""),
                        scene: "rotate", thumb: Wallpapers.thumb(Wallpapers.desktop), active: used !== "" })
         }
         for (const sc of Wallpapers.scenes) {

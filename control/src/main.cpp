@@ -36,7 +36,9 @@ int main(int argc, char *argv[]) {
     QCommandLineParser args;
     args.addHelpOption();
     args.addVersionOption();
-    args.addOption({"page", "Page to open: section, or section/page (system, hypr, machine, look, packages, backup, house, torrents, music, video, books; their pages are in qml/Main.qml).", "page"});
+    args.addOption({"page", "Page to open: section, or section/page (system, hypr, machine, look, packages, backup, house, torrents, music, video, books; their pages are in qml/sections.js).", "page"});
+    args.addOption({"find", "Text to start the sidebar's search with.", "text"});
+    args.addOption({"mouse", "Where the pointer is in that picture: places in turn, clicked when they end in \"!\" (\"300,60! 200,400\").", "places"});
     args.addOption({"grab", "Draw the window, save it as a picture and quit.", "file"});
     args.process(app);
 
@@ -45,12 +47,12 @@ int main(int argc, char *argv[]) {
     const Synced synced;          // before the engine, so it ends after it: the models write what is pending as they go
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.setInitialProperties({{"startPage", args.value("page")}});
+    engine.setInitialProperties({{"startPage", args.value("page")}, {"startFind", args.value("find")}});
     engine.loadFromModule("BArch.Control", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
 
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!win) return 1;
-    appwindow::show(win, "barch-control", args.value("grab"));
+    appwindow::show(win, "barch-control", args.value("grab"), args.value("mouse"));
     return QGuiApplication::exec();
 }

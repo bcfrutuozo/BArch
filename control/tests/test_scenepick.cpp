@@ -30,6 +30,13 @@ int main(int argc, char **argv) {
     CHECK(scene(parse(""), w, "desktop", true, 0).empty());
     CHECK(untilNext(c, 0) == 1800000u && untilNext(c, 1799) == 1000u);
 
+    // out of the rotation: skipped in turn, still there to be chosen; with all of them out, all take turns
+    const Catalog o = parse(R"({"minutes": 30, "scenes": [{"id": "a", "side": "dark", "mine": true, "turn": false}, {"id": "b", "side": "dark"},
+      {"id": "c", "side": "dark", "turn": true}, {"id": "d", "side": "light", "turn": false}, {"id": "e", "side": "light", "turn": false}]})");
+    CHECK(scene(o, "", "desktop", true, 0) == "b" && scene(o, "", "desktop", true, 1800) == "c" && scene(o, "", "desktop", true, 3600) == "b");
+    CHECK(scene(o, R"({"desktop": {"dark": "a"}})", "desktop", true, 0) == "a");
+    CHECK(scene(o, "", "desktop", false, 0) == "d" && scene(o, "", "desktop", false, 1800) == "e");
+
     if (argc > 1) {                                             // the repo's catalog: five of each
         std::ifstream f(argv[1], std::ios::binary);
         const Catalog real = parse(std::string(std::istreambuf_iterator<char>(f), {}));

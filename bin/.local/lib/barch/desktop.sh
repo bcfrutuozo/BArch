@@ -90,7 +90,29 @@ theme_from_image() {
 }
 
 cmd_wallpaper() {
-  local usage="wallpaper list|status|render | wallpaper <photo> [--lock|--desktop] | wallpaper rotate [--night|--day] [--lock|--desktop]"
+  local usage="wallpaper list|status|render | wallpaper <photo> [--lock|--desktop] | wallpaper rotate [--night|--day] [--lock|--desktop] | wallpaper add|remove|turn"
+  case ${1:-} in          # the user's own photos, and which ones take turns
+    add | remove | turn)
+      if [[ $1 == add ]]; then
+        local when="" name=() files=() own="wallpaper add --night|--day [--name NAME] <picture>..."
+        shift
+        while (($#)); do
+          case $1 in
+            --night | --day) when=${1#--} ;;
+            --name) [[ -n ${2:-} ]] || usage_error "$own"; name=(--name "$2"); shift ;;
+            -*) usage_error "$own" ;;
+            *) files+=("$1") ;;
+          esac
+          shift
+        done
+        [[ -n $when ]] && ((${#files[@]})) || usage_error "$own"
+        set -- add "$when" "${name[@]}" "${files[@]}"
+      elif [[ $1 == remove ]]; then (($# == 2)) || usage_error "wallpaper remove <photo>"
+      else [[ $# == 3 && $3 =~ ^(on|off)$ ]] || usage_error "wallpaper turn <photo> on|off"; fi
+      OUT=$(python3 "$REPO/tools/my_wallpapers.py" "$@" 2>/dev/null) || die 1 "$(jq -r '.error // empty' <<<"$OUT" 2>/dev/null | grep . || echo "my_wallpapers.py failed")"
+      show "$OUT" '"\(.message): \(.ids | join(", "))"'
+      return ;;
+  esac
   local scene="" target=both side=""
   for a in "$@"; do
     case $a in
@@ -106,7 +128,7 @@ cmd_wallpaper() {
   case $scene in
     list)
       ipc wallpaper list
-      show "$OUT" '.scenes[] | "\(.id)\t\(if .side == "dark" then "night" else "day" end)\t\(.label)\t\(.description)"' ;;
+      show "$OUT" '.scenes[] | "\(.id)\t\(if .side == "dark" then "night" else "day" end)\t\(.label)\t\(.description)\(if .turn == false then ", out of the rotation" else "" end)"' ;;
     status | '')
       ipc wallpaper status
       show "$OUT" "$now"' + "\nby night: \(.choice.desktop.dark), by day: \(.choice.desktop.light)"

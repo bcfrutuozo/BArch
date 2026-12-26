@@ -3,7 +3,7 @@
 One window that controls the machine, the same on Linux and Windows: C++ and Qt Quick, always drawn
 with Vulkan (no fallback to another API). Each area is a section in the sidebar, which opens to its pages: System,
 Hyprland, Machine, Look, Packages, Backup, House, Torrents, Music, Video, Books. The first two and Packages are
-about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows. What each one does is in `docs/`.
+about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on Windows. What each one does is in `docs/`.
 
 - `src/main.cpp`: the window, Vulkan, fonts. `--page torrents/sources` opens a page (`section/page`, and `hypr/options/input`
   one of the options' sections), `--grab file.png` draws the window, saves it and quits (`QT_QPA_PLATFORM=offscreen` for
@@ -151,14 +151,16 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   `../quickshell/armory`, its work in `../agent/wow_armory.py`
   and, for the Simulation tab, `../agent/wow_sim.py` (SimulationCraft itself is built by `../agent/wow_simc.py`, outside the repo), and for This week `../agent/wow_week.py`. `barch-armory raid/gear` opens a mode and a tab; with `--grab`, `--size 520x940` and `--mouse "30,26! 105,110"` (`!` clicks) draw any window size and the tooltips.
 - `icons/`: the programs' icons, `.svg` for Linux (the `apps` stow package links them) and `.ico` for Windows.
-- `qml/`: the sidebar and what surrounds a section's pages.
+- `qml/`: the sidebar and what surrounds a section's pages. `sections.js` is the list of sections and pages and the sidebar's search
+  over it (`tests/test_sections.cpp`): a page's `words` are what else finds it, in English and Portuguese, and `parts` the places
+  inside it. `--find text` starts with that search typed, for a `--grab`.
 - The pages, `Store.qml` and the shared controls are the ones in `../quickshell`, not copies:
   `barch_section()` in `CMakeLists.txt` builds a QML module out of an app's files. These folders
   have no window of their own any more (`qmldir` and the links to `ui/` stay for qmllint): a change shows after a build.
   Files of sections Windows has too stay clear of Hyprland and Wayland types and of names Qt 6.10 reserves (`long` as a parameter).
 
-A new section: its `barch_section()` (inside `if(NOT WIN32)` when it is this Arch's), an entry in `allSections` in
-`Main.qml` with its pages (`linux: true` for the same reason), its component (`qml/`, `qml/linux/`) with `page`, `title`,
+A new section: its `barch_section()` (inside `if(NOT WIN32)` when it is this Arch's), an entry in
+`qml/sections.js` with its pages and their search `words` (`linux: true` for the same reason), its component (`qml/`, `qml/linux/`) with `page`, `title`,
 `navigate()` and, for the counts in the sidebar, `marks`, and its folder in the build patterns of `scripts/update.sh`. A
 Store asks only while its `active` is true, bound by the component to the window being visible; the repo is
 `Quickshell.env("BARCH_REPO")`.

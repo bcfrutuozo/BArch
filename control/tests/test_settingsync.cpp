@@ -90,6 +90,17 @@ int main() {
     put(mid + "/keys.sealed", "{");
     CHECK(!windows() && get(win + keys)["keys"].toObject().contains("thumb2"));
 
+    // the user's wallpapers start on either system, their pictures along; one taken off the list goes from both
+    const QString photos = "/.local/share/barch/wallpapers/";
+    put(lin + photos + "mine-0123456789-night.jpg", "gif night");
+    put(lin + photos + "mine-0123456789-day.jpg", "gif day");
+    put(lin + photos + "mine.json", R"({"scenes":[{"id":"mine-0123456789-night"},{"id":"mine-0123456789-day"},{"id":"../x"}],"out":[]})");
+    CHECK(!linux_() && windows() && raw(win + photos + "mine-0123456789-day.jpg") == "gif day");
+    QFile::remove(win + photos + "mine-0123456789-day.jpg");
+    put(win + photos + "mine.json", R"({"scenes":[{"id":"mine-0123456789-night"}],"out":["ember"]})");
+    CHECK(!windows() && !QFileInfo::exists(mid + "/wallpapers/mine-0123456789-day.jpg.sealed"));
+    CHECK(linux_() && !QFileInfo::exists(lin + photos + "mine-0123456789-day.jpg") && raw(lin + photos + "mine-0123456789-night.jpg") == "gif night");
+
     // the pipelines' keys start on Linux; nothing readable is left on the shared disk; another key touches nothing
     put(lin + "/.config/barch/music.json", R"({"token":"secret-token"})");
     linux_();

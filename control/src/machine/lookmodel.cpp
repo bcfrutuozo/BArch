@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QDateTime>
+#include <QDebug>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -91,6 +92,7 @@ void Looks::load() {
         const QString thumb = wallpapers() + "/" + id + "/thumb.png";
         m_scenes.append(QVariantMap{{"id", id}, {"side", side}, {"label", s.value("label").toString(id)},
                                     {"description", s.value("description").toString()},
+                                    {"mine", s.value("mine").toBool()}, {"turn", s.value("turn").toBool(true)},
                                     {"thumb", QFile::exists(thumb) ? QUrl::fromLocalFile(thumb).toString() : QString()}});
     }
     const QJsonObject desktop = readJson(stateDir() + "/wallpaper.json").value("desktop").toObject();
@@ -137,6 +139,45 @@ void Looks::pin(const QString &id) {
     QProcess::startDetached("barch", {"theme", side, id});
 #endif
     load();
+}
+
+void Looks::addPhotos(bool dark, const QList<QUrl> &files) {
+    QStringList args = {"add", dark ? "night" : "day"};
+    for (const QUrl &u : files) if (u.isLocalFile()) args << u.toLocalFile();
+    if (args.size() > 2) return photos(args);
+    m_problem = "Only files of this computer: save the picture first.";
+    emit changed();
+}
+void Looks::removePhoto(const QString &id) { photos({"remove", id}); }
+void Looks::setTurn(const QString &id, bool on) { photos({"turn", id, on ? "on" : "off"}); }
+
+void Looks::photos(const QStringList &args) {
+    if (m_busy) return;
+    m_busy = true;
+    m_problem.clear();
+    emit changed();
+    auto *p = new QProcess(this);
+    const auto done = [this, p](const QString &problem) {
+        p->deleteLater();
+        m_busy = false;
+        m_problem = problem;
+        load();
+        paint();
+    };
+    connect(p, &QProcess::finished, this, [p, done] {
+        const QJsonObject o = QJsonDocument::fromJson(p->readAllStandardOutput().trimmed()).object();
+        if (o.isEmpty()) qWarning().noquote() << "my_wallpapers.py:" << p->readAllStandardError();
+        done(o.value("ok").toBool() ? QString() : o.value("error").toString("tools/my_wallpapers.py failed: Python needs Pillow and NumPy."));
+    });
+    connect(p, &QProcess::errorOccurred, this, [done](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) done("Python was not found.");
+    });
+    const QString script = qEnvironmentVariable("BARCH_REPO") + "/tools/my_wallpapers.py";
+#ifdef Q_OS_WIN
+    p->start("python", QStringList{"-X", "utf8", script} + args);
+#else
+    p->start("python3", QStringList{script} + args);
+#endif
 }
 
 QString Looks::showing(bool dark) const {

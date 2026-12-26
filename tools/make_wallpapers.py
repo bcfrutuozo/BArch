@@ -10,7 +10,8 @@ many `minutes` each one stays when they rotate. Each goes to <folder>/<scene>/:
   primary-lock.png     960x540, already blurred, for the lock screen (a 4K PNG blurred there cost 100 ms at each lock)
   secondary-lock.png   540x960
   thumb.png            480x270, for the pickers
-and <folder>/scenes.json is the catalog of the ones that are ready. The film grain is added here: in the repo's JPEGs it
+The user's own (my_wallpapers.py, one picture each, cropped around its middle for each monitor) come after the ten, as they
+are, without grain. <folder>/scenes.json is the catalog of the ones that are ready. The film grain is added here: in the repo's JPEGs it
 would triple their size, and it hides their 8-bit steps. Which photo is on the screen is worked out by its readers
 (quickshell/wallpaper/pick.js, control/src/themetray/scenepick.h). The pictures themselves: photo_wallpapers.py.
 
@@ -22,15 +23,37 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 
 SOURCE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "wallpapers")
+MINE = os.path.join(os.path.expanduser("~"), ".local", "share", "barch", "wallpapers")
 SIZES = {"primary": (3840, 2160), "secondary": (2160, 3840)}
 MADE = ("primary.png", "secondary.png", "primary-lock.png", "secondary-lock.png", "thumb.png")
 LOCK_SCALE, LOCK_BLUR = 4, 4
 THUMB = (480, 270)
 
 
+def own():
+    """mine.json: the user's photos, and the ones (of the repo too) that do not take turns."""
+    try:
+        with open(f"{MINE}/mine.json", encoding="utf-8") as f:
+            o = json.load(f)
+    except (OSError, ValueError):
+        o = {}
+    return {"scenes": list(o.get("scenes") or []), "out": list(o.get("out") or [])}
+
+
 def catalog():
     with open(f"{SOURCE}/scenes.json", encoding="utf-8") as f:
-        return json.load(f)
+        cat = json.load(f)
+    mine = own()
+    cat["scenes"] += [{"id": s["id"], "label": s["label"], "description": "Yours", "side": s["side"], "mine": True}
+                      for s in mine["scenes"] if os.path.exists(f"{MINE}/{s['id']}.jpg")]
+    for s in cat["scenes"]:
+        if s["id"] in mine["out"]:
+            s["turn"] = False
+    return cat
+
+
+def source(scene, name):
+    return f"{MINE}/{scene}.jpg" if scene.startswith("mine-") else f"{SOURCE}/{scene}/{name}.jpg"
 
 
 def write(path, put):
@@ -44,22 +67,24 @@ def stale(out, scene):
         done = min(os.path.getmtime(f"{out}/{scene}/{n}") for n in MADE)
     except OSError:
         return True
-    return done < max(os.path.getmtime(f"{SOURCE}/{scene}/{n}.jpg") for n in SIZES)
+    return done < max(os.path.getmtime(source(scene, n)) for n in SIZES)
 
 
 def make(out, scene, name, dark):
     import numpy as np
-    from PIL import Image, ImageEnhance, ImageFilter
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
     W, H = SIZES[name]
-    with Image.open(f"{SOURCE}/{scene}/{name}.jpg") as im:
-        a = np.asarray(im.convert("RGB").resize((W, H), Image.LANCZOS), dtype=np.float32)
-    rng = np.random.default_rng(7)
-    g = Image.fromarray(rng.normal(128, 40, (H, W)).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.1))
-    g = np.asarray(g, dtype=np.float32) - 128
-    lum = a.mean(-1) / 255
-    amount = (2.6 if dark else 2.0) * (0.35 + 1.1 * np.sqrt(lum * (1 - lum)))
-    a = a + (g / g.std() * amount)[..., None] + rng.uniform(-0.5, 0.5, a.shape).astype(np.float32)
-    img = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    with Image.open(source(scene, name)) as im:
+        img = ImageOps.fit(im.convert("RGB"), (W, H), Image.LANCZOS)
+    if not scene.startswith("mine-"):
+        a = np.asarray(img, dtype=np.float32)
+        rng = np.random.default_rng(7)
+        g = Image.fromarray(rng.normal(128, 40, (H, W)).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.1))
+        g = np.asarray(g, dtype=np.float32) - 128
+        lum = a.mean(-1) / 255
+        amount = (2.6 if dark else 2.0) * (0.35 + 1.1 * np.sqrt(lum * (1 - lum)))
+        a = a + (g / g.std() * amount)[..., None] + rng.uniform(-0.5, 0.5, a.shape).astype(np.float32)
+        img = Image.fromarray(a.clip(0, 255).astype(np.uint8))
     folder = f"{out}/{scene}"
     if name == "primary":
         write(f"{folder}/thumb.png", lambda p: img.resize(THUMB, Image.LANCZOS).save(p, "PNG"))
@@ -99,6 +124,17 @@ def retire(out):
             print("removed", d)
 
 
+def forget(out, scenes):
+    """What was made for the user's photos that are gone from the list."""
+    for d in os.listdir(out):
+        if d.startswith("mine-") and d not in scenes and os.path.isdir(f"{out}/{d}"):
+            for n in MADE:
+                if os.path.exists(f"{out}/{d}/{n}"):
+                    os.remove(f"{out}/{d}/{n}")
+            if not os.listdir(f"{out}/{d}"):
+                os.rmdir(f"{out}/{d}")
+
+
 def workers():
     """Each 4K picture takes about 1 GB while it is made; small virtual machines exist."""
     try:
@@ -133,6 +169,8 @@ def main(argv):
     except OSError:
         print("another make_wallpapers.py is writing to", out, file=sys.stderr)
         return 75
+    cat = catalog()          # again: the list may have changed while another one ran
+    scenes = {s["id"]: s for s in cat["scenes"]}
     todo = [s for s in scenes if s in asked or stale(out, s)]
     for s in todo:
         os.makedirs(f"{out}/{s}", exist_ok=True)
@@ -153,6 +191,7 @@ def main(argv):
                 f.write(text)
         write(f"{out}/scenes.json", put)
     retire(out)
+    forget(out, scenes)
     return 0
 
 

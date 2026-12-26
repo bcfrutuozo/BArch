@@ -104,6 +104,14 @@ the mode changes, the other mode's photo of that moment is there at once. Pick i
 Shift+Enter does both) or with `barch wallpaper <photo>` and `barch wallpaper rotate [--night|--day]`. It is kept in
 `~/.local/state/quickshell/wallpaper.json`: `{"desktop": {"dark": "ember", "light": "rotate"}, "lock": {...}}`.
 
+**Your own photos** join either mode: *Add photos…* at the end of its card (or drop the files on it), or `barch wallpaper add
+--night|--day <picture>`. From there they are like the others: a click keeps one on the screen, or it takes turns. The round
+arrows over a photo take it out of the rotation, the ten included (it can still be chosen; one has to stay), and the bin removes one of yours.
+JPEG, PNG, WebP, AVIF or TIFF, 720 pixels at least on the short side; each monitor gets it cropped around its middle, so a landscape
+picture loses its sides on the portrait one. `tools/my_wallpapers.py` keeps a copy (upright, sRGB, without the camera's data, such as
+the place) in `~/.local/share/barch/wallpapers`, with the list in `mine.json`: outside the repo, which is public, in the backup, and
+handed to the other system sealed, like the settings (`settingsync.h`).
+
 Nobody writes down which photo is up: it comes from the clock (half hours since 1970, modulo the mode's photos), by the
 same rule in `quickshell/wallpaper/pick.js` (the bar, and the lock screen through a link) and
 `control/src/themetray/scenepick.h` (BArch Control and Windows; `tests/test_scenepick.cpp`), so the desktop, the lock screen and Windows

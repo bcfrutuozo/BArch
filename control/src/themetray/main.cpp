@@ -245,9 +245,13 @@ void writeTerminal(const std::string &palettes, const std::string &flavors) {
 // script runs once at each start (it does nothing when all is there) and again when a file is missing.
 HANDLE renderer = nullptr, rendererWait = nullptr;
 bool prepared = false;                  // it ran since this program started: not again for a file still missing
+std::filesystem::file_time_type mineAt{};        // but again when the user's own photos changed (the other system sent them)
 
 void prepare() {
-    if (renderer || prepared) return;
+    std::error_code e;
+    const auto mine = std::filesystem::last_write_time(
+        knownFolder(FOLDERID_Profile) / ".local" / "share" / "barch" / "wallpapers" / "mine.json", e);
+    if (renderer || (prepared && (e || mine == mineAt))) return;
     const auto repo = update::script().parent_path().parent_path();
     wchar_t python[MAX_PATH]{};
     if (repo.empty() || !SearchPathW(nullptr, L"python.exe", nullptr, MAX_PATH, python, nullptr)) return;
@@ -262,6 +266,7 @@ void prepare() {
     CloseHandle(pi.hThread);
     renderer = pi.hProcess;
     prepared = true;
+    if (!e) mineAt = mine;
     RegisterWaitForSingleObject(&rendererWait, renderer,
                                 [](PVOID, BOOLEAN) { PostMessageW(window, kRendered, 0, 0); }, nullptr, INFINITE,
                                 WT_EXECUTEONLYONCE);

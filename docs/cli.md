@@ -13,6 +13,8 @@ barch theme from-image <image> [--id ID] [--label NAME] [--dark|--light]   # a p
 barch theme delete|export <palette>
 barch wallpaper list|status        barch wallpaper <photo> [--lock|--desktop]   # stays, in its own mode (night or day); both by default
 barch wallpaper rotate [--night|--day]   # all of a mode's photos in turn, half an hour each
+barch wallpaper add --night|--day [--name NAME] <picture>...   # your own, into that mode's rotation
+barch wallpaper remove <photo> | turn <photo> on|off           # one of yours; whether any photo takes turns
 barch wallpaper render             # makes the files that are missing (the bar does it at each start)
 barch hypr [edit] [<page>]         # Control's Hyprland section (every option of the installed version, monitors, binds…)
 barch hypr get|set|reset|list|status [<option>] [<value>]   # the same file from a shell (see apps.md)

@@ -18,6 +18,8 @@
 # app state this machine would lose on a reinstall
 .config/firefly
 .local/state/barch
+# the wallpapers added to BArch's ten (the ones in the repo are not here)
+.local/share/barch/wallpapers
 .config/Nextcloud
 .config/obs-studio/basic
 .config/BraveSoftware

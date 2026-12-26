@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDirIterator>
+#include <QJsonArray>
 #include <QMessageAuthenticationCode>
 #include <QRegularExpression>
 
@@ -24,16 +25,19 @@ namespace {
 
 constexpr auto kPreviews = "/.local/share/barch/dashboard-previews";
 constexpr auto kVideos = "/.local/share/barch/dashboard";
+constexpr auto kPhotos = "/.local/share/barch/wallpapers";
 
 struct Item {
     const char *name, *local;
     bool windows;          // whose copy is the first
+    bool either = false;   // whoever has one first
 };
 // the lights last: they say whether the mouse is ours, and by then its binds are there
 constexpr Item kItems[] = {{"music", "/.config/barch/music.json", false},
                            {"video", "/.config/barch/video.json", false},
                            {"torrents", "/.config/barch/torrents.json", false},
                            {"flavors", "/.local/state/quickshell/flavors.json", true},
+                           {"wallpapers", "/.local/share/barch/wallpapers/mine.json", false, true},          // before the choice of one
                            {"wallpaper", "/.local/state/quickshell/wallpaper.json", true},
                            {"keys", "/.config/barch/keys.json", true},
                            {"dashboard", "/.local/state/barch/dashboard.json", true},
@@ -112,6 +116,21 @@ QStringList videoFiles(const QString &video) {
     return video.isEmpty() ? QStringList() : QStringList{video, QFileInfo(video).completeBaseName() + ".png"};
 }
 
+// the pictures of the user's wallpapers (tools/my_wallpapers.py), named after their content
+QStringList photoFiles(const QJsonObject &mine) {
+    static const QRegularExpression shape(R"(^mine-[0-9a-f]{10}-(night|day)$)");
+    QStringList out;
+    for (const auto &v : mine["scenes"].toArray())
+        if (const QString id = v.toObject()["id"].toString(); shape.match(id).hasMatch()) out << id + ".jpg";
+    return out;
+}
+
+// the pictures of the ones taken off the list
+void prunePhotos(const QString &dir, const QStringList &keep, const QString &suffix) {
+    for (const QString &f : QDir(dir).entryList({"mine-*.jpg" + suffix}, QDir::Files))
+        if (!keep.contains(f.chopped(suffix.size()))) QFile::remove(dir + '/' + f);
+}
+
 QStringList filesIn(const QString &dir) {
     QStringList out;
     for (QDirIterator it(dir, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) out << QDir(dir).relativeFilePath(it.next());
@@ -187,7 +206,7 @@ bool sync(const QString &home, const QString &shared, const QByteArray &key, boo
         const auto a = object(readAll(mine)), b = isThere ? object(s.read(name)) : std::nullopt;
         if (isThere && !b) continue;          // not understood, on either side: nobody's change
         if (!a && (!b || QFileInfo::exists(mine))) continue;
-        if (!b && windows != i.windows) continue;
+        if (!b && windows != i.windows && !i.either) continue;
         const QJsonObject here = a ? common(name, *a) : QJsonObject(), there = b.value_or(QJsonObject());
         const QString base = was[name].toString();
         if (a && b && here == there) {
@@ -206,7 +225,10 @@ bool sync(const QString &home, const QString &shared, const QByteArray &key, boo
         }
         if (push) {
             for (const QString &f : videoFiles(here.value("upload").toString())) send(home + kVideos + '/' + f, s, "dashboard/" + f);
+            const QStringList photos = name == "wallpapers" ? photoFiles(here) : QStringList();
+            for (const QString &f : photos) send(home + kPhotos + '/' + f, s, "wallpapers/" + f);
             if (!s.write(name, QJsonDocument(here).toJson())) continue;
+            if (name == "wallpapers") prunePhotos(shared + "/wallpapers", photos, ".sealed");
             now[name] = hash(here);
         } else {
             QJsonObject o = there;
@@ -215,7 +237,10 @@ bool sync(const QString &home, const QString &shared, const QByteArray &key, boo
                 o["upload"] = QString(home + kVideos + '/' + v);
             }
             if (name == "rgb" && a && a->contains("base")) o["base"] = a->value("base");
+            const QStringList photos = name == "wallpapers" ? photoFiles(there) : QStringList();
+            for (const QString &f : photos) bring(s, "wallpapers/" + f, home + kPhotos + '/' + f);
             if (!save(mine, o)) continue;
+            if (name == "wallpapers") prunePhotos(home + kPhotos, photos, {});
             now[name] = hash(there);
             changed = true;
         }

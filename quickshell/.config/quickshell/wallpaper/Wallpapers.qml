@@ -3,9 +3,9 @@ pragma Singleton
 // Wallpapers.qml: which photo is on the desktop and on the lock screen, and its file for each monitor.
 // tools/make_wallpapers.py puts them in ~/Pictures/Wallpapers/<scene>/ (primary.png for the landscape monitor,
 // secondary.png for the portrait one, *-lock.png for the lock screen, thumb.png for the pickers) with scenes.json, the
-// catalog: five for the dark mode, five for the light one. It runs once at each start, and does nothing when all is there.
+// catalog: five for the dark mode, five for the light one, and the user's own (tools/my_wallpapers.py). It runs once at each start, and does nothing when all is there.
 //
-// Each mode has a choice of its own: one photo, or "rotate", all five in turn (pick.js: by the clock, so the desktop,
+// Each mode has a choice of its own: one photo, or "rotate", all in turn but the ones taken out of it (pick.js: by the clock, so the desktop,
 // the lock screen and Windows show the same one without telling each other). It is kept in
 // ~/.local/state/quickshell/wallpaper.json, which the lock (quickshell/lock, another process) reads too.
 // Pickers: BArch Control's Wallpaper page, the launcher's "b " (Launcher.qml), the Control Center's Wallpaper tile.
@@ -59,8 +59,17 @@ Singleton {
         }
     }
 
+    // the user's own photos: the script that adds one makes its files itself; this is for a list the other system sent
+    FileView {
+        path: Quickshell.env("HOME") + "/.local/share/barch/wallpapers/mine.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: { reload(); if (!root.render()) root.again = true }
+    }
+
     // ---- the files: made when one is missing or the repo has a newer one (another system may have sent it) ----
     property bool rendering: false
+    property bool again: false             // the list changed while it ran
     Process {
         id: renderProc
         command: ["sh", "-c", 'exec nice -n 10 python3 "$(readlink -f "$HOME/.config/quickshell")/../../../tools/make_wallpapers.py" "$1"', "sh", root.dir]
@@ -69,6 +78,7 @@ Singleton {
         onExited: code => {
             root.rendering = false
             catalogView.reload()
+            if (root.again) { root.again = false; root.render() }
             // only a failure is notified: the wallpaper showing up says the rest (75: another one is running)
             if (code !== 0 && code !== 75) {
                 console.warn("wallpapers: make_wallpapers.py failed:", renderErr.text)

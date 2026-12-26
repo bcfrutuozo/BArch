@@ -177,6 +177,9 @@ add_test(NAME palette COMMAND test_palette "${QS}/theme/palettes.json")
 add_executable(test_scenepick tests/test_scenepick.cpp)
 target_include_directories(test_scenepick PRIVATE src/themetray)
 add_test(NAME scenepick COMMAND test_scenepick "${CMAKE_CURRENT_SOURCE_DIR}/../wallpapers/scenes.json")
+add_executable(test_sections tests/test_sections.cpp)
+target_link_libraries(test_sections PRIVATE Qt6::Core Qt6::Qml)
+add_test(NAME sections COMMAND test_sections "${CMAKE_CURRENT_SOURCE_DIR}/qml/sections.js" "${QS}/hypr/hypr.js")
 add_executable(test_winlook tests/test_winlook.cpp)
 target_include_directories(test_winlook PRIVATE src/themetray)
 add_test(NAME winlook COMMAND test_winlook)
@@ -196,7 +199,7 @@ add_executable(test_settingsync tests/test_settingsync.cpp)
 target_link_libraries(test_settingsync PRIVATE settings_sync)
 add_test(NAME settingsync COMMAND test_settingsync)
 if(WIN32)          # Qt's DLLs are only next to the installed programs (dist), not next to the tests
-    set_tests_properties(claude inbox mousestate settingsync PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
+    set_tests_properties(claude inbox mousestate sections settingsync PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
 endif()
 if(WIN32)
     add_executable(test_update tests/test_update.cpp)
@@ -283,7 +286,7 @@ barch_section(section_backup BArch.Backup backup
     UI    Badge.qml Card.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiNumber.qml UiSlider.qml UiSwitch.qml
     PAGES BrowsePage.qml SnapshotsPage.qml StatusPage.qml Store.qml)
 
-# this Arch: its sections are not in the sidebar on Windows (Main.qml), nor built there
+# this Arch: its sections are not in the sidebar on Windows (sections.js), nor built there
 set(linux_sections)
 if(NOT WIN32)
     set(all_ui Badge.qml Card.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiNumber.qml UiSlider.qml UiSwitch.qml)
@@ -312,7 +315,8 @@ qt_add_qml_module(barch-control
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Control"
     DEPENDENCIES QtQuick
-    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PerformanceSection.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml)
+    QML_FILES qml/BooksSection.qml qml/HouseSection.qml qml/BackupSection.qml qml/linux/HyprSection.qml qml/linux/PackagesSection.qml qml/linux/SystemSection.qml qml/Main.qml qml/MusicSection.qml qml/VideoSection.qml qml/KeysPage.qml qml/LightingPage.qml qml/NavItem.qml qml/PerformanceSection.qml qml/PsuPage.qml qml/ScreenPage.qml qml/ThemePage.qml qml/TorrentsSection.qml qml/WallpaperPage.qml
+    RESOURCES qml/sections.js)
 target_link_libraries(barch-control PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
     appwindow settings_sync compat_core compat_coreplugin compat_io compat_ioplugin compat_hyprland compat_hyprlandplugin section_books section_booksplugin section_backup section_backupplugin ${linux_sections} section_ui section_uiplugin section_torrents section_torrentsplugin section_house section_houseplugin section_performance section_performanceplugin section_music section_musicplugin section_video section_videoplugin machine machineplugin)

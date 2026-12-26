@@ -1,6 +1,6 @@
 // The settings both systems share, changed on either: what the mouse's buttons do (keys.json), the board's screen
 // (dashboard.json, its video and MSI's preview pictures), the lights (rgb.json), the palette of each mode and the
-// wallpaper (flavors.json, wallpaper.json), and how to reach the pipelines (music.json, video.json, torrents.json).
+// wallpaper (flavors.json, wallpaper.json; the photos of one's own, mine.json and its pictures), and how to reach the pipelines (music.json, video.json, torrents.json).
 // Both systems are on one machine and see one disk, the games': the folder BArch/settings on it holds the copy they meet
 // at (never the repo, which is public); without the folder nothing is synced. That disk is not encrypted, so everything
 // there is sealed (sealed.h). The key stays on each system's own disk, which is: ~/.config/barch/settings.key, made the
@@ -11,7 +11,7 @@
 // barch-settings.service at login and logout. Only one of the systems runs at a time, so a change is there when the other
 // one starts. sync.json, on each system, keeps the hash of what it last had in common with the copy: whichever side
 // differs from it is the one that changed; with both, the newest file wins and the other is kept as <name>.bak. The first
-// copy of each file comes from the system it was made on (kItems). Covered by tests/test_settingsync.cpp.
+// copy of each file comes from the system it was made on (kItems), of the photos from either. Covered by tests/test_settingsync.cpp.
 #pragma once
 #include <QByteArray>
 #include <QString>

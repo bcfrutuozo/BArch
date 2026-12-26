@@ -1,101 +1,25 @@
-// Main.qml — the window: a sidebar of sections and their pages, and the section on show. A new section
-// is an entry in `allSections` and its file: a section with its pages, or one file per page. Files load when opened, so what
+// Main.qml — the window: a sidebar of sections and their pages with a search over them, and the section on show. A new section
+// is an entry in sections.js and its file: a section with its pages, or one file per page. Files load when opened, so what
 // a system does not have (linux/) is never asked for there.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import BArch.Machine
 import BArch.Ui
+import "sections.js" as Sections
 
 Window {
     id: win
     property string startPage: ""
+    property string startFind: ""
     property string section: sections[0].id
     property string page: ""
-    readonly property var allSections: [
-        { id: "system", label: "System", icon: "󰍛", file: "linux/SystemSection.qml", linux: true, pages: [
-            { id: "overview", label: "Overview", icon: "󰋼" },
-            { id: "gpu", label: "GPU", icon: "󰢮" },
-            { id: "services", label: "Services", icon: "󰒓" },
-            { id: "timers", label: "Timers", icon: "󰔛" },
-            { id: "failures", label: "Failures", icon: "󰀦" },
-            { id: "agent", label: "Agent", icon: "󰚩" },
-            { id: "automation", label: "Automation", icon: "󱐋" },
-            { id: "history", label: "Metrics", icon: "󰄨" },
-            { id: "snapshots", label: "Snapshots", icon: "󰁯" },
-            { id: "journal", label: "Journal", icon: "󰌱" }
-        ] },
-        { id: "hypr", label: "Hyprland", icon: "󰖲", file: "linux/HyprSection.qml", linux: true, pages: [
-            { id: "options", label: "Options", icon: "󰒓" },
-            { id: "monitors", label: "Monitors", icon: "󰍹" },
-            { id: "binds", label: "Key binds", icon: "󰌌" },
-            { id: "animations", label: "Animations", icon: "󰑓" },
-            { id: "rules", label: "Rules", icon: "󰓆" },
-            { id: "devices", label: "Devices", icon: "󰍽" },
-            { id: "startup", label: "Startup", icon: "󰐊" },
-            { id: "idle", label: "Idle & lock", icon: "󰒲" },
-            { id: "nightlight", label: "Night light", icon: "󰖔" },
-            { id: "files", label: "Files", icon: "󰈙" }
-        ] },
-        { id: "machine", label: "Machine", icon: "󰌵", file: "", pages: [
-            { id: "psu", label: "Power supply", icon: "󰚥", file: "PsuPage.qml" },
-            { id: "lighting", label: "Lighting", icon: "󰌵", file: "LightingPage.qml" },
-            { id: "screen", label: "Board screen", icon: "\u{F0379}", file: "ScreenPage.qml" },
-            { id: "keys", label: "Keys and buttons", icon: "\u{F030C}", file: "KeysPage.qml" }
-        ] },
-        { id: "performance", label: "Performance", icon: "\u{F04C5}", file: "PerformanceSection.qml", pages: [
-            { id: "sessions", label: "Sessions", icon: "\u{F02DA}" },
-            { id: "compare", label: "Windows × Linux", icon: "\u{F04E1}" }
-        ] },
-        { id: "look", label: "Look", icon: "\u{F03D8}", file: "", pages: [
-            { id: "theme", label: "Theme", icon: "\u{F03D8}", file: "ThemePage.qml" },
-            { id: "wallpaper", label: "Wallpaper", icon: "\u{F0E09}", file: "WallpaperPage.qml" }
-        ] },
-        { id: "packages", label: "Packages", icon: "󰏖", file: "linux/PackagesSection.qml", linux: true, pages: [
-            { id: "installed", label: "Installed", icon: "󰏖" },
-            { id: "updates", label: "Updates & lists", icon: "󰚰" },
-            { id: "history", label: "History", icon: "󰋚" }
-        ] },
-        { id: "backup", label: "Backup", icon: "󰁯", file: "BackupSection.qml", pages: [
-            { id: "status", label: "Status", icon: "󰋼" },
-            { id: "snapshots", label: "Snapshots", icon: "󰆼" },
-            { id: "browse", label: "Browse & restore", icon: "󰉋" }
-        ] },
-        { id: "house", label: "House", icon: "\u{F048B}", file: "HouseSection.qml", pages: [
-            { id: "nas", label: "NAS", icon: "\u{F048B}" },
-            { id: "firewalls", label: "Firewalls", icon: "\u{F0498}" },
-            { id: "history", label: "History", icon: "\u{F02DA}" }
-        ] },
-        { id: "torrents", label: "Torrents", icon: "󰇚", file: "TorrentsSection.qml", pages: [
-            { id: "overview", label: "Overview", icon: "󰄪" },
-            { id: "sources", label: "Sources", icon: "󰒍" },
-            { id: "torrents", label: "All torrents", icon: "󰈙" }
-        ] },
-        { id: "music", label: "Music", icon: "󰝚", file: "MusicSection.qml", pages: [
-            { id: "review", label: "Review", icon: "󰀦" },
-            { id: "albums", label: "Albums", icon: "󰀥" },
-            { id: "covers", label: "Covers", icon: "󰋩" },
-            { id: "library", label: "Library", icon: "󰌱" },
-            { id: "artists", label: "Artists", icon: "󰠃" },
-            { id: "lidarr", label: "Lidarr & scan", icon: "󰒓" }
-        ] },
-        { id: "video", label: "Video", icon: "󰎁", file: "VideoSection.qml", pages: [
-            { id: "search", label: "Search", icon: "󰍉" },
-            { id: "movies", label: "Movies", icon: "󰎁" },
-            { id: "series", label: "Series", icon: "󰟞" },
-            { id: "downloads", label: "Downloads", icon: "󰇚" },
-            { id: "dub", label: "PT-BR dub", icon: "󰗊" }
-        ] },
-        { id: "books", label: "Books", icon: "󰂺", file: "BooksSection.qml", pages: [
-            { id: "search", label: "Search", icon: "󰍉" },
-            { id: "shelf", label: "Want to Read", icon: "󰃀" },
-            { id: "requests", label: "Requests", icon: "󰀦" },
-            { id: "rejected", label: "Rejected", icon: "󰜺" },
-            { id: "downloads", label: "Downloads", icon: "󰇚" }
-        ] }
-    ]
     // the sections about this Arch are Linux's
-    readonly property var sections: allSections.filter(s => !s.linux || Qt.platform.os === "linux")
+    readonly property var sections: Sections.all.filter(s => !s.linux || Qt.platform.os === "linux")
+    readonly property var found: Sections.find(sections, search.text)
+    readonly property bool finding: search.text.trim() !== ""
+    property int pick: 0                  // which of `found` Enter opens
+    onFoundChanged: pick = 0
     readonly property var current: sections.filter(s => s.id === section)[0]
     readonly property string pageLabel: (current.pages.filter(p => p.id === page)[0] || { label: "" }).label
     property var lastPages: ({})          // section -> the page it was left on
@@ -120,6 +44,12 @@ Window {
         }
         if (host.item && host.item.sub !== undefined) { host.item.sub = ""; host.item.sub = parts[2] || "" }
     }
+    // a place the search found: back to the sections, with that one open
+    function go(where) {
+        search.clear()
+        open(where)
+        host.forceActiveFocus()
+    }
     // another start of the program asks this one instead (main.cpp)
     function summon(where) {
         if (where) open(where)
@@ -133,7 +63,13 @@ Window {
     minimumWidth: 1040; minimumHeight: 600
     visible: true
     color: Ui.base
-    Component.onCompleted: { open(section); if (startPage) open(startPage) }
+    Component.onCompleted: { open(section); if (startPage) open(startPage); search.text = startFind }
+
+    Shortcut {
+        sequences: ["Ctrl+K", "Ctrl+F"]
+        enabled: !(host.item && host.item.recording === true)          // Keys and buttons is taking a combination
+        onActivated: { search.forceActiveFocus(); search.selectAll() }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -152,6 +88,29 @@ Window {
                     Text { text: "󰒓"; color: Ui.accent; font.family: Ui.iconFont; font.pixelSize: 22 }
                     Text { text: "BArch Control"; color: Ui.text; font.family: Ui.font; font.pixelSize: Ui.fontSize + 2; font.bold: true }
                 }
+                UiField {
+                    id: search
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 6
+                    placeholderText: "Search (Ctrl+K)"
+                    leftPadding: 30; rightPadding: 28
+                    onAccepted: if (win.found.length) win.go(win.found[win.pick].where)
+                    Keys.onPressed: e => {
+                        const n = win.found.length
+                        if (e.key === Qt.Key_Escape) { clear(); host.forceActiveFocus() }
+                        else if (n && (e.key === Qt.Key_Down || e.key === Qt.Key_Tab)) win.pick = (win.pick + 1) % n
+                        else if (n && (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab)) win.pick = (win.pick + n - 1) % n
+                        else return
+                        e.accepted = true
+                    }
+                    Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: "\u{F0349}"; color: search.activeFocus ? Ui.accent : Ui.subtext; font.family: Ui.iconFont; font.pixelSize: Ui.fontSize + 1 }
+                    Text {
+                        visible: search.text !== ""
+                        anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter
+                        text: "\u{F0156}"; color: Ui.subtext; font.family: Ui.iconFont; font.pixelSize: Ui.fontSize + 1
+                        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: search.clear() }
+                    }
+                }
                 // the pages scroll when they do not fit the window's height
                 Flickable {
                     id: navList
@@ -160,12 +119,47 @@ Window {
                     clip: true
                     contentHeight: navColumn.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
+                    // the item in use comes into view: a page the search opened, the result the arrows are on
+                    property Item wanted: null
+                    function reveal(item) { wanted = item; revealing.restart() }
+                    Timer {
+                        id: revealing
+                        interval: 40          // once the column has laid its new items out
+                        onTriggered: {
+                            const item = navList.wanted
+                            if (!item) return
+                            const y = item.mapToItem(navColumn, 0, 0).y
+                            if (y < navList.contentY) navList.contentY = y
+                            else if (y + item.height > navList.contentY + navList.height) navList.contentY = y + item.height - navList.height
+                        }
+                    }
                     ColumnLayout {
                         id: navColumn
                         width: navList.width
                         spacing: 2
                         Repeater {
-                            model: win.sections
+                            model: win.finding ? win.found : []
+                            NavItem {
+                                id: result
+                                required property var modelData
+                                required property int index
+                                label: modelData.label
+                                detail: modelData.under || "Section"
+                                icon: modelData.icon
+                                chosen: index === win.pick
+                                onChosenChanged: if (chosen) navList.reveal(result)
+                                onPicked: win.go(modelData.where)
+                            }
+                        }
+                        Text {
+                            visible: win.finding && !win.found.length
+                            Layout.fillWidth: true; Layout.margins: 10
+                            text: "Nothing with that name"
+                            wrapMode: Text.Wrap
+                            color: Ui.subtext; font.family: Ui.font; font.pixelSize: Ui.fontSize
+                        }
+                        Repeater {
+                            model: win.finding ? [] : win.sections
                             ColumnLayout {
                                 id: group
                                 required property var modelData
@@ -182,12 +176,15 @@ Window {
                                 Repeater {
                                     model: group.open ? group.modelData.pages : []
                                     NavItem {
+                                        id: pageItem
                                         required property var modelData
                                         Layout.leftMargin: 14
                                         label: modelData.label
                                         icon: modelData.icon
                                         marks: win.marks[modelData.id] || 0
                                         current: win.page === modelData.id
+                                        onCurrentChanged: if (current) navList.reveal(pageItem)
+                                        Component.onCompleted: if (current) navList.reveal(pageItem)
                                         onPicked: win.open(group.modelData.id + "/" + modelData.id)
                                     }
                                 }
