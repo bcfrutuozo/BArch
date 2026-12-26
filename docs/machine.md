@@ -149,7 +149,11 @@ True for this machine only; review before using the repo elsewhere.
   Restoring that link after a suspend fails too, and left the AW black even after a reconnect, so
   hypridle turns the AW off before the machine sleeps (`hdr-kick.sh sleep`) and on again only once
   the GPU and the side monitor are back (`hdr-kick.sh resume`): a fresh connect, as if plugged in later.
-  It stays on HDMI 2.1: over DisplayPort, DSC froze the machine on resume.
+  That was the HDMI 2.1 link of the old build, where DisplayPort's DSC froze the machine on resume; on this one the AW is on DisplayPort.
+  After a suspend it can come back washed out (2026-12-26): Hyprland sends HDR but not the metadata that tells the
+  monitor so (`drm_info`: `HDR_OUTPUT_METADATA` = 0; kernel: `Infoframe changed ... hdr=0`), while `hyprctl monitors` says
+  `hdr`. `hdr-kick.sh` ends by checking what the GPU really sends and, when it is missing, goes to SDR and back. By hand: HDR
+  off and on in the Control Center.
   Each of those reconnects remakes the AW's lock surface, and Hyprland only gives the keyboard to a
   lock surface the pointer moves over, so with the session locked `hdr-kick.sh` ends by moving the
   cursor to the AW's center: the password field takes typing at once, no click first.

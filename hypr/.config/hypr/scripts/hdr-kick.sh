@@ -25,6 +25,12 @@
 # (2026-11-02 14:31). So `sleep` (hypridle before_sleep_cmd) turns the output off before the
 # machine sleeps, and `resume` (after_sleep_cmd) waits until the GPU and the side monitor are
 # back and only then turns the AW on, as if it had been plugged in later: a fresh connect.
+#
+# HDR signal: after that fresh connect Hyprland sends PQ in BT.2020 but not the metadata that tells
+# the monitor so (HDR_OUTPUT_METADATA empty, kernel "Infoframe changed ... hdr=0"), and the AW shows
+# it as SDR: a washed out picture until it was power cycled, while `hyprctl monitors` says "hdr"
+# (2026-12-26). So every run ends by reading what the GPU really sends (`hdr_signal`) and, when the
+# metadata is missing, goes to SDR and back, which makes Hyprland send it.
 MON="DP-1"
 SIDE="HDMI-A-2"
 METHOD="${1:-modeset}"   # modeset | dpms | sleep | resume
@@ -94,12 +100,11 @@ give_up() {
   exit 1
 }
 
-aw() {  # $1 = mode to apply over the monitor's config; empty = the config itself
+aw() {  # $1 = a value to apply over the monitor's config, $2 = its key (mode); no $1 = the config itself
   if [ -n "$1" ]; then
-    hyprctl eval "local t = {}
-      for k, v in pairs(BArch.monitors['$MON']) do t[k] = v end
-      for k, v in pairs(BArch.monitor_overrides['$MON'] or {}) do t[k] = v end
-      t.mode = '$1'
+    hyprctl eval "local t = BArch.monitor_config('$MON')
+      t.disabled = false
+      t.${2:-mode} = '$1'
       hl.monitor(t)"
   else
     hyprctl eval "BArch.apply_monitor('$MON')"
@@ -136,6 +141,44 @@ wait_rate() {
     [ -n "$r" ] && [ "$r" -ge "$1" ] && return 0
   done
   return 1
+}
+
+# the HDR metadata the GPU is sending to the AW: "yes", "no", or nothing when it cannot be read
+hdr_sent() {
+  local id
+  id=$(cat /sys/class/drm/card*-"$MON"/connector_id 2>/dev/null | head -n 1)
+  [ -n "$id" ] || return 0
+  drm_info -j 2>/dev/null | jq -r --argjson id "$id" '[.. | objects | select(has("connectors")) | .connectors[]
+      | select(.id == $id) | .properties.HDR_OUTPUT_METADATA | select(. != null)
+      | if (.data.eotf // 0) == 2 then "yes" else "no" end][0] // empty'
+}
+
+# poll while the metadata is missing (it goes with the first frames), 3 s at most; true = not missing
+hdr_ok() {
+  for _ in $(seq 6); do
+    [ "$(hdr_sent)" = "no" ] || return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# HDR on in the config but no metadata on the wire: SDR and back
+hdr_signal() {
+  hyprctl eval "error('CM=' .. tostring(BArch.monitor_config('$MON').cm))" 2>&1 | grep -q 'CM=hdr' || return 0
+  hdr_ok && return 0
+  drm_failed && give_up "before sending the HDR metadata again"
+  logger -t hdr-kick "$MON is in HDR but gets no HDR metadata (washed out); SDR and back"
+  aw srgb cm >/dev/null
+  sleep 2
+  aw "" >/dev/null
+  sleep 1
+  if hdr_ok; then
+    logger -t hdr-kick "$MON gets its HDR metadata again"
+  else
+    logger -t hdr-kick "$MON still gets no HDR metadata"
+    barch notify "Display" "The main monitor came back without its HDR signal (washed out). Turn it off and on." \
+      --critical --app "hdr-kick" >/dev/null 2>&1
+  fi
 }
 
 dpms_on() {  # $1 = output: present in `hyprctl monitors` with dpms on
@@ -178,7 +221,7 @@ else
   aw ""
 fi
 
-[ -n "$want" ] || exit 0
+[ -n "$want" ] || { hdr_signal; exit 0; }
 wait_rate "$want" 4
 got=$(refresh_now)
 if [ -n "$got" ] && [ "$got" -lt "$want" ]; then
@@ -205,3 +248,4 @@ if [ -n "$got" ] && [ "$got" -lt "$want" ]; then
   fi
   logger -t hdr-kick "$MON back at $got Hz after reconnecting"
 fi
+hdr_signal
