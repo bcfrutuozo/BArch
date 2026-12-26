@@ -83,6 +83,11 @@ The main pieces:
   unlocks the GNOME keyring (`pam_gnome_keyring`): with autologin nothing else does, so apps that
   need a secret at startup are held until then with `keyring-wait` (Nextcloud: drop-in in `systemd/`)
   instead of asking for the keyring password at every login.
+  On **Windows** the same `LockScreen.qml` is the screensaver (`barch-saver`, `control/src/saver`), on every monitor after five
+  minutes: Windows lets nothing take its lock screen's place, so a key or the mouse ends ours and Windows asks for the password on its own,
+  which shows the photo of the moment. The day, the weather, Claude's sessions and the music show their word only (the mouse that
+  would open them ends it), and after 30 s only the dim clock is left. Ctrl+Alt+L (**BArch Lock** in the Start menu) starts it at once; Win+L goes straight to Windows' own.
+  Windows gives five seconds after it starts in which it ends without the password.
   To look at it without locking: `lock/preview.sh` (a normal window with its own Shell ID).
 - **Panels** (`theme/Popups.qml`, `theme/PanelAnim.qml`): one open at a time; a click outside closes it, and so do ten
   seconds without using it (pointer over it and not still, or typing in it), so none is left open.
@@ -179,6 +184,9 @@ The main pieces:
   `scripts/build-ups-driver.sh` builds it (pinned) into `~/.local/share/barch/nut` until `/usr/lib/nut/ragtech` exists. Read
   only (BArch Control has the whole of it, `barch center ups`): without `allow_shutdown`, never passed, the driver refuses to switch the UPS off. The port needs
   `/etc/udev/rules.d/70-barch-ups.rules` (`system/`). Nothing shuts the PC down by itself yet: a notification says the charge is ending.
+  On **Windows** `barch-reportd` runs the same `agent/ups.py`, which asks the UPS through `agent/ups_win.py` (NUT's driver does not build there; only its two
+  read requests are in the code): the same icon in the tray (`barch-inbox`), the same notifications, BArch Control's House › UPS, and the
+  `ups.*` metrics in the collector, a sample a minute. `barch ups status` works there too. The list of power cuts is each system's own.
 - **iPhone** (`iphone/`, `barch iphone`): what Windows' Phone Link does, through
   [BlueFerry](https://github.com/erikwb/blueferry) (`blueferry.service`; packages from its GitHub release, pinned in
   `install.sh`). While the phone is connected the bar shows its icon in the color of the battery (a notification at 20%, once per

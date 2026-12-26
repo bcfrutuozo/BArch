@@ -82,6 +82,11 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
   Display 4101 recoveries in the System log, so a crash shows next to the clock it ran at), one average a minute (with
   minimum and maximum) to the collector. History draws them under "GPU clock", "GPU clock, peaks" and "GPU driver errors". The collector's events come back as Windows
   notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
+  It also runs `agent/ups.py serve`, the UPS (`docs/bar.md`, UPS), and says its events; the page is `quickshell/center/UpsPage.qml`, in House here.
+- `src/saver/`, `qml/saver/` (`barch-saver`, Windows): the Linux lock screen (`quickshell/lock/LockScreen.qml`, its shaders and all) as the
+  screensaver (`docs/bar.md`, Lock screen). `Main.qml` is its `ctl`, what `Lock.qml` is on Linux: a property `LockScreen.qml` starts to use goes in both.
+  It only draws: it never asks for a password. `barch-saver --on` makes it Windows' screensaver (once; `--off` undoes it), `--lock` starts it,
+  `--grab out.png [--rest]` takes a picture. Windows runs the copy named `barch-saver.scr`.
 - `src/perf/`: every game's frames and what it takes of the machine, recorded by `barch-lightsd` in a thread of its own
   ([docs/performance.md](../docs/performance.md)); `barch-perf` does it in a terminal. `tests/test_perf.cpp`. The pages are in
   `qml/performance`, told by `agent/perf.py`.
@@ -139,7 +144,7 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
   queue, the library albums to decide, the dub jobs in review; and the Scimitar's battery from `mouse.json`, one thing
   to do at 20% or under, always in the menu, with a warning at 20% and at 10% once each per discharge.
   The mouse also has its own icon while it answers, in the color of its battery as in the bar (faded asleep, a bolt on the cable;
-  a click opens the Keys page). The total on the accent over inbox-arrow-down, only while
+  a click opens the Keys page), and so has the UPS (`upsicon.h`; a click opens House › UPS). The total on the accent over inbox-arrow-down, only while
   there is something; the tooltip lists each source, a click opens BArch Control on the first one with something (the
   menu on any), and a notification says what grew. Every two minutes with `music.json` and `video.json` (read each
   time); `inbox.h` is the counting, covered by `tests/test_inbox.cpp`. The first run registers it at logon (**Start

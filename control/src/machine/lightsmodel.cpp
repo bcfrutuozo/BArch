@@ -200,6 +200,9 @@ void Lights::setControl(bool v) {
 // from the Run key, not elevated: everything but the memory
 void Lights::startService() {
 #ifdef Q_OS_WIN
+    // a Control tried from the build's folder must not take the task from the installed one (dist): with no Qt beside it, the
+    // service would not even start at the next logon
+    if (!QFile::exists(QCoreApplication::applicationDirPath() + "/Qt6Core.dll")) return;
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/barch-lightsd.exe");
     if (taskReady(exe) || registerTask(exe)) {
         QSettings(kRunKey, QSettings::NativeFormat).remove("BArchLights");
