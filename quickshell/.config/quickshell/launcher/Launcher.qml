@@ -11,7 +11,7 @@
 //   ? ...    pesquisa na web (ou abre o endereço, se for um link).
 //   a ...    fala com o Claude (barch agent ask): Enter abre uma conversa nova no ~/BArch já com o
 //            texto; Shift+Enter continua a última conversa de lá.
-//   b ...    papéis de parede (as cenas de ~/Pictures/Wallpapers, wallpaper/Wallpapers.qml); Enter
+//   b ...    papéis de parede (as fotos de ~/Pictures/Wallpapers, wallpaper/Wallpapers.qml); Enter
 //            pergunta onde aplicar (desktop e lock, só desktop, só lock), Shift+Enter aplica nos dois.
 //   = ...    calculadora qalc (unidades e conversões: "= 5 km to mi"); Enter copia.
 //   > ...    roda um comando; Shift+Enter roda no terminal e mantém aberto.

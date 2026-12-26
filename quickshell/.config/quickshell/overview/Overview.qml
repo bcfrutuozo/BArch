@@ -208,7 +208,7 @@ Scope {
                             Image {
                                 anchors.fill: parent
                                 anchors.margins: 1
-                                source: "file://" + Wallpapers.path(tile.monName)   // o mesmo que o fundo do monitor
+                                source: Wallpapers.desktop === "" ? "" : "file://" + Wallpapers.path(tile.monName)   // o mesmo que o fundo do monitor
                                 fillMode: Image.PreserveAspectCrop
                                 sourceSize: Qt.size(width * 2, height * 2)
                                 asynchronous: true

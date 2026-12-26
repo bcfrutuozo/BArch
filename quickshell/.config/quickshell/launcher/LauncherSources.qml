@@ -396,15 +396,19 @@ Scope {
             ]
         }
         if (Wallpapers.scenes.length === 0)
-            return [{ kind: "info", title: "No Wallpapers Found", subtitle: "tools/make_wallpapers.py ~/Pictures/Wallpapers", glyph: 0xF0E09 }]
+            return [{ kind: "info", title: Wallpapers.rendering ? "Preparing the Wallpapers…" : "No Wallpapers Found", subtitle: "tools/make_wallpapers.py ~/Pictures/Wallpapers", glyph: 0xF0E09 }]
         const out = []
-        if (!Wallpapers.available)
-            out.push({ kind: "info", title: (Wallpapers.rendering ? "Rendering the " : "No ") + Theme.flavorLabel(Wallpapers.palette) + " set"
-                       + (Wallpapers.rendering ? "…" : ""), subtitle: "Showing " + Theme.flavorLabel(Wallpapers.used) + " meanwhile", glyph: 0xF0E09 })
+        const every = "All of them, a new one every " + Wallpapers.catalog.minutes + " minutes"
+        if (!q || (every + " rotate").toLowerCase().includes(q)) {
+            const used = Wallpapers.usedIn("rotate")
+            out.push({ kind: "wall", title: every, subtitle: "Five by night, five by day" + (used ? "  ·  " + used : ""),
+                       scene: "rotate", thumb: Wallpapers.thumb(Wallpapers.desktop), active: used !== "" })
+        }
         for (const sc of Wallpapers.scenes) {
-            if (q && !(sc.label + " " + sc.id + " " + sc.description).toLowerCase().includes(q)) continue
+            const when = sc.side === "dark" ? "By night" : "By day"
+            if (q && !(sc.label + " " + sc.id + " " + sc.description + " " + when).toLowerCase().includes(q)) continue
             const used = Wallpapers.usedIn(sc.id)
-            out.push({ kind: "wall", title: sc.label, subtitle: sc.description + (used ? "  ·  " + used : ""),
+            out.push({ kind: "wall", title: sc.label, subtitle: when + "  ·  " + sc.description + (used ? "  ·  " + used : ""),
                        scene: sc.id, thumb: Wallpapers.thumb(sc.id), active: used !== "" })
         }
         return out

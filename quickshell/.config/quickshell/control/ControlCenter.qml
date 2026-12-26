@@ -502,9 +502,9 @@ Item {
                     Tile {
                         icon: root.glyph(0xF0E09)   // wallpaper
                         label: "Wallpaper"
-                        sublabel: (Wallpapers.desktop === Wallpapers.lock ? Wallpapers.label(Wallpapers.desktop)
-                                : Wallpapers.label(Wallpapers.desktop) + "  ·  Lock screen: " + Wallpapers.label(Wallpapers.lock))
-                                + (Wallpapers.rendering ? "  ·  rendering " + Theme.flavorLabel(Wallpapers.renderingPalette) + "…" : "")
+                        sublabel: Wallpapers.label(Wallpapers.desktop)
+                                + (Wallpapers.rotating ? "  ·  in turn, " + Wallpapers.catalog.minutes + " min each" : "")
+                                + (Wallpapers.desktop !== Wallpapers.lock ? "  ·  Lock screen: " + Wallpapers.label(Wallpapers.lock) : "")
                         onClicked: root.chooseWallpaper()
                     }
                 }

@@ -36,6 +36,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pam
 import Quickshell.Services.Mpris
+import "pick.js" as Pick
 
 Scope {
     id: root
@@ -77,23 +78,26 @@ Scope {
     }
     readonly property bool dark: theme.dark
 
-    // ================= wallpaper (the bar's wallpaper.json, see wallpaper/Wallpapers.qml) =================
-    // folder: ~/Pictures/Wallpapers/<palette>/<scene>/; the palette is the one in theme.json, falling
-    // back to the default of its side (dracula / latte, the pair install.sh renders) if it has no folder
-    readonly property string palette: theme.flavor || (dark ? "dracula" : "latte")
-    readonly property string fallbackPalette: dark ? "dracula" : "latte"
-    property string scene: "mountains"
+    // ================= wallpaper (the bar's wallpaper/Wallpapers.qml: the same files, the same rule) =================
+    property var catalog: ({ minutes: 30, scenes: [] })
+    property var choice: Pick.choices("{}")
+    readonly property string scene: Pick.scene(catalog, choice.lock[dark ? "dark" : "light"], dark, now.getTime())
+    FileView {
+        path: root.home + "/Pictures/Wallpapers/scenes.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try { root.catalog = JSON.parse(text()) }
+            catch (e) { console.warn("lock: invalid scenes.json:", e) }
+        }
+    }
     FileView {
         path: root.home + "/.local/state/quickshell/wallpaper.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: {
-            try {
-                const w = JSON.parse(text())
-                if (typeof w.lock === "string" && w.lock !== "") root.scene = w.lock
-            } catch (e) { console.warn("lock: invalid wallpaper.json:", e) }
-        }
+        onLoaded: root.choice = Pick.choices(text())
     }
     readonly property color fg: theme.colors.text
     readonly property color dim: Qt.alpha(fg, dark ? 0.65 : 0.72)

@@ -118,8 +118,8 @@ about this Arch: `linux: true` in `Main.qml`, neither built nor shown on Windows
   light, `cursors/ice` (white, black edge) while dark, written to `HKCU\Control Panel\Cursors`, as `apps-theme` does on
   Linux. And the palette of that mode on Windows (`winlook.h`): the accent and its shades, Windows Terminal's "BArch Dark" and
   "BArch Light" (a fragment under `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\BArch`) and the wallpaper on each
-  monitor and on the lock screen (wallpaper.json's `lock` scene, WinRT's `LockScreen`), so both turn with the mode,
-  drawing a palette's scenes first when it has none; `barch-theme apply` has the running one read the choice
+  monitor and on the lock screen (wallpaper.json's `lock` choice, WinRT's `LockScreen`), so both turn with the mode
+  and, when all of the photos take turns, every half hour (`scenepick.h`); `barch-theme apply` has the running one read the choice
   again (`docs/theme.md`). The choice is made in the **Look** section (`qml/ThemePage.qml`, `qml/WallpaperPage.qml`,
   `src/machine/lookmodel.*`).
 - `src/claudetray/` (`barch-claude`, Windows, Qt Quick and a Widgets tray icon): the Claude plan's usage, the

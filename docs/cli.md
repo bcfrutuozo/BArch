@@ -11,8 +11,9 @@ barch theme light|dark|auto|status   barch theme dark|light <palette>   barch th
 barch theme edit [<palette>]       # the palette editor (own window), live preview on the whole desktop
 barch theme from-image <image> [--id ID] [--label NAME] [--dark|--light]   # a palette from a picture → editor
 barch theme delete|export <palette>
-barch wallpaper list|status        barch wallpaper <scene> [--lock|--desktop]   # both by default
-barch wallpaper render [<palette>|all]   # the scenes in a palette's colors (automatic when pinned)
+barch wallpaper list|status        barch wallpaper <photo> [--lock|--desktop]   # stays, in its own mode (night or day); both by default
+barch wallpaper rotate [--night|--day]   # all of a mode's photos in turn, half an hour each
+barch wallpaper render             # makes the files that are missing (the bar does it at each start)
 barch hypr [edit] [<page>]         # Control's Hyprland section (every option of the installed version, monitors, binds…)
 barch hypr get|set|reset|list|status [<option>] [<value>]   # the same file from a shell (see apps.md)
 barch center [<page>]              # Control's System section: GPU, services, timers, failures, agent, snapshots, journal (nas, firewalls: its House section)

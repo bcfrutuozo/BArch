@@ -90,30 +90,34 @@ theme_from_image() {
 }
 
 cmd_wallpaper() {
-  local scene="" target=both
+  local usage="wallpaper list|status|render | wallpaper <photo> [--lock|--desktop] | wallpaper rotate [--night|--day] [--lock|--desktop]"
+  local scene="" target=both side=""
   for a in "$@"; do
     case $a in
       --lock) target=lock ;;
       --desktop) target=desktop ;;
-      -*) usage_error "wallpaper list|status|<scene> [--lock|--desktop]" ;;
-      *) if [[ $scene == render ]]; then set -- render "$a"; elif [[ -n $scene ]]; then usage_error "one scene at a time"; else scene=$a; fi ;;
+      --night | --day) side=${a#-} ;;
+      -*) usage_error "$usage" ;;
+      *) if [[ -n $scene ]]; then usage_error "one wallpaper at a time"; else scene=$a; fi ;;
     esac
   done
+  [[ -z $side || $scene == rotate ]] || usage_error "$usage"
+  local now='"desktop: \(.desktop), lock screen: \(.lock)" + (if .rotating then " (all in turn, \(.minutes) min each)" else "" end)'
   case $scene in
     list)
       ipc wallpaper list
-      show "$OUT" '.scenes[] | "\(.id)\t\(.label)\t\(.description)"' ;;
+      show "$OUT" '.scenes[] | "\(.id)\t\(if .side == "dark" then "night" else "day" end)\t\(.label)\t\(.description)"' ;;
     status | '')
       ipc wallpaper status
-      show "$OUT" '"desktop: \(.desktop), lock screen: \(.lock), palette: \(.used)"
-                   + (if .available then "" else " (no \(.palette) set yet)" end)
-                   + (if .rendering != "" then ", rendering \(.rendering)" else "" end)' ;;
+      show "$OUT" "$now"' + "\nby night: \(.choice.desktop.dark), by day: \(.choice.desktop.light)"
+                   + (if .choice.lock != .choice.desktop then "\nlock screen by night: \(.choice.lock.dark), by day: \(.choice.lock.light)" else "" end)
+                   + (if .rendering then "\npreparing the photos" else "" end)' ;;
     render)
-      ipc wallpaper render "${2:-}"
-      show "$OUT" '"rendering: \(.rendering) (palettes ready: \(.palettes | join(", ")))"' ;;
+      ipc wallpaper render
+      show "$OUT" '"preparing the photos that are missing or old"' ;;
     *)
-      ipc wallpaper set "$scene" "$target"
-      show "$OUT" '"desktop: \(.desktop), lock screen: \(.lock)"' ;;
+      ipc wallpaper set "$scene$side" "$target"
+      show "$OUT" "$now" ;;
   esac
 }
 

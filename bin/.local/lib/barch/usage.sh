@@ -20,12 +20,12 @@ Desktop (through the bar):
                               a palette from the image's colors, opened in the editor
   theme delete <palette>      remove it from theme/palettes.json (not while pinned)
   theme export <palette>      its JSON (theme/palettes.json entry)
-  wallpaper list|status       the scenes in ~/Pictures/Wallpapers, which is on the desktop and the lock
-  wallpaper <scene> [--lock|--desktop]
-                              use a scene (both by default; a lock-only choice stays until changed)
-  wallpaper render [<palette>|all]
-                              draw the scenes in a palette's colors (the bar does it on its own the
-                              first time a palette is pinned); default: the palette in use
+  wallpaper list|status       the photos (five by night, five by day), what is on the desktop and the lock
+  wallpaper <photo> [--lock|--desktop]
+                              keep one photo in its mode (desktop and lock screen by default)
+  wallpaper rotate [--night|--day] [--lock|--desktop]
+                              all of a mode's photos in turn, half an hour each (both modes by default)
+  wallpaper render            make what is missing in ~/Pictures/Wallpapers (the bar does it at each start)
   hypr [edit] [<page>]        BArch Control's Hyprland section: every option of the installed
                               version, monitors, binds, animations, rules, devices, startup; page:
                               a section (general, decoration, input…) or monitors|binds|animations|

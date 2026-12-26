@@ -12,6 +12,7 @@
 //   barch-theme [light|dark|auto]      with one already running, tells it the choice
 //   barch-theme apply                  with one already running, has it read the palette and wallpaper choice again
 #include "palette.h"
+#include "scenepick.h"
 #include "schedule.h"
 #include "traykeep.h"
 #include "update.h"
@@ -30,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -50,7 +52,7 @@ namespace {
 enum Choice : UINT { None = 0, Light = 1, Dark = 2, Auto = 3 };
 constexpr UINT kStartup = 10, kQuit = 11, kUpdate = 12;
 constexpr UINT kTray = WM_APP + 1, kChoose = WM_APP + 2, kChecked = WM_APP + 3, kApply = WM_APP + 4, kRendered = WM_APP + 5;
-constexpr UINT_PTR kTimer = 1;
+constexpr UINT_PTR kTimer = 1, kTurn = 2;        // the next mode, the next wallpaper in turn
 constexpr const wchar_t *kClass = L"BArchTheme";
 constexpr const wchar_t *kPersonalize = LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)";
 constexpr const wchar_t *kRun = LR"(Software\Microsoft\Windows\CurrentVersion\Run)";
@@ -238,20 +240,20 @@ void writeTerminal(const std::string &palettes, const std::string &flavors) {
     std::ofstream(dir / "barch.json", std::ios::binary | std::ios::trunc) << json;
 }
 
-// the wallpaper: the scene chosen (wallpaper.json's "desktop", the file the bar keeps on Linux) in the colors of the
-// mode's palette, from ~/Pictures/Wallpapers as tools/make_wallpapers.py draws it; primary.png on a landscape monitor,
-// secondary.png on a portrait one. A palette not drawn yet is drawn in the background first (a minute or so).
+// the wallpaper: the photo of the mode (scenepick.h: the one chosen, or all of them in turn), from ~/Pictures/Wallpapers
+// as tools/make_wallpapers.py puts them there; primary.png on a landscape monitor, secondary.png on a portrait one. That
+// script runs once at each start (it does nothing when all is there) and again when a file is missing.
 HANDLE renderer = nullptr, rendererWait = nullptr;
-std::set<std::string> renderFailed;     // drawn once and still missing: not tried again until the next start
+bool prepared = false;                  // it ran since this program started: not again for a file still missing
 
-void render(const std::string &name) {
-    if (renderer || renderFailed.count(name)) return;
+void prepare() {
+    if (renderer || prepared) return;
     const auto repo = update::script().parent_path().parent_path();
     wchar_t python[MAX_PATH]{};
     if (repo.empty() || !SearchPathW(nullptr, L"python.exe", nullptr, MAX_PATH, python, nullptr)) return;
     const auto out = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers";
     std::wstring cmd = L"\"" + std::wstring(python) + L"\" \"" + (repo / "tools" / "make_wallpapers.py").wstring() + L"\" \"" +
-                       out.wstring() + L"\" -p " + std::filesystem::path(name).wstring();
+                       out.wstring() + L"\"";
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
@@ -259,13 +261,13 @@ void render(const std::string &name) {
         return;
     CloseHandle(pi.hThread);
     renderer = pi.hProcess;
-    renderFailed.insert(name);          // cleared below if the files are there afterwards
+    prepared = true;
     RegisterWaitForSingleObject(&rendererWait, renderer,
                                 [](PVOID, BOOLEAN) { PostMessageW(window, kRendered, 0, 0); }, nullptr, INFINITE,
                                 WT_EXECUTEONLYONCE);
 }
 
-// the lock screen: wallpaper.json's "lock" scene (the desktop's when it has none, as on Linux) in the same palette,
+// the lock screen: wallpaper.json's "lock" choice, by the same rule,
 // the full primary.png (Windows blurs it itself behind the sign-in; the small *-lock.png are the Linux lock's).
 // WinRT's LockScreen, on a thread of its own (its calls block), and only when the file changed.
 std::wstring lockSet;               // the file last given to the lock screen
@@ -285,20 +287,19 @@ void writeLock(const std::filesystem::path &file) {
     }).detach();
 }
 
-std::string sceneOf(const std::string &json, const char *key, const std::string &fallback) {
-    const std::string s = palette::value(json, key);
-    return s.empty() || s.find_first_of("/\\.") != std::string::npos ? fallback : s;
-}
-
-void writeWallpaper(const std::string &palettes, const std::string &flavors, bool dark) {
-    const std::string name = palette::flavor(palettes, flavors, dark);
-    const std::string picked = readAll(statePath().parent_path() / "wallpaper.json");
-    const std::string scene = sceneOf(picked, "desktop", "mountains");
-    const auto dir = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers" / name / scene;
+void writeWallpaper(bool dark) {
+    const auto all = knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers";
+    prepare();
+    const auto catalog = scenepick::parse(readAll(all / "scenes.json"));
+    const std::string choices = readAll(statePath().parent_path() / "wallpaper.json");
+    const int64_t now = std::time(nullptr);
+    SetTimer(window, kTurn, scenepick::untilNext(catalog, now) + 500, nullptr);
+    const std::string scene = scenepick::scene(catalog, choices, "desktop", dark, now);
+    if (scene.empty()) return;          // nothing there yet: kRendered comes back here
+    const auto dir = all / scene;
     std::error_code e;
-    if (!std::filesystem::exists(dir / "primary.png", e)) return render(name);
-    renderFailed.erase(name);
-    const auto lock = dir.parent_path() / sceneOf(picked, "lock", scene) / "primary.png";
+    if (!std::filesystem::exists(dir / "primary.png", e)) return;
+    const auto lock = all / scenepick::scene(catalog, choices, "lock", dark, now) / "primary.png";
     if (std::filesystem::exists(lock, e)) writeLock(lock);
     IDesktopWallpaper *w = nullptr;
     if (FAILED(CoCreateInstance(CLSID_DesktopWallpaper, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&w)))) return;
@@ -337,13 +338,8 @@ void applyLook() {
         const bool dark = !lightValue(L"AppsUseLightTheme");
         writeAccent(palettes, flavors, dark);
         writeTerminal(palettes, flavors);
-        writeWallpaper(palettes, flavors, dark);
-        // the other side's palette drawn ahead, so the turn of the mode finds its wallpapers ready
-        const std::string other = palette::flavor(palettes, flavors, !dark);
-        std::error_code e;
-        if (!std::filesystem::exists(knownFolder(FOLDERID_Profile) / "Pictures" / "Wallpapers" / other / "scenes.json", e))
-            render(other);
     }
+    writeWallpaper(!lightValue(L"AppsUseLightTheme"));
     busy = false;
 }
 
@@ -789,12 +785,17 @@ LRESULT CALLBACK onMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_TIMER:
         if (w == kTimer) applyAuto(false);
+        if (w == kTurn) writeWallpaper(!lightValue(L"AppsUseLightTheme"));
         return 0;
     case WM_TIMECHANGE:
         applyAuto(false);
+        writeWallpaper(!lightValue(L"AppsUseLightTheme"));
         return 0;
     case WM_POWERBROADCAST:
-        if (w == PBT_APMRESUMEAUTOMATIC) applyAuto(false);
+        if (w == PBT_APMRESUMEAUTOMATIC) {
+            applyAuto(false);
+            writeWallpaper(!lightValue(L"AppsUseLightTheme"));
+        }
         return TRUE;
     case WM_WTSSESSION_CHANGE:
         if (w == WTS_SESSION_UNLOCK) applyAuto(false);

@@ -1,6 +1,8 @@
 #include "lookmodel.h"
+#include "scenepick.h"
 
 #include <QColor>
+#include <QDateTime>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -79,34 +81,34 @@ void Looks::load() {
     m_darkPick = pick("dark", "dracula");
     m_lightPick = pick("light", "latte");
     m_dark = readJson(stateDir() + "/theme.json").value("dark").toBool(true);
-    m_scene = readJson(stateDir() + "/wallpaper.json").value("desktop").toString("mountains");
 
-    // the catalog of scenes and which of them this palette has drawn
-    const QString pal = current();
-    const QJsonArray catalog = readJson(wallpapers() + "/scenes.json").value("scenes").toArray();
-    const QJsonArray ready = readJson(wallpapers() + "/" + pal + "/scenes.json").value("scenes").toArray();
-    m_drawn = !ready.isEmpty();
+    // the photos of each mode and what each mode has chosen ("rotate": all of its photos in turn)
     m_scenes.clear();
-    for (const auto &v : catalog) {
+    for (const auto &v : readJson(wallpapers() + "/scenes.json").value("scenes").toArray()) {
         const QJsonObject s = v.toObject();
-        const QString id = s.value("id").toString();
-        // a scene of one side only (rain at night, sunflowers by day): the other side's folder holds its pair
-        const QString only = s.value("only").toString();
-        if (!only.isEmpty() && only != (m_dark ? "dark" : "light")) continue;
-        const QString thumb = wallpapers() + "/" + pal + "/" + id + "/thumb.png";
-        m_scenes.append(QVariantMap{{"id", id}, {"label", s.value("label").toString(id)},
+        const QString id = s.value("id").toString(), side = s.value("side").toString();
+        if (side.isEmpty()) continue;
+        const QString thumb = wallpapers() + "/" + id + "/thumb.png";
+        m_scenes.append(QVariantMap{{"id", id}, {"side", side}, {"label", s.value("label").toString(id)},
                                     {"description", s.value("description").toString()},
-                                    {"thumb", QFile::exists(thumb) ? QUrl::fromLocalFile(thumb).toString() : QString()},
-                                    {"ready", ready.contains(QJsonValue(id))}});
+                                    {"thumb", QFile::exists(thumb) ? QUrl::fromLocalFile(thumb).toString() : QString()}});
     }
+    const QJsonObject desktop = readJson(stateDir() + "/wallpaper.json").value("desktop").toObject();
+    auto chosen = [&](const char *side) {
+        const QString id = desktop.value(side).toString();
+        for (const auto &v : m_scenes)
+            if (v.toMap().value("id") == id && v.toMap().value("side").toString() == side) return id;
+        return QString("rotate");
+    };
+    m_night = chosen("dark");
+    m_day = chosen("light");
     watch();
     emit changed();
 }
 
 void Looks::watch() {
     const QStringList files = {palettesFile(), stateDir() + "/flavors.json", stateDir() + "/theme.json",
-                               stateDir() + "/wallpaper.json", wallpapers() + "/scenes.json",
-                               wallpapers() + "/" + current() + "/scenes.json"};
+                               stateDir() + "/wallpaper.json", wallpapers() + "/scenes.json"};
     const QStringList dirs = {stateDir(), wallpapers()};       // for files that do not exist yet
     if (!m_watcher.files().isEmpty()) m_watcher.removePaths(m_watcher.files());
     if (!m_watcher.directories().isEmpty()) m_watcher.removePaths(m_watcher.directories());
@@ -137,14 +139,28 @@ void Looks::pin(const QString &id) {
     load();
 }
 
-void Looks::setScene(const QString &id) {
+QString Looks::showing(bool dark) const {
+    auto text = [](const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll().toStdString() : std::string();
+    };
+    return QString::fromStdString(scenepick::scene(scenepick::parse(text(wallpapers() + "/scenes.json")),
+                                                   text(stateDir() + "/wallpaper.json"), "desktop", dark,
+                                                   QDateTime::currentSecsSinceEpoch()));
+}
+
+void Looks::setScene(bool dark, const QString &id) {
 #ifdef Q_OS_WIN
     QJsonObject w = readJson(stateDir() + "/wallpaper.json");
-    w["desktop"] = id;
-    w["lock"] = id;
+    for (const char *target : {"desktop", "lock"}) {
+        QJsonObject t = w[QLatin1String(target)].toObject();
+        t[QLatin1String(dark ? "dark" : "light")] = id;
+        w[QLatin1String(target)] = t;
+    }
     if (writeJson(stateDir() + "/wallpaper.json", w)) paint();
 #else
-    QProcess::startDetached("barch", {"wallpaper", id});
+    QProcess::startDetached("barch", id == "rotate" ? QStringList{"wallpaper", "rotate", dark ? "--night" : "--day"}
+                                                    : QStringList{"wallpaper", id});
 #endif
     load();
 }

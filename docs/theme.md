@@ -1,6 +1,6 @@
 # Theme and wallpapers
 
-One theme for everything: the palettes, what is generated from them, and the wallpapers drawn in their colors.
+One theme for everything: the palettes, what is generated from them, and the wallpapers.
 
 `quickshell/.config/quickshell/theme/palettes.json` holds the palettes and `theme/Theme.qml`
 derives everything from them. A palette is ten tones (`crust`, `base`, `surface`, `overlay`,
@@ -31,8 +31,8 @@ accent on base, crust on accent, the three state colors), a sample (bar island, 
 sixteen terminal colors, a focused border) and the window itself painted with the draft. Every
 change goes to the bar as `theme preview`, so the bar, the Hyprland borders, GTK and the lock
 show the draft live (a light draft is shown even in Dark mode); **Save** writes it through the
-bar (`theme save`, the bar is the only writer of `palettes.json`), pins it on its side and
-renders its wallpapers in the background; **Close** puts everything back. **From an image…**
+bar (`theme save`, the bar is the only writer of `palettes.json`) and pins it on its
+side; **Close** puts everything back. **From an image…**
 (also `barch theme from-image photo.jpg --id praia`) runs `tools/palette_from_image.py`: the
 picture's dominant colors become the background ramp, the most present saturated color the
 accent, the nearest hues the green / yellow / red, each pushed to the minimum contrast, and the
@@ -74,48 +74,50 @@ repaints the bar, the borders, the lock and the open GTK apps at once; terminals
 apps already open keep their colors until reopened. `theme-auto` switches the Hyprland theme,
 the apps (`apps-theme`: GTK theme, Papirus icons, cursor: Bibata Modern Classic, black with a white edge, when light
 and Bibata Modern Ice, white with a black edge, when dark, from `bibata-cursor-theme-bin`; Windows gets the same pair
-from `barch-theme`, `control/cursors`); the wallpapers are drawn in the colors
-of the palette in use (see [Wallpapers](#wallpapers)). Generated files inside the repo are git-ignored.
+from `barch-theme`, `control/cursors`). The wallpapers follow only the mode (see [Wallpapers](#wallpapers)). Generated files inside the repo are git-ignored.
 
 **On Windows** the same choice paints what Windows lets be painted: `barch-theme` (`control/`) takes the pinned palette
 of the mode in use to the accent color (taskbar, Start, title bars, every app's accent; automatic accent off), to
 Windows Terminal (the schemes "BArch Dark" and "BArch Light" in a fragment of their own, the profiles' `colorScheme`
-following the Windows mode), to the wallpaper (the same scenes, `make_wallpapers.py` run there with numpy and Pillow
+following the Windows mode), to the wallpaper (the same photos, `make_wallpapers.py` run there with numpy and Pillow
 from pip, `primary.png` on landscape monitors and `secondary.png` on portrait ones) and to the BArch apps. BArch
-Control's **Look** section picks them: **Theme** pins a palette on its side, **Wallpaper** the desktop's scene (the
-same `flavors.json` and `wallpaper.json`; on Linux it goes through `barch theme` and `barch wallpaper`). A palette's
-wallpapers are drawn in the background the first time it is pinned, the other side's ahead of the turn. Explorer,
+Control's **Look** section picks them: **Theme** pins a palette on its side, **Wallpaper** each mode's photo (the
+same `flavors.json` and `wallpaper.json`; on Linux it goes through `barch theme` and `barch wallpaper`). Explorer,
 menus and classic windows keep Windows' own light or dark: recoloring them would take patched system themes.
 
 ## Wallpapers
 
-The bar draws them, so on the way in (until it is up) and on the way out (once it is gone) there is none: Hyprland's own
-wallpapers, logo and splash are off (`misc` in `hypr/conf/look.lua`) and the screen is black, from which the first image
-fades in.
+Ten photos (since 2026-12-25; before, scenes drawn in the colors of each palette), five for each mode, graded like in a
+darkroom: light, split toning, a little film grain. Some are two pictures in one scene.
 
-**Wallpapers** on every monitor (a background layer, no hyprpaper), drawn by
-`tools/make_wallpapers.py` in the colors of every palette of the theme: it reads the palettes
-from `theme/palettes.json` and derives sky, light, water, trees and so on from their ten tones, so
-a dark palette renders the night (moon, stars) and a light one the day (sun). Twenty-three scenes
-(Mountains, Waves, Dunes, Forest, City, Aurora, Lake, Hills, Clouds, Mesa, Retro, Polygons, Mesh,
-Nebula, Bokeh, Contours, and the less minimal Sumi-e (ink-wash mountains on paper), Papercut
-(layered paper hills with soft shadows), Pixel (a 320x180 pixel-art valley with ordered dithering,
-in 12 px blocks at 4K), Lighthouse (its beam at night), Flow field (thousands of lines following
-the wind), plus two of one side only: Rain (drops on a window, city lights behind: dark palettes)
-and Sunflowers (light palettes). Those two are a pair: in a palette of the other side their folder
-holds a copy of the pair, so rain picked at night turns into sunflowers by day and nothing (bar,
-lock screen, Windows) looks for a file that is not there, while the pickers list only the scenes of
-the side in use (`only` and `pair` in the catalog, `SIDES` in the script). Each in `~/Pictures/Wallpapers/<palette>/<scene>/` as `primary.png`
-(main monitor), `secondary.png` (portrait), the small pre-blurred `*-lock.png` copies for the lock
-screen and a `thumb.png`. The bar shows the folder of the palette in use, crossfading when the
-mode or the pinned palette changes; a palette without a folder yet uses Dracula or Latte
-meanwhile and gets rendered in the background the first time it is pinned (about a minute,
-a notification only if it fails; `barch wallpaper render [palette|all]` does it by hand). The launcher's `b `
-mode (also the Wallpaper tile in the Control Center) lists the scenes with thumbnails and marks
-the ones in use; Enter asks where to apply it (desktop and lock screen, desktop only, lock
-screen only), Shift+Enter applies it to both. The choice lives in
-`~/.local/state/quickshell/wallpaper.json` (`barch wallpaper`), which the lock screen watches,
-so the two can differ; a click in BArch Control's Wallpaper page sets both. On Windows `barch-theme` puts the
-`lock` scene on Windows' lock screen too, in the palette of the mode, so it turns with it like the desktop. `make_wallpapers.py ~/Pictures/Wallpapers [-p palette]... [scene...]`
-regenerates them (a new scene is a function in `SCENES`, approved only after a look at it in every palette; a new palette in `palettes.json` is
-enough, and a palette saved in the editor renders its set by itself).
+| Night | Day |
+|---|---|
+| Moon in the mist (`moonmist`) | Forest in the mist (`mistwood`) |
+| Moon over the Alps (`alpsmoon`) | Snow crest (`snowcrest`) |
+| Mountain in the mist (`mistpeak`) | Hillside (`hillside`) |
+| Ember forest (`ember`) | Sea of clouds (`cloudsea`) |
+| Moonlit sea (`moonsea`, Aivazovsky, 1885) | Peak and day Moon (`paledaymoon`) |
+
+**Each mode has its own choice**: all of its photos in turn, a new one every half hour (the default), or one that stays. When
+the mode changes, the other mode's photo of that moment is there at once. Pick it in BArch Control's Wallpaper page
+(Look), the launcher's `b ` mode (also the Control Center's Wallpaper tile; Enter asks for desktop, lock screen or both,
+Shift+Enter does both) or with `barch wallpaper <photo>` and `barch wallpaper rotate [--night|--day]`. It is kept in
+`~/.local/state/quickshell/wallpaper.json`: `{"desktop": {"dark": "ember", "light": "rotate"}, "lock": {...}}`.
+
+Nobody writes down which photo is up: it comes from the clock (half hours since 1970, modulo the mode's photos), by the
+same rule in `quickshell/wallpaper/pick.js` (the bar, and the lock screen through a link) and
+`control/src/themetray/scenepick.h` (BArch Control and Windows; `tests/test_scenepick.cpp`), so the desktop, the lock screen and Windows
+agree and the settings shared with Windows do not change every half hour. Change the two together.
+
+The finished 4K pictures are in the repo, `wallpapers/<photo>/` (`primary.jpg` for the main monitor, `secondary.jpg` for the
+portrait one), with the catalog, `wallpapers/scenes.json` (`side`, and the `minutes` of each turn).
+`tools/make_wallpapers.py ~/Pictures/Wallpapers` adds the grain and makes from them the PNGs in use, the small
+pre-blurred `*-lock.png` of the lock screen and `thumb.png`; the bar and Windows' `barch-theme` run it at each start, and it only makes what is
+missing or older than the repo's. `tools/photo_wallpapers.py [photo...]` is how the pictures were made, needed only
+to change one: it downloads the originals (CC0 photos of Unsplash through Wikimedia Commons, NASA/GSFC/Arizona State
+University's Moon, a public domain painting).
+
+The bar shows them on every monitor (a background layer, no hyprpaper), with a crossfade at each change. On the way in
+(until it is up) and on the way out (once it is gone) there is none: Hyprland's own wallpapers, logo and splash are off
+(`misc` in `hypr/conf/look.lua`) and the screen is black, from which the first image fades in. On Windows `barch-theme`
+puts the `lock` choice on the lock screen too.

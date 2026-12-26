@@ -1,0 +1,1 @@
+../wallpaper/pick.js

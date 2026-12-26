@@ -185,14 +185,12 @@ ShellRoot {
         const pid = slug(idField.text)
         if (!pid) { say("give the palette an id (lowercase letters, digits, -)", true); return }
         if (isNew && palettes[pid]) { say("'" + pid + "' already exists; pick another id or open it", true); return }
-        const existed = !!palettes[pid]
         busy = true
         saveProc.command = ["sh", "-c",
             'out=$(qs ipc call theme save "$1" "$2") || exit 1; echo "$out"; '
             + 'echo "$out" | grep -q \'"ok":true\' || exit 0; '
-            + 'qs ipc call theme previewEnd >/dev/null; qs ipc call theme flavor "$3" "$1" >/dev/null; '
-            + '[ "$4" = 1 ] && barch wallpaper render "$1" >/dev/null 2>&1; exit 0',
-            "sh", pid, JSON.stringify(pal), dark ? "dark" : "light", existed ? "1" : "0"]
+            + 'qs ipc call theme previewEnd >/dev/null; qs ipc call theme flavor "$3" "$1" >/dev/null; exit 0',
+            "sh", pid, JSON.stringify(pal), dark ? "dark" : "light"]
         saveProc.pid = pid
         saveProc.running = true
     }
@@ -207,7 +205,7 @@ ShellRoot {
                     if (!r.ok) { root.say(r.error, true); return }
                     root.id = saveProc.pid; root.isNew = false; root.fromDraft = false
                     root.original = root.clone(root.pal); root.dirty = false
-                    root.say("saved and pinned as the " + (root.dark ? "dark" : "light") + " palette; wallpapers render in the background")
+                    root.say("saved and pinned as the " + (root.dark ? "dark" : "light") + " palette")
                     // a barra fixou a paleta nova: o preview recomeça dela
                     root.preview()
                 } catch (e) { root.say("the bar did not answer", true) }

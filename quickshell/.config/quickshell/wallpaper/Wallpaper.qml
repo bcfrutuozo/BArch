@@ -48,6 +48,7 @@ Scope {
             Layer { id: b }
 
             function load() {
+                if (file === "") return              // no catalog yet
                 const back = shown === a ? b : a
                 pending = back
                 back.source = ""

@@ -1,0 +1,15 @@
+{
+  "minutes": 30,
+  "scenes": [
+    {"id": "moonmist", "label": "Moon in the mist", "description": "The Moon going down behind a forest", "side": "dark"},
+    {"id": "alpsmoon", "label": "Moon over the Alps", "description": "Dusk, clouds in the valley, the Moon on the horizon", "side": "dark"},
+    {"id": "mistpeak", "label": "Mountain in the mist", "description": "Bare trees and a snowy face in the fog", "side": "dark"},
+    {"id": "ember", "label": "Ember forest", "description": "Fog lit by the last sun", "side": "dark"},
+    {"id": "moonsea", "label": "Moonlit sea", "description": "Aivazovsky's night at sea, 1885", "side": "dark"},
+    {"id": "mistwood", "label": "Forest in the mist", "description": "The forest of Moon in the mist, by day", "side": "light"},
+    {"id": "snowcrest", "label": "Snow crest", "description": "Winter ridges above the clouds", "side": "light"},
+    {"id": "hillside", "label": "Hillside", "description": "Pines fading into the fog", "side": "light"},
+    {"id": "cloudsea", "label": "Sea of clouds", "description": "A low sun over the clouds", "side": "light"},
+    {"id": "paledaymoon", "label": "Peak and day Moon", "description": "A pale Moon behind a peak above the clouds", "side": "light"}
+  ]
+}

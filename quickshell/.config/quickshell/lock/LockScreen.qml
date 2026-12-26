@@ -21,28 +21,24 @@ Item {
     readonly property bool ready: shown && wall.status !== Image.Loading
 
     // ---- wallpaper (já desfocado) ----
-    // <paleta>/<cena>/primary-lock.png / secondary-lock.png: 960x540 já com blur (tools/make_wallpapers.py);
-    // a cena vem do wallpaper.json do bar (ctl.scene) e a paleta do theme.json (ctl.palette). Sem a pasta
-    // da paleta, a padrão do lado (ctl.fallbackPalette); sem a versão lock, a imagem grande. Decodificam em poucos ms, síncronas, então o primeiro frame da
-    // superfície já sai com o papel de parede; desfocar o PNG 4K aqui custava ~100 ms e entrava com um
-    // pulo. Sem a versão lock (instalação antiga), cai para a imagem grande.
+    // <scene>/primary-lock.png / secondary-lock.png: 960x540, already blurred (tools/make_wallpapers.py); the scene is
+    // ctl.scene. Decoded in a few ms, synchronously, so the first frame of the surface already has it; blurring the 4K PNG
+    // here cost ~100 ms and came in with a jump. Without the lock version, the big one; without that, the plain color.
     Image {
         id: wall
-        property int attempt: 0            // 0: paleta em uso · 1: paleta padrão · 2: paleta padrão, imagem grande
+        property bool big: false
         readonly property string name: screenRoot.primary ? "primary" : "secondary"
         anchors.fill: parent
-        source: "file://" + ctl.home + "/Pictures/Wallpapers/" + (attempt === 0 ? ctl.palette : ctl.fallbackPalette) + "/"
-                + ctl.scene + "/" + name + (attempt === 2 ? "" : "-lock") + ".png"
+        source: ctl.scene === "" ? "" : "file://" + ctl.home + "/Pictures/Wallpapers/" + ctl.scene + "/" + name + (big ? "" : "-lock") + ".png"
         fillMode: Image.PreserveAspectCrop
         cache: false
         smooth: true
         opacity: screenRoot.ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
-        onStatusChanged: if (status === Image.Error && attempt < 2) { console.warn("lock: wallpaper missing:", source); attempt++ }
+        onStatusChanged: if (status === Image.Error && !big) { console.warn("lock: wallpaper missing:", source); big = true }
         Connections {
             target: ctl
-            function onSceneChanged() { wall.attempt = 0 }
-            function onPaletteChanged() { wall.attempt = 0 }
+            function onSceneChanged() { wall.big = false }
         }
     }
 

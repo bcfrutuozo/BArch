@@ -15,6 +15,28 @@
       "enabled": false,
       "speed": 1,
       "bezier": "default"
+    },
+    "glowangle": {
+      "enabled": false,
+      "speed": 0.8,
+      "bezier": "default"
+    },
+    "layersIn": {
+      "enabled": true,
+      "speed": 3.8,
+      "style": "fade",
+      "bezier": "easeOutQuint"
+    },
+    "layersOut": {
+      "enabled": true,
+      "speed": 0.9,
+      "style": "fade",
+      "bezier": "linear"
+    },
+    "shadowangle": {
+      "enabled": false,
+      "speed": 0.8,
+      "bezier": "default"
     }
   }
 }

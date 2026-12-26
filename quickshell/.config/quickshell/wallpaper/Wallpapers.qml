@@ -1,40 +1,38 @@
 pragma Singleton
 
-// Wallpapers.qml — qual cena de ~/Pictures/Wallpapers vai no desktop e na tela de bloqueio, e qual
-// arquivo dela vai em cada monitor. tools/make_wallpapers.py desenha cada cena nas cores de cada
-// paleta do Theme.qml: <paleta>/<cena>/primary.png (principal, paisagem), secondary.png
-// (vertical), as versões *-lock.png (pequenas, desfocadas, para o lock) e thumb.png (seletor);
-// <paleta>/scenes.json lista as cenas prontas e scenes.json (na raiz) o catálogo e as paletas
-// renderizadas. A pasta usada é a da paleta em uso (Theme.flavor): trocar o modo ou a paleta
-// fixada troca o papel de parede sem script. Uma paleta ainda sem pasta usa a padrão do seu lado
-// (dracula / latte) e é renderizada aqui, em segundo plano, na primeira vez.
+// Wallpapers.qml: which photo is on the desktop and on the lock screen, and its file for each monitor.
+// tools/make_wallpapers.py puts them in ~/Pictures/Wallpapers/<scene>/ (primary.png for the landscape monitor,
+// secondary.png for the portrait one, *-lock.png for the lock screen, thumb.png for the pickers) with scenes.json, the
+// catalog: five for the dark mode, five for the light one. It runs once at each start, and does nothing when all is there.
 //
-// A escolha fica em ~/.local/state/quickshell/wallpaper.json ({"desktop": id, "lock": id}); o lock
-// (quickshell/lock, outro processo) lê o mesmo arquivo, e a paleta pelo theme.json.
-// Seletor: launcher "b " (Launcher.qml) e o bloco Wallpaper da central de controle.
-//   qs ipc call wallpaper status | list | set <cena> <desktop|lock|both> | render [<paleta>|all]
+// Each mode has a choice of its own: one photo, or "rotate", all five in turn (pick.js: by the clock, so the desktop,
+// the lock screen and Windows show the same one without telling each other). It is kept in
+// ~/.local/state/quickshell/wallpaper.json, which the lock (quickshell/lock, another process) reads too.
+// Pickers: BArch Control's Wallpaper page, the launcher's "b " (Launcher.qml), the Control Center's Wallpaper tile.
+//   qs ipc call wallpaper status | list | set <scene|rotate|rotate-night|rotate-day> <desktop|lock|both> | render
 
 pragma ComponentBehavior: Bound
+import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../theme"
+import "pick.js" as Pick
 
 Singleton {
     id: root
 
     readonly property string dir: Quickshell.env("HOME") + "/Pictures/Wallpapers"
     readonly property string stateFile: Quickshell.env("HOME") + "/.local/state/quickshell/wallpaper.json"
-    readonly property var names: ({ "DP-1": "primary" })      // os outros monitores: secondary (retrato)
-    readonly property string defaultScene: "mountains"
+    readonly property var names: ({ "DP-1": "primary" })      // the other monitors: secondary (portrait)
 
-    // ---- paleta ----
-    readonly property string palette: Theme.flavor                               // a em uso
-    readonly property string fallbackPalette: Theme.isDark ? "dracula" : "latte"  // a que o install.sh gera
-    property var catalog: []                // [{ id, label, description }] (scenes.json)
-    property var rendered: []               // paletas com pasta pronta
-    readonly property bool available: rendered.indexOf(palette) >= 0
-    readonly property string used: available ? palette : (rendered.indexOf(fallbackPalette) >= 0 ? fallbackPalette : palette)
-    property var paletteScenes: []          // ids prontos na pasta usada
+    property var catalog: ({ minutes: 30, scenes: [] })       // scenes: [{ id, label, description, side }]
+    readonly property var scenes: Pick.side(catalog.scenes, Theme.isDark).concat(Pick.side(catalog.scenes, !Theme.isDark))   // the mode in use first
+    property var choice: Pick.choices("{}")                   // { desktop: { dark, light }, lock: { dark, light } }
+
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    readonly property string desktop: Pick.scene(catalog, choice.desktop[Theme.isDark ? "dark" : "light"], Theme.isDark, clock.date.getTime())
+    readonly property string lock: Pick.scene(catalog, choice.lock[Theme.isDark ? "dark" : "light"], Theme.isDark, clock.date.getTime())
+    readonly property bool rotating: choice.desktop[Theme.isDark ? "dark" : "light"] === "rotate"
 
     FileView {
         id: catalogView
@@ -45,139 +43,91 @@ Singleton {
         onLoaded: {
             try {
                 const c = JSON.parse(text())
-                if (JSON.stringify(c.scenes || []) !== JSON.stringify(root.catalog)) root.catalog = c.scenes || []
-                if (JSON.stringify(c.palettes || []) !== JSON.stringify(root.rendered)) { root.rendered = c.palettes || []; root.otherRunning = false }
+                // the catalog of before 2026-12-25 has no sides: the generator is about to replace it
+                if ((c.scenes || []).some(s => s.side) && JSON.stringify(c) !== JSON.stringify(root.catalog)) root.catalog = c
             } catch (e) { console.warn("wallpapers: invalid scenes.json:", e) }
         }
     }
-    FileView {
-        id: paletteView
-        path: root.dir + "/" + root.used + "/scenes.json"
-        watchChanges: true
-        printErrors: false
-        onPathChanged: reload()
-        onFileChanged: reload()
-        onLoaded: {
-            try { root.paletteScenes = JSON.parse(text()).scenes || [] }
-            catch (e) { console.warn("wallpapers: invalid", path, e) }
-        }
-        onLoadFailed: root.paletteScenes = []
-    }
-    readonly property var scenes: catalog.filter(s => paletteScenes.indexOf(s.id) >= 0)
-
-    // ---- render em segundo plano da paleta que ainda não tem pasta ----
-    property bool rendering: false
-    property string renderingPalette: ""
-    Process {
-        id: renderProc
-        property string target: ""
-        // o próprio script sai com 75 quando outro gerador já está rodando (trava em <pasta>/.lock)
-        command: ["sh", "-c", 'exec nice -n 10 python3 "$(readlink -f "$HOME/.config/quickshell")/../../../tools/make_wallpapers.py" "$1" $2',
-                  "sh", root.dir, target === "all" ? "--all" : "-p " + target]
-        stdout: StdioCollector {}
-        stderr: StdioCollector { id: renderErr }
-        onExited: code => {
-            root.rendering = false
-            catalogView.reload()
-            // only a failure is notified: the new wallpaper showing up says the rest
-            if (code === 75) {
-                console.log("wallpapers: another make_wallpapers.py is running; waiting for its catalog")
-                root.otherRunning = true
-            }
-            else if (code !== 0) {
-                console.warn("wallpapers: render failed:", renderErr.text)
-                Quickshell.execDetached(["barch", "notify", "Wallpapers", "Rendering " + root.renderingPalette + " failed (see the bar log).", "--app", "Wallpapers"])
-            }
-            root.renderingPalette = ""
-            if (code !== 75) root.ensure()
-        }
-    }
-    property bool otherRunning: false       // um gerador de fora está rodando: espera o catálogo dele
-    function render(target) {
-        if (rendering || target === "draft") return false      // o rascunho do editor não tem pasta nem entra no JSON
-        renderProc.target = target
-        renderingPalette = target
-        rendering = true
-        renderProc.running = true
-        return true
-    }
-    // a paleta em uso sem pasta: manda renderizar (uma vez por vez; o catálogo avisa quando ficar pronta)
-    function ensure() {
-        if (catalog.length === 0) return                   // sem catálogo nenhum, o install ainda não gerou nada
-        // `rendered` lido direto: quando onRenderedChanged chama isto, o binding `available` ainda
-        // pode não ter sido reavaliado (dava false com a paleta já na lista) e cada início da barra
-        // mandava renderizar de novo a paleta em uso
-        // "draft" (preview do editor) não está em palettes.json: o gerador saía com 2, a falha
-        // chamava ensure() de novo e cada volta mandava uma notificação
-        if (palette === "draft" || rendered.indexOf(palette) >= 0 || rendering || otherRunning || !Theme.palettes[palette]) return
-        render(palette)
-    }
-    onPaletteChanged: ensure()
-    onRenderedChanged: ensure()
-
-    // ---- cena de cada lado ----
-    property string desktop: defaultScene
-    property string lock: defaultScene
     FileView {
         path: root.stateFile
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
         onLoaded: {
-            try {
-                const s = JSON.parse(text())
-                if (typeof s.desktop === "string" && s.desktop !== "") root.desktop = s.desktop
-                if (typeof s.lock === "string" && s.lock !== "") root.lock = s.lock
-            } catch (e) { console.warn("wallpapers: invalid wallpaper.json:", e) }
+            const c = Pick.choices(text())
+            if (JSON.stringify(c) !== JSON.stringify(root.choice)) root.choice = c
         }
     }
 
-    function nameFor(screenName) { return names[screenName] || "secondary" }
-    function path(screenName) { return dir + "/" + used + "/" + desktop + "/" + nameFor(screenName) + ".png" }
-    function thumb(scene) { return dir + "/" + used + "/" + scene + "/thumb.png" }
-    function has(id) { return catalog.some(s => s.id === id) }
-    function label(id) {
-        const s = catalog.find(s => s.id === id)
-        return s ? s.label : (id ? id.charAt(0).toUpperCase() + id.slice(1) : "")
+    // ---- the files: made when one is missing or the repo has a newer one (another system may have sent it) ----
+    property bool rendering: false
+    Process {
+        id: renderProc
+        command: ["sh", "-c", 'exec nice -n 10 python3 "$(readlink -f "$HOME/.config/quickshell")/../../../tools/make_wallpapers.py" "$1"', "sh", root.dir]
+        stdout: StdioCollector {}
+        stderr: StdioCollector { id: renderErr }
+        onExited: code => {
+            root.rendering = false
+            catalogView.reload()
+            // only a failure is notified: the wallpaper showing up says the rest (75: another one is running)
+            if (code !== 0 && code !== 75) {
+                console.warn("wallpapers: make_wallpapers.py failed:", renderErr.text)
+                Quickshell.execDetached(["barch", "notify", "Wallpapers", "Preparing the photos failed (see the bar log).", "--app", "Wallpapers"])
+            }
+        }
     }
-    // onde a cena está em uso: "Desktop & Lock Screen", "Desktop", "Lock Screen" ou ""
+    function render() {
+        if (rendering) return false
+        rendering = true
+        renderProc.running = true
+        return true
+    }
+    Component.onCompleted: render()
+
+    function path(screenName) { return desktop === "" ? "" : dir + "/" + desktop + "/" + (names[screenName] || "secondary") + ".png" }
+    function thumb(id) { return dir + "/" + id + "/thumb.png" }
+    function label(id) {
+        if (id.startsWith("rotate")) return "All of them in turn"
+        const s = catalog.scenes.find(s => s.id === id)
+        return s ? s.label : id
+    }
+    // where a photo (or "rotate") is the choice of its mode: "Desktop & Lock Screen", "Desktop", "Lock Screen" or ""
     function usedIn(id) {
-        if (id === desktop && id === lock) return "Desktop & Lock Screen"
-        if (id === desktop) return "Desktop"
-        if (id === lock) return "Lock Screen"
-        return ""
+        const s = catalog.scenes.find(s => s.id === id)
+        const at = t => s ? choice[t][s.side] === id : choice[t].dark === "rotate" && choice[t].light === "rotate"
+        return at("desktop") && at("lock") ? "Desktop & Lock Screen" : at("desktop") ? "Desktop" : at("lock") ? "Lock Screen" : ""
     }
 
-    // target: "desktop" | "lock" | "both"
-    function set(scene, target) {
-        if (!has(scene)) return false
-        if (target !== "lock") desktop = scene
-        if (target !== "desktop") lock = scene
-        Theme.writeFile(stateFile, JSON.stringify({ desktop: desktop, lock: lock }, null, 2) + "\n")
+    // id: a photo (the choice of its own mode), "rotate" (both modes), "rotate-night" or "rotate-day"; target: "desktop" | "lock" | "both"
+    function set(id, target) {
+        const s = catalog.scenes.find(s => s.id === id)
+        const sides = s ? [s.side] : id === "rotate" ? ["dark", "light"] : id === "rotate-night" ? ["dark"] : id === "rotate-day" ? ["light"] : []
+        if (sides.length === 0) return false
+        const c = JSON.parse(JSON.stringify(choice))
+        for (const t of target === "both" ? ["desktop", "lock"] : [target])
+            for (const side of sides) c[t][side] = s ? id : "rotate"
+        choice = c
+        Theme.writeFile(stateFile, JSON.stringify(c, null, 2) + "\n")
         return true
     }
 
     function state() {
-        return { ok: true, desktop: desktop, lock: lock, palette: palette, used: used, available: available,
-                 rendering: rendering ? renderingPalette : "", palettes: rendered, scenes: scenes.map(s => s.id) }
+        return { ok: true, desktop: desktop, lock: lock, rotating: rotating, minutes: catalog.minutes, choice: choice, rendering: rendering }
     }
     IpcHandler {
         target: "wallpaper"
         function status(): string { return JSON.stringify(root.state()) }
-        function list(): string { return JSON.stringify({ ok: true, scenes: root.scenes, desktop: root.desktop, lock: root.lock, palette: root.used }) }
+        function list(): string { return JSON.stringify(Object.assign(root.state(), { scenes: root.scenes })) }
         function set(scene: string, target: string): string {
             if (target !== "desktop" && target !== "lock" && target !== "both")
                 return JSON.stringify({ ok: false, error: "target: desktop | lock | both" })
             if (!root.set(scene, target))
-                return JSON.stringify({ ok: false, error: "unknown scene: " + scene + " (" + root.catalog.map(s => s.id).join(", ") + ")" })
+                return JSON.stringify({ ok: false, error: "unknown wallpaper: " + scene + " (rotate, rotate-night, rotate-day, " + root.catalog.scenes.map(s => s.id).join(", ") + ")" })
             return JSON.stringify(root.state())
         }
-        // renderiza a pasta de uma paleta (ou "all"); "" = a em uso
-        function render(target: string): string {
-            const t = target === "" ? root.palette : target
-            if (t !== "all" && !Theme.palettes[t]) return JSON.stringify({ ok: false, error: "unknown palette: " + t })
-            if (!root.render(t)) return JSON.stringify({ ok: false, error: t === "draft" ? "'draft' is the editor's preview, save it first" : "already rendering " + root.renderingPalette })
-            return JSON.stringify(root.state())
+        // makes what is missing or old in ~/Pictures/Wallpapers
+        function render(): string {
+            return root.render() ? JSON.stringify(root.state()) : JSON.stringify({ ok: false, error: "already running" })
         }
     }
 }

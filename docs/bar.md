@@ -57,7 +57,7 @@ The main pieces:
 - **Lock screen** (`quickshell/lock/`, Super+L, idle and login): the time drawn by the boot screen's
   ciphertext, hex pairs that never stop changing (`CipherClock.qml`: one shader, `cipher.frag`; after a change compile it
   as its first lines say; if it cannot load, a plain clock takes its place). A wrong password turns the digits red, the
-  right one dissolves them into the blurred wallpaper of the scene chosen in `wallpaper.json`. Below the password, small widgets
+  right one dissolves them into the blurred wallpaper of the moment ([theme.md](theme.md#wallpapers)). Below the password, small widgets
   (`LockChip.qml`) open with the mouse over them: the day with the next events of the week (khal; a dot says there are some, with none it does not
   open), the weather with the hours and days ahead (`weather-lock.json`, written by the bar, without the city), Claude Code's
   sessions (`claude agents --json` every 10 s while locked: working, waiting for an answer, failed, done, and which ended while away)
