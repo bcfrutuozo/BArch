@@ -11,6 +11,9 @@ WRITE_S; the bar's icon and barch-events (ups.* metrics and events) read that fi
 `allow_shutdown`, without which it refuses to switch the UPS off: on this one, the firmware would not come back by itself.
 `parse()`, `summarize()`, `track()`, `metrics()` and `changes()` are pure and covered by agent/tests/test_ups.py.
 
+On Windows, where that driver does not build, agent/ups_win.py asks the UPS instead and barch-reportd is who runs `serve`: it
+gets a line of JSON for each event (what the rules of barch-events say on Linux) and for the metrics, and ends it by closing its input.
+
 The driver came after NUT 2.8.5, the one in Arch: scripts/build-ups-driver.sh builds it until a package has it.
 """
 from __future__ import annotations
@@ -24,6 +27,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -41,6 +45,13 @@ LOW_PCT = 20
 FULL_PCT = 95                 # under it on mains, the battery is being charged (the driver has no flag for it)
 CONFIRM = 3                   # readings in a row before a warning about the battery is believed
 OLD_MONTHS = 36               # a lead battery lasts some 2 to 4 years
+POLL_S = 2                    # Windows: as NUT's drivers
+WINDOWS = sys.platform == "win32"
+SERVICE = "barch-reportd: BArch Control, History, This PC" if WINDOWS else "systemctl --user status barch-ups"
+# Windows' notifications: title, and whether it goes through Do Not Disturb (on Linux: agent/rules.json)
+SAY = {"ups.battery": ("Power cut", True), "ups.mains": ("Power is back", False), "ups.low": ("UPS battery low", True),
+       "ups.replace": ("The UPS needs a new battery", True), "ups.alarm": ("UPS problem", True),
+       "ups.down": ("UPS not answering", False), "ups.up": ("UPS is back", False)}
 
 
 # ---------------------------------------------------------------- pure
@@ -208,7 +219,7 @@ def text(s: dict) -> str:
 
 def load(path: Path, default):
     try:
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
         return d if isinstance(d, type(default)) else default
     except (OSError, ValueError):
         return default
@@ -217,8 +228,15 @@ def load(path: Path, default):
 def save(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False))
-    tmp.replace(path)
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    for last in (False, False, False, True):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:          # Windows: someone is reading it this instant
+            if last:
+                raise
+            time.sleep(0.05)
 
 
 def current(now: float | None = None) -> dict:
@@ -226,9 +244,9 @@ def current(now: float | None = None) -> dict:
     now = time.time() if now is None else now
     s = load(STATE, {})
     if not s:
-        return {"ok": False, "known": False, "error": "never read (systemctl --user status barch-ups)"}
+        return {"ok": False, "known": False, "error": f"never read ({SERVICE})"}
     if s.get("ok") and now - s.get("at", 0) > STALE_S:
-        return {**s, "ok": False, "known": True, "error": "no reading for a while (systemctl --user status barch-ups)"}
+        return {**s, "ok": False, "known": True, "error": f"no reading for a while ({SERVICE})"}
     return s
 
 
@@ -246,6 +264,8 @@ class Reader:
         self.wrote = 0.0
         self.stopping = False
         self.child: subprocess.Popen | None = None
+        self.told: dict = {}          # Windows: what changes() has said
+        self.missing = self.reported = 0.0
 
     def put(self, s: dict) -> None:
         now = time.time()
@@ -254,10 +274,25 @@ class Reader:
         save(STATE, s)
         self.last, self.wrote = s, now
 
+    def tell(self, s: dict) -> None:
+        """Windows: events and metrics to barch-reportd. Not answering counts after a minute, as in barch-events."""
+        now = time.time()
+        self.missing = 0.0 if s["ok"] else self.missing or now
+        if s["ok"] or now - self.missing > 60:
+            for name, data in changes(s, self.told, now):
+                title, urgent_ = SAY[name]
+                print(json.dumps({"event": name, "title": title, "text": data["text"] + ".", "urgent": urgent_}), flush=True)
+        if s["ok"] and now - self.reported >= WRITE_S:
+            self.reported = now
+            print(json.dumps({"metrics": dict(metrics(s))}), flush=True)
+
     def down(self, error: str) -> None:
         # nothing of an old reading stays: a charge nobody confirms is worse than none
-        self.put({"ok": False, "known": self.known, "at": round(time.time(), 1), "error": error,
-                  "model": (self.last or {}).get("model", ""), "cuts": self.cuts[-10:]})
+        s = {"ok": False, "known": self.known, "at": round(time.time(), 1), "error": error,
+             "model": (self.last or {}).get("model", ""), "cuts": self.cuts[-10:]}
+        self.put(s)
+        if WINDOWS:
+            self.tell(s)
 
     def reading(self, v: dict) -> None:
         s = summarize(v, self.st, time.time())
@@ -268,6 +303,37 @@ class Reader:
             save(CUTS, self.cuts)
         n = months(load(CONF, {}).get("battery_since", ""), time.localtime())
         self.put({**s, "known": True, "cuts": self.cuts[-10:], "battery_months": n, "battery_old": n is not None and n >= OLD_MONTHS})
+        if WINDOWS:
+            self.tell(s)
+
+    def session_win(self) -> str:
+        """The UPS asked every POLL_S; returns why it ended."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import ups_win
+        name = ups_win.port()
+        if name is None:
+            return "it is not on USB"
+        try:
+            port = ups_win.Port(name)
+        except OSError as e:
+            return f"its port {name} does not open ({e.strerror})"
+        try:
+            calib, misses = None, 0
+            while not self.stopping:
+                calib = calib or port.ask(ups_win.CALIB)
+                r = port.ask(ups_win.MAIN) if calib else None
+                v = ups_win.variables(r, calib[0]) if r else None
+                misses = 0 if v else misses + 1
+                if v:
+                    self.reading(v)
+                elif misses >= 5:          # one answer cut short is common
+                    return "it does not answer"
+                time.sleep(POLL_S)
+        except OSError as e:          # unplugged, or the PC slept
+            return f"its port went away ({e.strerror})"
+        finally:
+            port.close()
+        return "stopped"
 
     def session(self, driver: Path, port: str) -> str:
         """One life of the driver; returns why it ended."""
@@ -333,7 +399,15 @@ class Reader:
     def serve(self) -> int:
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
+        if WINDOWS:          # whoever started this is gone when the input ends
+            threading.Thread(target=lambda: (sys.stdin.read(), self.stop()), daemon=True).start()
         while not self.stopping:
+            if WINDOWS:
+                why = self.session_win()
+                if not self.stopping:
+                    self.down(why)
+                    time.sleep(5)
+                continue
             driver = next((d for d in DRIVERS if os.access(d, os.X_OK)), None)
             port = next(iter(glob.glob(PORT)), None)
             if driver is None:

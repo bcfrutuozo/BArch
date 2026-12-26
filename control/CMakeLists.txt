@@ -269,7 +269,7 @@ barch_section(section_video BArch.Video video
 # the NAS and the firewalls as the System Center shows them, with a Store that asks the collector
 barch_section(section_house BArch.House center
     UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiSwitch.qml
-    PAGES FirewallPage.qml NasPage.qml
+    PAGES FirewallPage.qml MetricChart.qml NasPage.qml UpsPage.qml
     LOCAL qml/house/HistoryPage.qml qml/house/Store.qml)
 
 # what every game did, recorded by barch-lightsd (src/perf), told by agent/perf.py
@@ -375,10 +375,44 @@ if(WIN32)
     qt_add_resources(barch-claude fonts PREFIX /fonts FILES ${fonts})
 
     # what waits for a decision in the music and video pipelines (on Linux the bar's Inbox, quickshell/inbox)
-    qt_add_executable(barch-inbox WIN32 src/inboxtray/main.cpp src/inboxtray/inbox.h src/machine/mousestate.h src/claudetray/levels.h src/claudetray/look.h src/claudetray/look.cpp)
+    qt_add_executable(barch-inbox WIN32 src/inboxtray/main.cpp src/inboxtray/inbox.h src/inboxtray/upsicon.h src/machine/mousestate.h src/claudetray/levels.h src/claudetray/look.h src/claudetray/look.cpp)
     target_include_directories(barch-inbox PRIVATE src/claudetray src/machine)
     target_link_libraries(barch-inbox PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network advapi32 user32 dwmapi)
     qt_add_resources(barch-inbox fonts PREFIX /fonts FILES "${symbols_font_SOURCE_DIR}/SymbolsNerdFont-Regular.ttf")
+
+    # the Linux lock screen as Windows' screensaver (src/saver/main.cpp), its shaders already compiled in the repo
+    qt_add_library(compat_widgets STATIC)
+    set_source_files_properties(src/compat/ClippingRectangle.qml PROPERTIES QT_RESOURCE_ALIAS ClippingRectangle.qml)
+    qt_add_qml_module(compat_widgets
+        URI Quickshell.Widgets
+        VERSION 1.0
+        OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/Quickshell/Widgets"
+        QML_FILES src/compat/ClippingRectangle.qml)
+    target_link_libraries(compat_widgets PRIVATE Qt6::Quick)
+    barch_section(section_lock BArch.Lock lock
+        PAGES CipherClock.qml LockChip.qml LockScreen.qml)
+    foreach(s IN ITEMS frag vert)
+        set(out "${CMAKE_CURRENT_BINARY_DIR}/sections/section_lock/cipher.${s}.qsb")
+        configure_file("${QS}/lock/cipher.${s}.qsb" "${out}" COPYONLY)
+        set_source_files_properties("${out}" PROPERTIES QT_RESOURCE_ALIAS "cipher.${s}.qsb")
+        qt_target_qml_sources(section_lock RESOURCES "${out}")
+    endforeach()
+    configure_file("${QS}/wallpaper/pick.js" "${CMAKE_CURRENT_BINARY_DIR}/sections/saver/pick.js" COPYONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/sections/saver/pick.js" PROPERTIES QT_RESOURCE_ALIAS pick.js)
+    set_source_files_properties(qml/saver/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+    qt_add_executable(barch-saver WIN32 src/saver/main.cpp)
+    qt_add_qml_module(barch-saver
+        URI BArch.Saver
+        VERSION 1.0
+        OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Saver"
+        DEPENDENCIES QtQuick
+        SOURCES src/saver/nowplaying.h src/saver/nowplaying.cpp
+        QML_FILES qml/saver/Main.qml "${CMAKE_CURRENT_BINARY_DIR}/sections/saver/pick.js")
+    target_include_directories(barch-saver PRIVATE src/saver)
+    target_link_libraries(barch-saver PRIVATE appwindow Qt6::Qml advapi32 user32 windowsapp
+        compat_core compat_coreplugin compat_io compat_ioplugin compat_widgets compat_widgetsplugin section_lock section_lockplugin)
+    set_source_files_properties("${mono_font_SOURCE_DIR}/MonaspiceNeNerdFont-Bold.otf" PROPERTIES QT_RESOURCE_ALIAS MonaspiceNeNerdFont-Bold.otf)
+    qt_add_resources(barch-saver fonts PREFIX /fonts FILES ${fonts} "${mono_font_SOURCE_DIR}/MonaspiceNeNerdFont-Bold.otf")
 endif()
 
 install(TARGETS barch-control RUNTIME DESTINATION bin)

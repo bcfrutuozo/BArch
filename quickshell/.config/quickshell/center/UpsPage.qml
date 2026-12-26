@@ -8,6 +8,9 @@ import Quickshell.Io
 // (ups-cuts.json), the month its battery was put in, and the ups.* metrics barch-events keeps
 Item {
     id: page
+    // Windows (BArch Control, House): barch-reportd runs agent/ups.py and the collector keeps the metrics
+    readonly property bool windows: Qt.platform.os === "windows"
+    readonly property string service: windows ? "barch-reportd" : "barch-ups.service"
     property string range: "24h"
     readonly property var ranges: ["1h", "6h", "24h", "7d", "30d"]
 
@@ -115,9 +118,9 @@ Item {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: page.last.model || "UPS"
                 subtitle: page.answers ? (page.cutNow ? "Power cut: on battery" : page.last.charging ? "On mains, charging" : "On mains")
-                        : page.stale ? "No reading for a while (barch-ups.service)" : (page.last.error || "Never read on this machine (barch-ups.service)")
+                        : page.stale ? "No reading for a while (" + page.service + ")" : (page.last.error || "Never read on this machine (" + page.service + ")")
                 headerItems: [
-                    UiButton { icon: "󰌱"; label: "Journal"; small: true; onClicked: Store.showJournal("user", "barch-ups.service") }
+                    UiButton { visible: !page.windows; icon: "󰌱"; label: "Journal"; small: true; onClicked: Store.showJournal("user", "barch-ups.service") }
                 ]
                 Repeater {
                     model: page.warnings
@@ -231,7 +234,7 @@ Item {
                     UiButton { required property var modelData; label: modelData; small: true; primary: page.range === modelData; onClicked: page.range = modelData }
                 }
                 Item { Layout.fillWidth: true }
-                Text { text: "a sample every 30 s: a short cut shows only in the list above"; color: Ui.overlay; font.family: Ui.font; font.pixelSize: Ui.fontSize - 3 }
+                Text { text: "a sample every " + (page.windows ? "minute" : "30 s") + ": a short cut shows only in the list above"; color: Ui.overlay; font.family: Ui.font; font.pixelSize: Ui.fontSize - 3 }
             }
             GridLayout {
                 Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 12

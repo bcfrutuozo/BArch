@@ -28,6 +28,27 @@ Singleton {
     readonly property bool fwBusy: busy > 0
     readonly property int fwSites: Object.keys(fw.sites || {}).length
 
+    // what the UPS page (quickshell/center/UpsPage.qml) reads; it is here on Windows, on Linux in System
+    readonly property string state: Quickshell.env("HOME") + "/.local/state/barch"
+    readonly property string barch: Quickshell.env("HOME") + "/.local/bin/barch"
+    property var summary: ({})          // new at each refresh: the charts load again
+    function json(text, or) { try { return JSON.parse(text) } catch (e) { return or } }
+    function showJournal(scope, unit) { }
+    function say(text, bad) { problem = bad ? text : "" }
+    property var ranDone: null
+    Process {
+        id: runner
+        stdout: StdioCollector { id: ranOut }
+        stderr: StdioCollector { id: ranErr }
+        onExited: code => { const f = store.ranDone; store.ranDone = null; if (f) f(ranOut.text, ranErr.text, code) }
+    }
+    function run(command, cb) {
+        if (runner.running) return
+        ranDone = cb
+        runner.command = command
+        runner.running = true
+    }
+
     // History
     property var metricList: []          // [{ source, metric, ts, value }]
     property var events: []
@@ -85,6 +106,7 @@ Singleton {
         if (Qt.platform.os === "linux") anonProc.running = true
         if (page === "nas") loadNas()
         else if (page === "firewalls") loadFw()
+        else if (page === "ups") summary = {}
         else loadHistory()
     }
     function loadNas() {

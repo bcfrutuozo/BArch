@@ -35,10 +35,11 @@ ColumnLayout {
     Loader {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        sourceComponent: Store.shown === "history" ? historyC : Store.shown === "firewalls" ? (Store.fwSites ? firewallC : emptyC) : Store.shown === "nas" ? nasC : emptyC
+        sourceComponent: Store.shown === "history" ? historyC : Store.shown === "firewalls" ? (Store.fwSites ? firewallC : emptyC) : Store.shown === "nas" ? nasC : Store.shown === "ups" ? upsC : emptyC
     }
     Component { id: nasC; NasPage {} }
     Component { id: firewallC; FirewallPage {} }
+    Component { id: upsC; UpsPage {} }
     Component { id: historyC; HistoryPage {} }
     Component { id: emptyC; Item {} }
 }

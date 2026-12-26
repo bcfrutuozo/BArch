@@ -119,6 +119,7 @@ Scope {
     property bool busy: false           // PAM is checking
     property int attempts: 0
     property string failText: ""
+    readonly property string hint: "Password"      // in the empty field; barch-saver (Windows) has another
     property bool unlocking: false
     signal shake()
 

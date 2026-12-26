@@ -15,7 +15,7 @@ fail() { jq -n --arg e "$1" '{error: $e}'; exit 0; }
 # ---- coordenadas (cache) ----
 if [[ ! -s "$loc" ]] || [[ "$(jq -r '.query' "$loc" 2>/dev/null)" != "$city|$country" ]]; then
   geo=$(curl -fsS --max-time 10 -G "https://geocoding-api.open-meteo.com/v1/search" \
-          --data-urlencode "name=$city" -d count=1 -d language=en -d format=json \
+          -d name="$(printf %s "$city" | jq -sRr @uri)" -d count=1 -d language=en -d format=json \
           ${country:+-d countryCode="$country"}) || fail "No connection"
   jq -e '.results[0]' <<<"$geo" >/dev/null 2>&1 || fail "City not found: $city"
   jq --arg q "$city|$country" '.results[0] | {query: $q, name, admin1, lat: .latitude, lon: .longitude}' \

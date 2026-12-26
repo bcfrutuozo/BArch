@@ -16,6 +16,7 @@ Window {
     property string page: ""
     // the sections about this Arch are Linux's
     readonly property var sections: Sections.all.filter(s => !s.linux || Qt.platform.os === "linux")
+        .map(s => s.pages.some(p => p.windows) && Qt.platform.os !== "windows" ? Object.assign({}, s, { pages: s.pages.filter(p => !p.windows) }) : s)
     readonly property var found: Sections.find(sections, search.text)
     readonly property bool finding: search.text.trim() !== ""
     property int pick: 0                  // which of `found` Enter opens

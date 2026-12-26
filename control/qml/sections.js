@@ -1,5 +1,6 @@
 // sections.js: the sections of BArch Control's sidebar and their pages (Main.qml), and the search over them.
 // `words` is what else finds a page: what is on it, in English and Portuguese, lower case and without accents.
+// `linux` and `windows`: only there (a section, or for `windows` a page: the UPS is in System on Linux).
 // `parts` are places inside a page ("section/page/part", which the section's component knows as `sub`).
 .pragma library
 
@@ -67,6 +68,7 @@ var all = [
     ] },
     { id: "house", label: "House", words: "home network server casa rede servidor", icon: "\u{F048B}", file: "HouseSection.qml", pages: [
         { id: "nas", label: "NAS", words: "unraid array disks parity pools containers docker certificates server servidor discos", icon: "\u{F048B}" },
+        { id: "ups", label: "UPS", words: "power cut outage battery mains voltage load ragtech nobreak no-break queda de energia luz bateria carga", icon: "\u{F06A5}", windows: true },
         { id: "firewalls", label: "Firewalls", words: "pfsense wan vpn ipsec dhcp clients dns network internet rede", icon: "\u{F0498}" },
         { id: "history", label: "History", words: "nas firewalls charts metrics latency historico graficos", icon: "\u{F02DA}" }
     ] },

@@ -5,13 +5,14 @@
 // (inbox-arrow-down in the taskbar's ink, the count on the accent); its tooltip lists each source, a click opens BArch
 // Control on the first one, the menu on any (the battery is always there); a notification says what grew, and when the
 // battery reaches 20 % and 10 %. The mouse has an icon of its own while it answers, in the color of its battery (levels.h,
-// the bar's), with a bolt on its cable. Asks every two minutes with the URLs and tokens of ~/.config/barch/music.json and
+// the bar's), with a bolt on its cable, and so has the UPS (upsicon.h). Asks every two minutes with the URLs and tokens of ~/.config/barch/music.json and
 // video.json (read again each time); a NAS asleep only leaves the icon as it was.
 //
 //   barch-inbox          with one already running, asks again now
 #include "inbox.h"
 #include "levels.h"
 #include "look.h"
+#include "upsicon.h"
 
 #include <QAction>
 #include <QApplication>
@@ -179,6 +180,28 @@ int main(int argc, char *argv[]) {
         if (r == QSystemTrayIcon::Trigger) openPage("machine/keys");
     });
 
+    // the UPS: on a machine that has one; what it says changes every few seconds, the icon only when it looks different
+    QSystemTrayIcon upsTray;
+    upsTray.setContextMenu(&menu);
+    QString upsDrawn;
+    const auto paintUps = [&] {
+        const QJsonObject s = upsicon::read();
+        const double now = QDateTime::currentMSecsSinceEpoch() / 1000.0;
+        const bool on = s["known"].toBool();
+        if (on) {
+            const levels::Tones t = levels::read(!SystemLook::lightTaskbar());
+            const QString drawn = QString("%1 %2 %3 %4 %5").arg(upsicon::ink(s, now, t).name()).arg(upsicon::answers(s, now))
+                                      .arg(s["on_battery"].toBool()).arg(s["charging"].toBool()).arg(s["replace"].toBool());
+            if (drawn != upsDrawn) upsTray.setIcon(upsicon::icon(s, now, t));
+            upsDrawn = drawn;
+            upsTray.setToolTip(upsicon::tooltip(s, now));
+        }
+        if (upsTray.isVisible() != on) upsTray.setVisible(on);
+    };
+    QObject::connect(&upsTray, &QSystemTrayIcon::activated, [&](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger) openPage("house/ups");
+    });
+
     // one round: the three answers, then the icon; a source that does not answer keeps its last count
     int pending = 0;
     QList<inbox::Source> round;
@@ -258,8 +281,9 @@ int main(int argc, char *argv[]) {
 
     paint();
     paintMouse();
+    paintUps();
     QTimer mouseEvery;          // a small file: the cable, the level and the palette show within seconds
-    QObject::connect(&mouseEvery, &QTimer::timeout, [&] { paintMouse(); });
+    QObject::connect(&mouseEvery, &QTimer::timeout, [&] { paintMouse(); paintUps(); });
     mouseEvery.start(3000);
     QTimer every;
     QObject::connect(&every, &QTimer::timeout, [&] { refreshNow(); });

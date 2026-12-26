@@ -1,6 +1,7 @@
 // LockScreen.qml — o conteúdo de um monitor da tela de bloqueio: relógio de cifra (CipherClock.qml) sobre
 // quase preto, que se desfaz no wallpaper (já desfocado) ao desbloquear, e o protetor de tela; data + clima, campo de senha, notificações enquanto fora, música tocando e usuário.
-// Usado pelo WlSessionLockSurface (um por monitor) e pela janela de pré-visualização.
+// Usado pelo WlSessionLockSurface (um por monitor), pela janela de pré-visualização e, no Windows, pelo barch-saver
+// (control/qml/saver/Main.qml, que tem um `ctl` próprio: uma propriedade nova aqui entra lá também).
 // Todo o estado (senha digitada, PAM, tema, dados) fica em `ctl`, o Lock.qml (shell.qml e
 // preview.qml), para os monitores compartilharem o que foi digitado.
 
@@ -137,7 +138,7 @@ Item {
             Text {
                 anchors.centerIn: parent
                 visible: ctl.buffer === "" && !ctl.busy
-                text: "Password"
+                text: ctl.hint
                 color: Qt.alpha(ctl.fg, 0.6)
                 font.family: ctl.font; font.pixelSize: 17
             }
