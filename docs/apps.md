@@ -65,7 +65,9 @@ blocked by interface, the DHCP leases by network with a filter, and the `fw.*` m
 load, temperature and its distance to the slowdown point, power against the limit, core and memory clocks, VRAM,
 fan, the PCIe link, NVENC/NVDEC; what is holding the clock back right now (power limit, thermal, power brake),
 the last two minutes charted, VRAM per program, the offsets `barch-gpu` applied, and the `gpu.*` metrics with the
-12V-2x6 cable, total and per wire, over 1 h to 30 d), **Services** (user and system units with state and enabled state, journal, start /
+12V-2x6 cable, total and per wire, over 1 h to 30 d), **UPS** (`barch center ups`: charge, load, mains, battery
+voltage and age, every power cut kept with the lowest voltage it reached, in red under 21 V (a worn battery sinks there in
+seconds, whatever the charge says), the month of a new battery, and the `ups.*` metrics), **Services** (user and system units with state and enabled state, journal, start /
 stop / restart / reset-failed / enable / disable; system units go through polkit, so the bar's
 agent asks the password), **Timers** (both scopes, next and last run, run the service now),
 **Failures** (the logs `barch failure` saved, grouped by unit: view, Investigate with Claude,

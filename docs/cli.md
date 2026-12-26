@@ -18,7 +18,7 @@ barch wallpaper remove <photo> | turn <photo> on|off           # one of yours; w
 barch wallpaper render             # makes the files that are missing (the bar does it at each start)
 barch hypr [edit] [<page>]         # Control's Hyprland section (every option of the installed version, monitors, binds…)
 barch hypr get|set|reset|list|status [<option>] [<value>]   # the same file from a shell (see apps.md)
-barch center [<page>]              # Control's System section: GPU, services, timers, failures, agent, snapshots, journal (nas, firewalls: its House section)
+barch center [<page>]              # Control's System section: GPU, UPS, services, timers, failures, agent, snapshots, journal (nas, firewalls: its House section)
 barch backup browse [<page>]       # Control's Backup section: snapshots, files, restore into ~/Restore
 barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate

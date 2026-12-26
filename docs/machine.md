@@ -148,7 +148,9 @@ True for this machine only; review before using the repo elsewhere.
   kernel log) and the driver falls back to 60 Hz: then it goes straight to the reconnect.
   Restoring that link after a suspend fails too, and left the AW black even after a reconnect, so
   hypridle turns the AW off before the machine sleeps (`hdr-kick.sh sleep`) and on again only once
-  the GPU and the side monitor are back (`hdr-kick.sh resume`): a fresh connect, as if plugged in later.
+  the GPU and the side monitor are back (`hdr-kick.sh resume`): a fresh connect, as if plugged in later. Hyprland applies
+  that "off" only at its next frame, so with the screens already dark it waits for the wake: `resume` lights the side monitor
+  alone first, then the AW, once. Nothing else may turn the screens on after a suspend (`hdr-kick.sh wake` for the rest).
   That was the HDMI 2.1 link of the old build, where DisplayPort's DSC froze the machine on resume; on this one the AW is on DisplayPort.
   After a suspend it can come back washed out (2026-12-26): Hyprland sends HDR but not the metadata that tells the
   monitor so (`drm_info`: `HDR_OUTPUT_METADATA` = 0; kernel: `Infoframe changed ... hdr=0`), while `hyprctl monitors` says

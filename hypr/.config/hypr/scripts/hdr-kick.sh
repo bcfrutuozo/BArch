@@ -26,6 +26,13 @@
 # machine sleeps, and `resume` (after_sleep_cmd) waits until the GPU and the side monitor are
 # back and only then turns the AW on, as if it had been plugged in later: a fresh connect.
 #
+# Hyprland applies hl.monitor only when it draws its next frame, and with the screens already off
+# (10 min before the suspend) there is none: the "off" stayed pending until the wake, where turning every
+# screen on lit the AW, then switched it off, then on again (2026-12-26). So nothing else may turn
+# the AW on after a suspend: `resume` wakes the side monitor alone, whose first frame carries out
+# the pending "off" with the AW still dark, and only then turns the AW on, once. `wake` (the dpms
+# listener's on-resume) turns every screen on, unless a suspend is in between: `resume` owns that.
+#
 # HDR signal: after that fresh connect Hyprland sends PQ in BT.2020 but not the metadata that tells
 # the monitor so (HDR_OUTPUT_METADATA empty, kernel "Infoframe changed ... hdr=0"), and the AW shows
 # it as SDR: a washed out picture until it was power cycled, while `hyprctl monitors` says "hdr"
@@ -33,7 +40,7 @@
 # metadata is missing, goes to SDR and back, which makes Hyprland send it.
 MON="DP-1"
 SIDE="HDMI-A-2"
-METHOD="${1:-modeset}"   # modeset | dpms | sleep | resume
+METHOD="${1:-modeset}"   # modeset | dpms | sleep | resume | wake
 
 RUNDIR="${XDG_RUNTIME_DIR:-/tmp}"
 SLEPT="$RUNDIR/barch-hdr-kick.slept"   # the AW was turned off for a suspend
@@ -41,7 +48,7 @@ SLEPT="$RUNDIR/barch-hdr-kick.slept"   # the AW was turned off for a suspend
 if [ "$METHOD" = "sleep" ]; then
   touch "$SLEPT"
   hyprctl eval "hl.monitor({ output = '$MON', disabled = true })" >/dev/null
-  logger -t hdr-kick "$MON turned off for the suspend"
+  logger -t hdr-kick "$MON to be off for the suspend (at the next frame: at the wake, if the screens are off)"
   exit 0
 fi
 
@@ -51,6 +58,14 @@ if [ -f "$SLEPT" ] && [ "$METHOD" != "resume" ]; then
   # the dpms listener's on-resume also fires after a suspend: the resume run owns the AW
   logger -t hdr-kick "$MON is off for the suspend; leaving it to the resume run"
   exit 0
+fi
+
+screen_on() {  # $1 = output; none = all of them
+  hyprctl dispatch "hl.dsp.dpms({ action = \"on\"${1:+, monitor = \"$1\"} })" >/dev/null
+}
+
+if [ "$METHOD" = "wake" ] || { [ "$METHOD" = "resume" ] && [ ! -f "$SLEPT" ]; }; then
+  screen_on
 fi
 STAMP="$RUNDIR/barch-hdr-kick.last"
 now=$(date +%s)
@@ -181,21 +196,28 @@ hdr_signal() {
   fi
 }
 
+listed() {  # $1 = output: enabled in Hyprland, whether its screen is on or not
+  hyprctl -j monitors 2>/dev/null | jq -e --arg m "$1" 'any(.[]; .name == $m)' >/dev/null
+}
+
 dpms_on() {  # $1 = output: present in `hyprctl monitors` with dpms on
   hyprctl monitors | grep -A25 "Monitor $1" | grep -q "dpmsStatus: 1"
 }
 
 if [ "$METHOD" = "resume" ] && [ -f "$SLEPT" ]; then
-  # wait for the side monitor (the GPU and its outputs are back), then give it a moment
-  # more, so the AW is connected on a driver that has finished restoring: 8 s at most
-  for _ in $(seq 12); do dpms_on "$SIDE" && break; sleep 0.5; done
-  sleep 2
+  # the side monitor alone: its first frame switches the AW off for real. Up to 6 s, also when there is
+  # no side monitor (then nothing is pending any more once the AW gets its config below)
+  screen_on "$SIDE"
+  for _ in $(seq 12); do dpms_on "$SIDE" && ! listed "$MON" && break; sleep 0.5; done
+  listed "$MON" && logger -t hdr-kick "$MON was not switched off before being turned on"
+  sleep 2   # a moment more, so the AW is connected on a driver that has finished restoring
   rm -f "$SLEPT"
   drm_failed && give_up "before turning $MON on after the suspend"
   logger -t hdr-kick "resumed; turning $MON on"
   aw "" >/dev/null
   want=$(refresh_wanted)
   wait_rate "${want:-60}"
+  dpms_on "$MON" || screen_on   # connected, but still marked as off
 else
   # espera o AW voltar (até ~10s)
   for _ in $(seq 20); do dpms_on "$MON" && break; sleep 0.5; done

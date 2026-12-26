@@ -69,7 +69,7 @@ Desktop (through the bar):
                               frame as displayed, after the rotation and the flips); NVENC, HDR10 kept
   center [<page>]             BArch Control's System section: the GPU, services and timers (user and
                               system), the failures saved by \`barch failure\`, the agent tasks
-                              and reports, the safety snapshots, health, journal; page: overview|gpu|services|
+                              and reports, the safety snapshots, health, journal; page: overview|gpu|ups|services|
                               timers|failures|agent|automation|history|snapshots|journal (nas|firewalls: House)
   hdr on|off|status           HDR on the main monitor
   sdr <nits>|status           SDR brightness inside HDR

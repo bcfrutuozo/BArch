@@ -177,7 +177,7 @@ The main pieces:
   power cuts, with how far the battery fell in each: a fall that grows from cut to cut is a battery ending. The load is in VA,
   of everything plugged into the UPS. `barch-ups.service` runs NUT's `ragtech` driver, which came after the NUT in Arch:
   `scripts/build-ups-driver.sh` builds it (pinned) into `~/.local/share/barch/nut` until `/usr/lib/nut/ragtech` exists. Read
-  only: without `allow_shutdown`, never passed, the driver refuses to switch the UPS off. The port needs
+  only (BArch Control has the whole of it, `barch center ups`): without `allow_shutdown`, never passed, the driver refuses to switch the UPS off. The port needs
   `/etc/udev/rules.d/70-barch-ups.rules` (`system/`). Nothing shuts the PC down by itself yet: a notification says the charge is ending.
 - **iPhone** (`iphone/`, `barch iphone`): what Windows' Phone Link does, through
   [BlueFerry](https://github.com/erikwb/blueferry) (`blueferry.service`; packages from its GitHub release, pinned in

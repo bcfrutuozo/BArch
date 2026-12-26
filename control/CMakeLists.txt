@@ -292,7 +292,7 @@ if(NOT WIN32)
     set(all_ui Badge.qml Card.qml ColorButton.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml UiField.qml UiNumber.qml UiSlider.qml UiSwitch.qml)
     barch_section(section_system BArch.System center
         UI    ${all_ui} Chart.qml
-        PAGES AgentPage.qml AutomationPage.qml FailuresPage.qml GpuPage.qml HistoryPage.qml JournalPage.qml LogPanel.qml MetricChart.qml OverviewPage.qml ServicesPage.qml SnapshotsPage.qml Store.qml TimersPage.qml)
+        PAGES AgentPage.qml AutomationPage.qml FailuresPage.qml GpuPage.qml HistoryPage.qml JournalPage.qml LogPanel.qml MetricChart.qml OverviewPage.qml ServicesPage.qml SnapshotsPage.qml Store.qml TimersPage.qml UpsPage.qml)
     barch_section(section_hypr BArch.Hypr hypr
         UI    ${all_ui}
         PAGES AnimationsPage.qml BindsPage.qml DevicesPage.qml FilesPage.qml hypr.js IdlePage.qml MonitorsPage.qml OptionRow.qml OptionsPage.qml RulesPage.qml StartupPage.qml Store.qml SunsetPage.qml)
