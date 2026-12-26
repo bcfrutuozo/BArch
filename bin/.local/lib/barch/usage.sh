@@ -68,7 +68,7 @@ Desktop (through the bar):
                      [-o OUT] [--replace]   the same edit without the window (crop measured on the
                               frame as displayed, after the rotation and the flips); NVENC, HDR10 kept
   center [<page>]             BArch Control's System section: the GPU, services and timers (user and
-                              system), the failures saved by `barch failure`, the agent tasks
+                              system), the failures saved by \`barch failure\`, the agent tasks
                               and reports, the safety snapshots, health, journal; page: overview|gpu|services|
                               timers|failures|agent|automation|history|snapshots|journal (nas|firewalls: House)
   hdr on|off|status           HDR on the main monitor
@@ -290,7 +290,7 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
   drop setup                  the page link (QR code) and the share sheet Shortcut, with the URL and token
   drop open                   the folder they land in
   whatsapp [show]             WhatsApp in a Brave Origin window, resident in the tray (barch-whatsapp.service)
-  whatsapp hide|toggle|status|quit   quit = close it until the next login or `barch whatsapp`
+  whatsapp hide|toggle|status|quit   quit = close it until the next login or \`barch whatsapp\`
 
 Agent:
   agent list                  scheduled tasks, last result and next run
