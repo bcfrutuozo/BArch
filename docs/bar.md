@@ -170,6 +170,15 @@ The main pieces:
   PC the iPhone tells its level and whether it charges (`ideviceinfo`, libimobiledevice, once the PC is trusted). It takes
   some 20 s to say it charges, so the bolt shows with the cable and the phone's word counts after a minute at most. Over
   Bluetooth it never says it charges: a level that rose shows the bolt, one that fell removes it.
+- **UPS** (`ups/`, `barch ups`): the Ragtech One Up Nitro 1400 on USB (a serial port), its icon a small UPS in the color of the
+  charge. A bolt beside it: on mains, charging. A cut plug: the mains are out and it is on battery (it blinks when the
+  charge ends). A red battery with an exclamation mark in its place: it asks for a new battery. Gray: it does not answer. The click
+  opens charge, mains, load, battery voltage and age (`barch ups battery 2024-01`: when it was put in), temperature and the last
+  power cuts, with how far the battery fell in each: a fall that grows from cut to cut is a battery ending. The load is in VA,
+  of everything plugged into the UPS. `barch-ups.service` runs NUT's `ragtech` driver, which came after the NUT in Arch:
+  `scripts/build-ups-driver.sh` builds it (pinned) into `~/.local/share/barch/nut` until `/usr/lib/nut/ragtech` exists. Read
+  only: without `allow_shutdown`, never passed, the driver refuses to switch the UPS off. The port needs
+  `/etc/udev/rules.d/70-barch-ups.rules` (`system/`). Nothing shuts the PC down by itself yet: a notification says the charge is ending.
 - **iPhone** (`iphone/`, `barch iphone`): what Windows' Phone Link does, through
   [BlueFerry](https://github.com/erikwb/blueferry) (`blueferry.service`; packages from its GitHub release, pinned in
   `install.sh`). While the phone is connected the bar shows its icon in the color of the battery (a notification at 20%, once per

@@ -33,6 +33,7 @@ import "media"
 import "vms"
 import "tray"
 import "updates"
+import "ups"
 import "health"
 import "claude"
 import "inbox"
@@ -463,6 +464,8 @@ ShellRoot {
           MouseWidget { objectName: "mouse" }
           // the iPhone (BlueFerry): battery and what is connected, only while it is around
           IPhoneWidget { objectName: "iphone" }
+          // the UPS (agent/ups.py): charge, on mains or on battery, asks for a new battery
+          UpsWidget { objectName: "ups" }
 
           // Volume (while it is in use the on-screen pill stays out: the eyes are already here)
           VolumeWidget { objectName: "volume"; onBusyChanged: volumeOsd.quiet = busy }

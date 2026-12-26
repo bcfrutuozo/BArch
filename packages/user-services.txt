@@ -13,6 +13,7 @@ barch-drop.service
 barch-events.service
 barch-lightsd.service
 barch-settings.service
+barch-ups.service
 barch-voice.service
 barch-whatsapp.service
 cliphist.service

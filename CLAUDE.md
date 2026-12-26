@@ -51,6 +51,9 @@ reusing the widget's own functions.
 - **Shared memory** (`server/ai-memory/README.md`): ai-memory on the NAS is the one memory of both systems. A note of yours that is
   new or corrected goes there too (`ai-memory write-page --path notes/<name>.md --body -`), never with a secret in it. To know where
   the other system stopped: the summary that comes at the start of a session, or `memory_handoff_list` and `memory_recent`.
+- **UPS:** `agent/ups.py` (`barch ups status`, `barch-ups.service`) reads it through NUT's `ragtech` driver, read only. Never pass
+  the driver `allow_shutdown` nor send it a command: this UPS does not switch itself on again. `parse()`, `summarize()`, `track()` and
+  `changes()` are pure and covered by `agent/tests`.
 - **Scheduled tasks** live in `agent/tasks/`: `<task>.md` (frontmatter `description`, `tools`,
   `notify: always|issues|never`, optional `model`; the body is the prompt), an optional
   `<task>.sh` (`prepare <rundir>` writes `context.md`, exit 75 = nothing to do; `finish <rundir>

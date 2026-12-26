@@ -57,6 +57,7 @@ import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
 import psu  # noqa: E402  agent/psu.py
+import ups  # noqa: E402  agent/ups.py
 import repo  # noqa: E402  agent/repo.py
 import wow_collection  # noqa: E402  agent/wow_collection.py
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
@@ -1032,6 +1033,31 @@ class Daemon:
             self.emit(name, data)
         return psu.metrics(snap)
 
+    def sample_ups(self) -> list[tuple[str, float]]:
+        """ups.* metrics, from what barch-ups.service (agent/ups.py) keeps in its file."""
+        s = ups.current()
+        return ups.metrics(s) if s.get("ok") else []
+
+    def watch_ups(self):
+        """The UPS's events (ups.battery, ups.mains, ups.low, ups.replace, ups.alarm, ups.down, ups.up), in its own
+        thread: a power cut must be told at once, not at the next sample. At the start its service may still be
+        looking for the UPS: not answering counts after a minute in a row."""
+        st, missing = self.rules.state.setdefault("ups", {}), 0.0
+        while not self.stop.is_set():
+            try:
+                s = ups.current()
+                missing = 0.0 if s.get("ok") else missing or time.time()
+                if s.get("ok") or time.time() - missing > 60:
+                    before = dict(st)
+                    found = ups.changes(s, st, time.time())
+                    if st != before:
+                        self.rules.save_state()
+                    for name, data in found:
+                        self.emit(name, data)
+            except Exception as e:  # noqa: BLE001
+                log("ups:", e)
+            self.stop.wait(2)
+
     def watch_repo(self):
         """BArch against GitHub (agent/repo.py), in its own thread: once per start of the daemon, tried
         again until GitHub answers. Events repo.update and repo.local."""
@@ -1330,6 +1356,7 @@ class Daemon:
         threading.Thread(target=self.hypr_thread, daemon=True).start()
         threading.Thread(target=self.watch_repo, daemon=True).start()
         threading.Thread(target=self.watch_calendar, daemon=True).start()
+        threading.Thread(target=self.watch_ups, daemon=True).start()
         self.watch_files(first=True)
         self.emit("startup", {"boot_age_s": int(float(open('/proc/uptime').readline().split()[0]))})
         while not self.stop.is_set():
@@ -1339,7 +1366,7 @@ class Daemon:
                 self.cfg = self.rules.cfg
                 rows = []
                 for fn in (self.sample_system, self.sample_gpu, self.sample_net, self.sample_bar, self.sample_pods,
-                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_claude, self.sample_wow):
+                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_ups, self.sample_claude, self.sample_wow):
                     try:
                         rows += fn()
                     except Exception as e:  # noqa: BLE001

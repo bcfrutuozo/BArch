@@ -135,6 +135,7 @@ case $cmd in
   nas) cmd_nas "$@" ;;
   disk) cmd_disk "$@" ;;
   psu) cmd_psu "$@" ;;
+  ups) cmd_ups "$@" ;;
   mouse) cmd_mouse "$@" ;;
   repo) cmd_repo "$@" ;;
   fw | pfsense) cmd_fw "$@" ;;

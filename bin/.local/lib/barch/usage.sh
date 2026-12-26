@@ -267,6 +267,9 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               12V-2x6 connectors and the PSU's own protection; barch-events samples the same
                               (psu.* metrics and rules); exit 1 with problems
   psu watch [seconds]         one line per second, the peaks at the end (Ctrl+C): for a load test
+  ups status                  the UPS over USB (agent/ups.py, a Ragtech through NUT's driver, read only): battery, mains,
+                              load, temperature, the last power cuts; exit 1 with problems
+  ups battery YYYY-MM         when its battery was put in: the panel shows its age
   repo status                 BArch against GitHub (scripts/update.sh): commits to bring here, what is only here;
                               barch-events looks once per start and offers the update (repo.* rules)
   repo update                 fast-forward to it (never over local changes) and restart what changed

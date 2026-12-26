@@ -145,6 +145,15 @@ else
   fi
 fi
 
+step "UPS driver (NUT's ragtech)"
+# for barch-ups.service (agent/ups.py): only where the UPS is plugged in; the script says why it is built here
+if compgen -G "/dev/serial/by-id/usb-Ragtech_*" >/dev/null; then
+  sudo pacman -S --needed --noconfirm autoconf automake libtool make gcc pkgconf >/dev/null
+  if "$REPO/scripts/build-ups-driver.sh"; then ok "ready"; else warn "couldn't build it: no UPS in the bar"; fi
+else
+  ok "no Ragtech UPS on USB (scripts/build-ups-driver.sh builds it later)"
+fi
+
 step "iPhone (BlueFerry)"
 # The bar's iPhone widget and its notifications (docs/bar.md). Neither in the repos nor in the AUR: the
 # packages of the GitHub release, pinned by checksum. Pairing is done in the bar's Bluetooth panel.

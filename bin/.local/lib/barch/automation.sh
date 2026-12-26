@@ -110,6 +110,20 @@ cmd_disk() {
   esac
 }
 
+# ups status|battery: agent/ups.py, what barch-ups.service reads from the UPS
+cmd_ups() {
+  local sub=${1:-status}
+  (($#)) && shift
+  need python3
+  case $sub in
+    status) if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/ups.py" status --json | jq .; return "${PIPESTATUS[0]}"
+            else python3 -I "$REPO/agent/ups.py" status; fi ;;
+    battery) [[ ${1:-} =~ ^[0-9]{4}-[0-9]{2}$ ]] || usage_error "ups battery YYYY-MM"
+             if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/ups.py" battery "$1" --json; else python3 -I "$REPO/agent/ups.py" battery "$1"; fi ;;
+    *) usage_error "ups status|battery YYYY-MM" ;;
+  esac
+}
+
 # psu status|watch: agent/psu.py reads the MSI power supply over USB (read only)
 cmd_psu() {
   local sub=${1:-status}

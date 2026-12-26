@@ -1,0 +1,14 @@
+# The UPS (agent/ups.py): runs NUT's driver for it, read only, and keeps what it says in ~/.local/state/barch/ups.json for
+# the bar's icon and barch-events. With no UPS on USB it only waits for one. `barch ups status`.
+[Unit]
+Description=BArch: the UPS (barch-ups)
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/BArch/agent/ups.py serve
+RuntimeDirectory=barch-ups
+RuntimeDirectoryMode=0700
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

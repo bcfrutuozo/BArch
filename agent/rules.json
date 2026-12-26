@@ -12,6 +12,7 @@
     "NAS (agent/nas.py, Unraid's API, `barch nas status`; every nas_every_s, certificates every nas_certs_every_s): nas.down (error) after three misses, nas.up, nas.array (state, previous), nas.disk (names, count, text), nas.containers (down for longer than nas_grace_s: names, count, text), nas.alert (Unraid's unread notifications: importance ALERT|WARNING, count, text), cert.expiring (under cert_warn_days, again under 3, or refused: hosts, count, days, text).",
     "Local disks (agent/disk.py, from the hourly dump of /usr/local/bin/barch-disk-health in ~/.local/state/barch/disk/health.json, `barch disk status`): disk.smart (SMART failing, a critical warning or media errors that grew: disk, model, text), disk.selftest (the newest self-test failed: disk, text), btrfs.errors (a btrfs error counter grew: fs, mount, text), btrfs.scrub (a scrub finished with errors or was aborted, or none ran for scrub_max_days, said again weekly: fs, mount, status overdue|finished|aborted, text).",
     "Power supply (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS over USB, read only, `barch psu status`; every interval): psu.pin (a wire of a 12V-2x6 connector over its 9.5 A rating, over 10.5 A or uneven with the others, two samples in a row: connector, wire, amps, spread, reason over|alarm|uneven, text), psu.alert (the PSU's Safeguard+ or a protection flag: what, text), psu.down (it stopped answering: error, text), psu.up.",
+    "UPS (agent/ups.py, a Ragtech on USB through NUT's driver, read only, `barch ups status`; within two seconds): ups.battery (the mains went out: charge, text), ups.mains (back: seconds, charge, text), ups.low (charge, text), ups.replace (it asks for a new battery: text), ups.alarm (overload or a fault: what, text), ups.down / ups.up (it stopped answering / answers again: text). Metrics: ups.charge ups.mains.v ups.battery.v ups.load.pct ups.load.va ups.temp ups.on_battery.",
     "BArch itself (agent/repo.py, scripts/update.sh, `barch repo status`; once per start of the daemon): repo.update (GitHub has newer commits: behind, branch, text), repo.local (what is only on this machine: branch, text).",
     "Firewalls (agent/pfsense.py, the pfSense REST API of each site in ~/.config/barch/pfsense.json, `barch fw status`; every fw_every_s): fw.down (site, error, text) after three misses, fw.up, fw.auth (the key was refused; left alone for fw_auth_backoff_s), fw.boot (uptime), fw.gateway (name, status, ok yes|no), fw.interface (name, status, up), fw.ipsec (name, up), fw.dnsbl (ok: the DNSBL stopped answering its virtual IP for a blocked domain), fw.client (a MAC never seen on that site took a lease: mac, ip, hostname, if, online); every one carries site and text.",
     "Calendar (agent/agenda.py, the bar's agenda through khal, looked at every 5 s): calendar.soon (calendar_before_s before an event starts, or at once when it was made later than that) and calendar.start (it starts, or did in the last ten minutes: the machine was asleep), once each: title, time, place, minutes, text. All-day events give none.",
@@ -544,6 +545,64 @@
         "event": "psu.down"
       },
       "notify": "{text}. Os fios da GPU não estão sendo vigiados.",
+      "cooldown": "6h"
+    },
+    {
+      "id": "ups-battery",
+      "description": "Power cut",
+      "when": {
+        "event": "ups.battery"
+      },
+      "notify": "{text}.",
+      "critical": true,
+      "cooldown": "5s"
+    },
+    {
+      "id": "ups-mains",
+      "description": "Power is back",
+      "when": {
+        "event": "ups.mains"
+      },
+      "notify": "{text}.",
+      "cooldown": "5s"
+    },
+    {
+      "id": "ups-low",
+      "description": "UPS battery low",
+      "when": {
+        "event": "ups.low"
+      },
+      "notify": "{text}.",
+      "critical": true,
+      "cooldown": "1m"
+    },
+    {
+      "id": "ups-replace",
+      "description": "The UPS needs a new battery",
+      "when": {
+        "event": "ups.replace"
+      },
+      "notify": "{text} (barch ups status).",
+      "critical": true,
+      "cooldown": "24h"
+    },
+    {
+      "id": "ups-alarm",
+      "description": "UPS problem",
+      "when": {
+        "event": "ups.alarm"
+      },
+      "notify": "{text}. Details: barch ups status.",
+      "critical": true,
+      "cooldown": "1m"
+    },
+    {
+      "id": "ups-down",
+      "description": "UPS not answering",
+      "when": {
+        "event": "ups.down"
+      },
+      "notify": "{text}. A power cut would not be told.",
       "cooldown": "6h"
     },
     {
