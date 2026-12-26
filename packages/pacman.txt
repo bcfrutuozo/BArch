@@ -25,6 +25,7 @@ cryptsetup
 ddcutil
 directx-shader-compiler
 discord
+dmidecode
 docker
 docker-buildx
 docker-compose

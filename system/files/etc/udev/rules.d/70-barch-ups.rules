@@ -1,0 +1,4 @@
+# Ragtech UPS on USB (a CDC serial port): its tty for the user of the local session, so NUT's `ragtech` driver reads it
+# without root (barch ups). Before 73-seat-late.rules, which is what makes uaccess work. 04d8:000a is Microchip's generic
+# serial id, hence the manufacturer too. Whoever can open the port can also write to it; BArch never allows the shutdown.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="000a", ATTRS{manufacturer}=="Ragtech*", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
