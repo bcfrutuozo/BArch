@@ -55,6 +55,9 @@ True for this machine only; review before using the repo elsewhere.
   - `/etc/initcpio/install/barch-usb-nowait` (hook added by `/etc/mkinitcpio.conf.d/usb-nowait.conf`): the boot image's udev does
     not ask the USB devices for their names, which kept the initrd waiting until the last one was up. Only the image: the
     real system keeps the rule. To undo: remove both files and `sudo limine-update`.
+  - `/etc/modprobe.d/nvidia-boot.conf` (`NVreg_GpuInitOnProbe=0`): the graphics card starts when `nvidia_drm` opens it, not while
+    `nvidia` loads. The driver does the latter asynchronously and the kernel makes every other module wait for it, the disk's
+    included (1.1 s; about 0.45 s less until the lock screen, one boot measured). To undo: remove the file and `sudo limine-update`.
 - **USB sticks:** the 8 GB stick labelled **TOOLKIT** (FAT32, `/mnt/Toolkit` from fstab, `nofail`, owned by
   the user) is both the Arch live stick and the one for BIOS flashing: `BIOS/` holds the MSI
   images (every published v1A `E7E48AMSI.*`, 1A0E to 1A77, release notes in `BIOS/notas/`; flashed from M-FLASH)
