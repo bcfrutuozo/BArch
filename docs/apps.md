@@ -141,7 +141,8 @@ with progress; Add to Home Screen makes it an app). Files land in `~/Downloads/i
 `name-2.ext`), streamed to disk, with one notification per batch (Open, Show in folder); a text or link
 (form field `text`, the second Shortcut **Copy to BArch**) goes to the clipboard, with Open for a link.
 `barch drop setup` prints the page's link as a QR code and the Shortcut step by step; the token, port,
-folder and allowed networks are in `~/.config/barch/drop.json` (mode 600, made on the first run). The
+folder and allowed networks are in `~/.config/barch/drop.json` (mode 600, made on the first run). The other way, BArch Files' **iPhone** button (`drop.py offer`) puts files behind a
+random link good for 15 minutes and shows it as a QR code. The
 firewall opens TCP 8350 to this LAN only (`100.100.0.0/24`), and the service checks the address again.
 
 ## WhatsApp

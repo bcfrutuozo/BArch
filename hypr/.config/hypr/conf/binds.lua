@@ -9,7 +9,7 @@
 -- Hyprland's own unit: systemd-oomd picks a single app to kill under memory pressure, never the
 -- session (docs/machine.md "Memory")
 local terminal    = "uwsm app -- foot"
-local fileManager = "uwsm app -- thunar"
+local fileManager = "barch files"          -- its own scope too (bin/.local/lib/barch/apps.sh)
 --local menu        = "hyprlauncher"
 
 local mainMod = "SUPER"
@@ -20,6 +20,8 @@ hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(terminal .. " -T Unraid ssh-t
 -- fastfetch as the user (open.sh), then sudo -i: asks my password, then a login shell of root in /root
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(terminal .. " -T Root ~/.config/fastfetch/open.sh sudo -i"), { description = "Apps|Root Terminal (sudo -i)" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Apps|File Manager" })
+-- until BArch Files copies, moves and deletes too (docs/files.md)
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("uwsm app -- thunar"), { description = "Apps|Thunar (copy, move, delete)" })
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("qs ipc call launcher toggle"), { release = true, description = "Apps|Launcher" })
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("qs ipc call launcher openWith 'c '"), { description = "Apps|Clipboard History" })
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc call notes toggle"), { description = "Apps|Quick Notes" })

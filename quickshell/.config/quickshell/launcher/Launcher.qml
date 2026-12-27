@@ -5,7 +5,7 @@
 //            Contas simples (2^10, 1500*0,15) resolvem na hora. Lock, Reboot etc. também aparecem.
 //   w ...    janelas abertas (mais recentes primeiro); Enter foca a janela.
 //   c ...    histórico do clipboard (cliphist), com miniatura das imagens; Enter copia de volta.
-//   p ...    projetos (repositórios git em projectRoots); Enter abre no Neovim, Shift+Enter no Thunar.
+//   p ...    projetos (repositórios git em projectRoots); Enter abre no Neovim, Shift+Enter no BArch Files.
 //   / ...    arquivos da pasta pessoal pelo nome (fd); Enter abre, Shift+Enter abre a pasta.
 //   : ...    emojis; Enter copia, Shift+Enter digita no app (precisa do wtype).
 //   ? ...    pesquisa na web (ou abre o endereço, se for um link).
@@ -199,7 +199,7 @@ Scope {
             break
         case "project":
             src.bump("proj:" + r.path)
-            if (shift) root.launch(["thunar", r.path])
+            if (shift) root.launch(["barch", "files", r.path])
             else root.launch([terminal, "-D", r.path, "nvim", "."])
             break
         case "file":
@@ -239,7 +239,7 @@ Scope {
         case "clip":    return "↵ Copy   ·   Esc Close"
         case "qalc":    return "↵ Copy Result   ·   Esc Close"
         case "windows": return "↵ Focus Window   ·   Esc Close"
-        case "projects": return "↵ Open in Neovim   ·   ⇧↵ Open in Thunar   ·   Esc Close"
+        case "projects": return "↵ Open in Neovim   ·   ⇧↵ Open in Files   ·   Esc Close"
         case "files":   return "↵ Open   ·   ⇧↵ Open Folder   ·   Esc Close"
         case "web":     return "↵ Open in Browser   ·   Esc Close"
         case "agent":   return "↵ Ask in a New Conversation   ·   ⇧↵ Continue the Last One   ·   Esc Close"

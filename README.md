@@ -54,7 +54,7 @@ Each top-level folder is a [GNU Stow](https://www.gnu.org/software/stow/) packag
 | `games/` | `~/Games/battle.net/run.sh`, `~/Games/3dmark/run.sh`, `~/.config/gamemode.ini`, `~/.local/share/applications/steam.desktop`, `Superposition.desktop`, `3dmark.desktop` | Battle.net launcher (umu + Proton-GE), 3DMark standalone on the same Proton (the UL key does not unlock the Steam app; `run.sh setup` installs from the unzipped download), gamemode rules, Superposition benchmark launcher with Qt scaling off (unscaled, its Qt5 opened 8192 px wide off screen), Steam launcher without `GDK_SCALE` (Steam would scale twice) and with `MANGOHUD=1` (the Game HUD switch shows it in every game) |
 | `clip/` | `~/.local/share/applications/barch-clip.desktop` | "Open with → BArch Clip" on any video in Thunar (hidden from menus; the launcher has its own entry); `install.sh` pins mpv as the player, or GIO would pick this entry by name |
 | `spotify/` | `~/.local/share/applications/spotify-launcher.desktop` | Spotify launcher without `GDK_SCALE` (it runs under Xwayland and already scales by `Xft.dpi`, so it scaled twice, like Steam) |
-| `apps/` | `~/.local/share/applications/barch-{armory,control}.desktop`, their icons in `~/.local/share/icons/hicolor` | Name and icon of BArch's own programs (drawn in `control/icons`), hidden from menus: the launcher has its own entries |
+| `apps/` | `~/.local/share/applications/barch-{armory,control,files}.desktop`, their icons in `~/.local/share/icons/hicolor` | Name and icon of BArch's own programs (drawn in `control/icons`), hidden from menus: the launcher has its own entries |
 | `whatsapp/` | `~/.local/share/applications/barch-whatsapp.desktop` | WhatsApp in a Brave Origin window, resident in the tray ([docs/apps.md](docs/apps.md#whatsapp)) |
 | `browser/` | `~/.config/{brave-origin,chromium,helium-browser}-flags.conf` | Brave Origin, Chromium and Helium without their HDR output, whose white stayed at 203 nits ([docs/machine.md](docs/machine.md)) |
 | `obs/` | `~/.local/share/applications/obs-stream.desktop`, `obs-guitarra.desktop` | OBS launchers: **OBS Stream** (profile "Stream YouTube", scenes "Jogo": screen + BRIO corner, mic, PC audio) and **OBS Guitarra** (BRIO 1080p60, the room through the fifine, HEVC); the profiles and scenes go in the backup, the recordings in `~/Videos/OBS` do not |
@@ -89,6 +89,7 @@ Around it, BArch Control, the few tools with their own window and services, each
 | Page | What |
 |---|---|
 | [docs/apps.md](docs/apps.md) | BArch Control, the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media; Audio Mixer, Clip (video editor), World of Warcraft (fight plan, Armory), BArch Drop (files from the iPhone) |
+| [docs/files.md](docs/files.md) | BArch Files, the file manager (Super+E, Linux and Windows): its copy engine, archives, preview, search inside files, earlier versions of a file, the other programs' open and save dialogs, send to the iPhone |
 | [docs/network.md](docs/network.md) | systemd-networkd, iwd and systemd-resolved (no NetworkManager), NTP from the pfSense, the root helper of the VPN |
 | [docs/privacy.md](docs/privacy.md) | Anonymous Mode, the nftables firewall and kill switch, the PIA VPN |
 | [docs/theme.md](docs/theme.md) | Palettes, the palette editor, what is generated from them, RGB lighting, the wallpapers |

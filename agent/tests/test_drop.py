@@ -3,10 +3,16 @@
     python3 -m unittest discover -s agent/tests
 """
 import io
+import ipaddress
+import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -103,6 +109,56 @@ class Names(unittest.TestCase):
     def test_disposition(self):
         p = drop.parse_disposition('form-data; name="file"; filename="a \\"b\\".jpg"')
         self.assertEqual(p["filename"], 'a "b".jpg')
+
+
+class Offers(unittest.TestCase):
+    """The files for the iPhone, through a real server on this machine only."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "ação <b>.txt").write_bytes(b"x" * 3_000_000)
+        (self.tmp / "p.png").write_bytes(b"png")
+        (self.tmp / "p.svg").write_text("<svg/>")
+        self.old = drop.OFFER
+        drop.OFFER = str(self.tmp / "offer.json")
+        self.key = "k" * 32
+        files = [str(self.tmp / n) for n in ("ação <b>.txt", "p.png", "p.svg")]
+        Path(drop.OFFER).write_text(json.dumps({self.key: {"until": time.time() + 60, "files": files}, "o" * 32: {"until": time.time() - 1, "files": files}}))
+        handler = type("Quiet", (drop.Handler,), {"log_message": lambda *a: None, "nets": [ipaddress.ip_network("127.0.0.0/8")]})
+        self.httpd = drop.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        drop.OFFER = self.old
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.httpd.server_port}{path}") as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, {}, e.read()
+
+    def test_page_and_files(self):
+        code, _, page = self.get("/get/" + self.key)
+        self.assertEqual(code, 200)
+        self.assertIn("ação &lt;b&gt;.txt", page.decode())
+        self.assertNotIn("<b>.txt", page.decode())
+        code, head, body = self.get(f"/get/{self.key}/0")
+        self.assertEqual((code, len(body)), (200, 3_000_000))
+        self.assertTrue(head["Content-Disposition"].startswith("attachment"))
+        self.assertTrue(self.get(f"/get/{self.key}/1")[1]["Content-Disposition"].startswith("inline"))
+        self.assertTrue(self.get(f"/get/{self.key}/2")[1]["Content-Disposition"].startswith("attachment"))      # an SVG may carry a script
+
+    def test_nothing_else_is_given(self):
+        for path in ("/get/" + "o" * 32, "/get/" + "x" * 32, f"/get/{self.key}/3", f"/get/{self.key}/../../etc/passwd", "/get/", "/get/x/0"):
+            self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_folders_are_refused(self):
+        self.assertFalse(drop.offer([str(self.tmp)])["ok"])
+        self.assertFalse(drop.offer([])["ok"])
 
 
 if __name__ == "__main__":

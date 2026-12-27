@@ -11,15 +11,18 @@ clipboard; either way one notification per batch, with Open and Show in folder.
                    or a raw body with the name in X-Filename (or ?name=)
     GET  /         the upload page (the token comes in the URL fragment, kept in localStorage)
     GET  /ping     {"ok": true}
+    GET  /get/<key>, /get/<key>/<n>    the other way: files this desktop offered (`drop.py offer`, BArch Files' iPhone
+                   button), as a page and one by one. The key is random, only in the QR code, and good for 15 minutes.
 
 Config: ~/.config/barch/drop.json (mode 600, made on first run): token, port, dir, allow (networks
 that may connect, checked here on top of the firewall rule). What arrived: state.json in
 ~/.local/state/barch/drop/.
 
-    drop.py serve | status [--json] | setup | open
+    drop.py serve | status [--json] | setup | open | offer -- FILE...
 """
 
 import hmac
+import html
 import ipaddress
 import json
 import mimetypes
@@ -46,6 +49,8 @@ BARCH = os.path.join(HOME, ".local/bin/barch")
 DEFAULTS = {"port": 8350, "dir": "~/Downloads/iPhone", "allow": ["100.100.0.0/24", "127.0.0.0/8"]}
 CHUNK = 1 << 20
 TEXT_MAX = 1 << 20
+OFFER = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or STATE_DIR, "barch-drop-offer.json")  # gone with the session
+OFFER_MIN = 15
 BATCH_S = 2.5  # files closer than this to each other are one notification
 
 
@@ -370,6 +375,59 @@ def got_text(text):
     record([{"time": int(time.time()), "text": text[:300]}])
 
 
+# ---------------------------------------------------------------- files for the iPhone
+
+def offers(now=None):
+    """The offers still good: {key: {"until": epoch, "files": [path]}}."""
+    try:
+        with open(OFFER, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: o for k, o in data.items() if o["until"] > (now or time.time())}
+
+
+def offer(files):
+    """Puts the files behind a new key and answers with its address and QR code."""
+    files = [os.path.realpath(f) for f in files]
+    if not files or any(not os.path.isfile(f) or not os.access(f, os.R_OK) for f in files):
+        return {"ok": False, "error": "Only files can be sent, not folders"}
+    cfg = load_config(create=False)
+    if not cfg or not service_active():
+        return {"ok": False, "error": "BArch Drop is not running: barch drop setup"}
+    key = secrets.token_urlsafe(24)
+    kept = dict(offers(), **{key: {"until": time.time() + OFFER_MIN * 60, "files": files}})
+    tmp = OFFER + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(kept, f)
+    os.replace(tmp, OFFER)
+    url = f"http://{lan_address()}:{cfg['port']}/get/{key}"
+    qr = OFFER.removesuffix(".json") + ".svg"
+    with open(os.open(qr, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        r = subprocess.run(["qrencode", "-t", "SVG", "-m", "1", "-o", "-", url], stdout=f)
+    if r.returncode:
+        return {"ok": False, "error": "The code could not be drawn"}
+    return {"ok": True, "url": url, "qr": qr, "minutes": OFFER_MIN, "files": len(files)}
+
+
+def offer_page(key, files):
+    c = theme_colors()
+    rows = []
+    for i, f in enumerate(files):
+        name, kind = html.escape(os.path.basename(f)), mimetypes.guess_type(f)[0] or ""
+        look = f'<img src="{key}/{i}" alt="">' if kind.startswith("image/") else ""
+        rows.append(f'<div class="f">{look}<b>{name}</b><span>{human(os.path.getsize(f)) if os.path.exists(f) else "gone"}</span>'
+                    f'<a href="{key}/{i}?save=1" download="{name}">Download</a></div>')
+    hint = "<p>Hold a picture to save it to Photos.</p>" if any("<img" in r for r in rows) else ""
+    return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>From BArch</title><style>
+body{{margin:0;padding:24px 18px;background:{c["base"]};color:{c["text"]};font:16px -apple-system,sans-serif}}
+h1{{font-size:22px}} p,span{{color:{c["subtext"]}}} img{{width:100%;border-radius:10px;margin-bottom:10px}}
+.f{{background:{c["crust"]};border:1px solid {c["surface"]};border-radius:14px;padding:14px;margin:14px 0;display:flex;flex-direction:column;gap:6px;word-break:break-word}}
+a{{background:{c["accent"]};color:{c["crust"]};text-align:center;padding:12px;border-radius:10px;text-decoration:none;font-weight:600}}</style>
+<h1>From BArch</h1>{hint}{"".join(rows)}</html>"""
+
+
 # ---------------------------------------------------------------- the server
 
 class Handler(BaseHTTPRequestHandler):
@@ -378,7 +436,8 @@ class Handler(BaseHTTPRequestHandler):
     cfg, nets, batcher = {}, [], None
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
+        # an offer's key opens files: not for the journal
+        sys.stderr.write("%s %s\n" % (self.client_address[0], re.sub(r"/get/[^/ ?]+", "/get/...", fmt % args)))
 
     def allowed(self):
         try:
@@ -408,7 +467,41 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, body=page().encode(), ctype="text/html; charset=utf-8")
         if path == "/icon.svg":
             return self.reply(200, body=icon().encode(), ctype="image/svg+xml")
+        m = re.fullmatch(r"/get/([A-Za-z0-9_-]{32})(?:/(\d{1,5}))?", path)
+        given = offers().get(m[1]) if m else None
+        if given and m[2] is None:
+            return self.reply(200, body=offer_page(m[1], given["files"]).encode(), ctype="text/html; charset=utf-8")
+        if given and int(m[2]) < len(given["files"]):
+            return self.send_file(given["files"][int(m[2])], "save=1" in urlsplit(self.path).query)
+        if path.startswith("/get/"):
+            return self.reply(404, body=b"This link is no longer good: send the files again.", ctype="text/plain; charset=utf-8")
         self.reply(404, {"ok": False, "error": "not found"})
+
+    def send_file(self, path, save):
+        kind = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        if not save and (not kind.startswith("image/") or kind == "image/svg+xml"):      # nothing of a file runs in the page
+            save = True
+        try:
+            f = open(path, "rb")
+        except OSError:
+            return self.reply(404, {"ok": False, "error": "the file is gone"})
+        with f:
+            left = os.fstat(f.fileno()).st_size
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(left))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition", ("attachment" if save else "inline") + "; filename*=UTF-8''" + quote(os.path.basename(path), safe=""))
+            self.end_headers()
+            try:
+                while left > 0 and (chunk := f.read(min(CHUNK, left))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except OSError:
+                left = 1
+            if left:                                          # cut short: the length said no longer holds
+                self.close_connection = True
 
     def do_POST(self):
         if not self.allowed():
@@ -700,8 +793,12 @@ def main(argv):
         cfg = load_config()
         os.makedirs(dest_dir(cfg), exist_ok=True)
         run_bg(["xdg-open", dest_dir(cfg)])
+    elif cmd == "offer":
+        out = offer([a for a in argv[1:] if a != "--"])
+        print(json.dumps(out))
+        return 0 if out["ok"] else 1
     else:
-        print("usage: drop.py serve|status [--json]|setup|open", file=sys.stderr)
+        print("usage: drop.py serve|status [--json]|setup|open|offer -- FILE...", file=sys.stderr)
         return 2
     return 0
 

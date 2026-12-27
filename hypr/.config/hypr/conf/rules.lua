@@ -169,6 +169,22 @@ hl.window_rule({
     center = true,
     size   = "1240 800",
 })
+-- BArch Files (control/, `barch files`): o gerenciador de arquivos
+hl.window_rule({
+    name  = "barch-files",
+    match = { class = "^barch-files$" },
+    float  = true,
+    center = true,
+    size   = "1400 860",
+})
+-- BArch Files as another program's "open" or "save" dialog (control/src/files/pick.h)
+hl.window_rule({
+    name  = "barch-files-picker",
+    match = { class = "^barch-files-picker$" },
+    float  = true,
+    center = true,
+    size   = "1200 760",
+})
 -- BArch Armory (control/, páginas em quickshell/armory, `barch armory`)
 hl.window_rule({
     name  = "barch-armory",

@@ -105,6 +105,7 @@ case $cmd in
   control) cmd_control "$@" ;;
   packages) cmd_packages "$@" ;;
   mixer) cmd_mixer "$@" ;;
+  files) cmd_files "$@" ;;
   armory) cmd_armory "$@" ;;
   perf) cmd_perf "$@" ;;
   clip) cmd_clip "$@" ;;

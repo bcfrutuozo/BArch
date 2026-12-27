@@ -1,0 +1,11 @@
+# The picture and name of BArch Files in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Files
+Comment=Folders, disks and the NAS
+Exec=barch files %f
+Icon=barch-files
+Terminal=false
+NoDisplay=true
+Categories=System;FileManager;
+StartupWMClass=barch-files

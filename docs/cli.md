@@ -22,6 +22,8 @@ barch center [<page>]              # Control's System section: GPU, UPS, service
 barch backup browse [<page>]       # Control's Backup section: snapshots, files, restore into ~/Restore
 barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
+barch files [<folder or file>]    # BArch Files, the file manager (docs/files.md); an open window takes it in a new tab
+barch files integrate [on|off|status]   # the other programs' open and save dialogs, "show in folder" and folders go to it
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
 barch armory week [--force]       # reads the best of all 40 WoW specs for the week, and what changed since the last (Tuesdays, by itself)
 barch armory vault                # what is left of the week: Great Vault, quests to hand in; key: a Warcraft Logs key, for the top 50 raiders

@@ -1,0 +1,101 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import BArch.Ui
+
+// where the pane is: each step a click; the empty part, or Ctrl+L, to type any address
+Rectangle {
+    id: bar
+    property string path
+    property bool typing: false
+    signal go(string path)
+    signal done()          // the keyboard goes back to the files
+    implicitHeight: 32
+    radius: Ui.radius
+    color: Ui.sunken
+    border.width: 1
+    border.color: typing ? Ui.accent : Ui.surface
+
+    function edit() {
+        typing = true
+        field.text = path
+        field.forceActiveFocus()
+        field.selectAll()
+    }
+    function leave() { typing = false; done() }
+    onPathChanged: typing = false
+
+    MouseArea { anchors.fill: parent; enabled: !bar.typing; cursorShape: Qt.IBeamCursor; onClicked: bar.edit() }
+    Item {
+        anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+        visible: !bar.typing
+        clip: true
+        Row {
+            x: Math.min(0, parent.width - width)          // of a long one, the end stays in sight
+            height: parent.height
+            Repeater {
+                model: Places.roots && Places.crumbs(bar.path)          // again when a disk gets its name
+                Row {
+                    id: step
+                    required property var modelData
+                    required property int index
+                    height: parent.height
+                    Txt { visible: step.index > 0; anchors.verticalCenter: parent.verticalCenter; text: "›"; color: Ui.overlay; leftPadding: 2; rightPadding: 2 }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: name.width + 12; height: 24; radius: 6
+                        color: area.containsMouse ? Ui.surface : "transparent"
+                        Txt { id: name; anchors.centerIn: parent; text: step.modelData.label; font.bold: step.modelData.path === bar.path }
+                        MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: bar.go(step.modelData.path) }
+                    }
+                }
+            }
+        }
+    }
+    TextField {
+        id: field
+        visible: bar.typing
+        anchors.fill: parent
+        leftPadding: 12
+        color: Ui.text
+        selectionColor: Ui.accent; selectedTextColor: Ui.crust
+        font.family: Ui.font; font.pixelSize: Ui.fontSize
+        background: null
+        onTextEdited: { hints.list = Places.complete(text, bar.path); hints.at = -1 }
+        onActiveFocusChanged: if (!activeFocus && bar.typing) bar.typing = false
+        Keys.onEscapePressed: bar.leave()
+        Keys.onDownPressed: if (hints.at < hints.list.length - 1) hints.at++
+        Keys.onUpPressed: if (hints.at >= 0) hints.at--
+        Keys.onTabPressed: {
+            const l = Places.complete(text, bar.path)
+            if (l.length) { text = l[Math.max(0, hints.at)]; hints.list = Places.complete(text, bar.path); hints.at = -1 }
+        }
+        onAccepted: { const to = Places.typed(hints.at >= 0 ? hints.list[hints.at] : text, bar.path); bar.typing = false; bar.go(to); bar.done() }
+    }
+    Popup {
+        id: hints
+        property var list: []
+        property int at: -1
+        visible: bar.typing && list.length > 0
+        y: bar.height + 4; width: bar.width
+        padding: 4
+        focus: false
+        closePolicy: Popup.NoAutoClose
+        background: Rectangle { color: Ui.raised; border.width: 1; border.color: Ui.surface; radius: Ui.radius }
+        contentItem: Column {
+            Repeater {
+                model: hints.list
+                Rectangle {
+                    id: hint
+                    required property string modelData
+                    required property int index
+                    width: hints.availableWidth; height: 28; radius: 6
+                    color: hints.at === index || over.containsMouse ? Ui.surface : "transparent"
+                    Txt { anchors.fill: parent; anchors.leftMargin: 8; text: hint.modelData; elide: Text.ElideLeft }
+                    MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onPressed: { bar.typing = false; bar.go(Places.typed(hint.modelData, bar.path)); bar.done() } }
+                }
+            }
+        }
+        Connections { target: bar; function onTypingChanged() { hints.list = []; hints.at = -1 } }
+    }
+}

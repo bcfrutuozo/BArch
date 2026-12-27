@@ -46,6 +46,9 @@ Desktop (through the bar):
                               updates, .pacnew, the repo lists, pacman history; page: installed|updates|history
   mixer [<page>]              BArch Mixer (quickshell/mixer): PipeWire devices, per-app volume and
                               routing, sample rate, Bluetooth codec; page: devices|apps|settings
+  files [<folder or file>]    BArch Files (Windows too), the file manager: docs/files.md
+  files integrate [on|off|status]   the other programs use it: their open and save dialogs, "show in
+                              folder" and the default for folders
   armory [<mode>]             BArch Armory (Windows too): my World of Warcraft character against the
                               top players of its spec, what to change first; mode: raid|mm|solo|2v2|3v3|blitz
   armory explain [<mode>]     the same told by Claude

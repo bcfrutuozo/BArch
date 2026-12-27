@@ -324,7 +324,7 @@ target_link_libraries(barch-control PRIVATE
 # ---- World of Warcraft: my character next to the best of its spec, a program of its own on both systems
 barch_section(section_armory BArch.Armory armory
     UI    Badge.qml Card.qml Chart.qml Tip.qml Ui.qml UiButton.qml UiCombo.qml
-    PAGES ArmoryView.qml Bar.qml Carry.qml Changes.qml CollectionPage.qml DeepView.qml GearPage.qml Hint.qml HintCard.qml Icon.qml Label.qml Lanes.qml LivePage.qml MinePage.qml NoAddon.qml PatchPage.qml Picks.qml ProgressPage.qml Sheet.qml Side.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml TimeLines.qml WeekPage.qml)
+    PAGES ArmoryView.qml Bar.qml Carry.qml Changes.qml CollectionPage.qml DeepView.qml GearPage.qml Hint.qml HintCard.qml Icon.qml  Lanes.qml LivePage.qml MinePage.qml NoAddon.qml PatchPage.qml Picks.qml ProgressPage.qml Sheet.qml Side.qml SimPage.qml StepsPage.qml Store.qml TalentsPage.qml TimeLines.qml WeekPage.qml)
 qt_add_executable(barch-armory WIN32 src/armory/main.cpp)
 qt_add_qml_module(barch-armory
     URI BArch.ArmoryApp
@@ -336,8 +336,53 @@ set_source_files_properties(qml/armory/Main.qml PROPERTIES QT_RESOURCE_ALIAS Mai
 target_link_libraries(barch-armory PRIVATE appwindow Qt6::Qml
     compat_core compat_coreplugin compat_io compat_ioplugin section_armory section_armoryplugin)
 
+# ---- the file manager, a program of its own on both systems
+add_library(files_core STATIC src/files/archive.cpp src/files/archive.h src/files/background.h src/files/core.cpp src/files/core.h src/files/folder.cpp src/files/folder.h src/files/icons.cpp src/files/icons.h src/files/trash.cpp src/files/trash.h
+    src/files/engine/disk.h src/files/engine/disk_posix.cpp src/files/engine/disk_win.cpp src/files/engine/operation.cpp src/files/engine/operation.h)
+set_target_properties(files_core PROPERTIES AUTOMOC ON)
+target_include_directories(files_core PUBLIC src/files)
+target_link_libraries(files_core PUBLIC Qt6::Core Qt6::Qml)
+if(MSVC)
+    target_compile_options(files_core PUBLIC /utf-8)
+endif()
+qt_add_executable(barch-files WIN32 src/files/main.cpp src/files/thumbs.cpp src/files/thumbs.h)
+set(files_qml BigLook.qml Bar.qml Catch.qml Commands.qml CompareSheet.qml FileIcon.qml FilePane.qml FilterPop.qml Glyph.qml Main.qml NameSheet.qml PasswordSheet.qml PathBar.qml PhoneSheet.qml PickBar.qml Place.qml Pop.qml Properties.qml PurgeSheet.qml PreviewPane.qml ReportSheet.qml Running.qml Sheet.qml SideBar.qml TabPage.qml TakenSheet.qml Tool.qml Txt.qml)
+list(TRANSFORM files_qml PREPEND qml/files/)
+foreach(f IN LISTS files_qml)
+    get_filename_component(name "${f}" NAME)
+    set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+endforeach()
+qt_add_qml_module(barch-files
+    URI BArch.Files
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Files"
+    DEPENDENCIES QtQuick
+    SOURCES src/files/desk.cpp src/files/desk.h src/files/folderqml.h src/files/ops.cpp src/files/ops.h src/files/places.cpp src/files/places.h src/files/pick.cpp src/files/pick.h src/files/preview.cpp src/files/preview.h
+    QML_FILES ${files_qml})
+target_link_libraries(barch-files PRIVATE appwindow files_core Qt6::Qml Qt6::Quick
+    compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin)
+
+if(NOT WIN32)          # what the other programs ask a file manager for, over D-Bus
+    qt_add_executable(barch-files-bus src/files/bus/main.cpp src/files/bus/bus.h src/files/bus/types.h)
+    target_link_libraries(barch-files-bus PRIVATE Qt6::Core Qt6::DBus)
+endif()
+
+add_executable(test_files tests/test_files.cpp)
+target_link_libraries(test_files PRIVATE files_core)
+add_test(NAME files COMMAND test_files)
+if(NOT WIN32)
+    add_executable(engine_cli tests/engine_cli.cpp)          # the copy engine from a terminal, for tests/engine.sh
+    target_link_libraries(engine_cli PRIVATE files_core)
+    target_include_directories(engine_cli PRIVATE src/files/engine)
+    add_test(NAME engine COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/engine.sh" $<TARGET_FILE:engine_cli>)
+    set_tests_properties(engine PROPERTIES ENVIRONMENT "BARCH_BIG=60;BARCH_MANY=500;BARCH_SMALL=100")
+endif()
+if(WIN32)
+    set_tests_properties(files PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
+endif()
+
 # their pictures: on Linux the desktop entries in ../apps, on Windows inside the program and on its window
-foreach(app IN ITEMS barch-control barch-armory)
+foreach(app IN ITEMS barch-control barch-armory barch-files)
     qt_add_resources(${app} icon PREFIX /icons BASE icons FILES icons/${app}.ico)
     if(WIN32)
         target_sources(${app} PRIVATE icons/${app}.rc)
@@ -360,6 +405,7 @@ if(WIN32)
     endforeach()
     qt_add_resources(barch-control fonts PREFIX /fonts FILES ${fonts})
     qt_add_resources(barch-armory fonts PREFIX /fonts FILES ${fonts})
+    qt_add_resources(barch-files fonts PREFIX /fonts FILES ${fonts})
 endif()
 
 # the Claude plan's usage in the tray (on Linux the bar's robot, quickshell/claude): Qt Widgets only for the tray icon;

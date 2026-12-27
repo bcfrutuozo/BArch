@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# barch: windows: BArch Control and its System and Packages sections, Mixer, Clip, WhatsApp.
+# barch: windows: BArch Control and its System and Packages sections, Files, Mixer, Clip, WhatsApp.
 # Sourced by bin/.local/bin/barch, which defines the globals ($PROG, $JSON, $REPO, $STATE, $BARCH).
 
 # center [page] · packages [page]: sections of BArch Control (the NAS and the firewalls are its House)
@@ -17,6 +17,27 @@ cmd_control() {
   if [[ ${1:-} == build ]]; then bash "$REPO/control/build-linux.sh"; return; fi
   if [[ ${1:-} == sync ]]; then "$REPO/control/build/linux/barch-lightsd" --sync; return; fi
   control_open "${1:-}"
+}
+
+# files [folder or file]: the file manager (control/src/files); an open window takes it in a new tab
+# files integrate on|off|status: the other programs' dialogs, "show in folder" and the default for folders (Linux)
+cmd_files() {
+  local exe
+  if [[ ${1:-} == integrate && ! -e integrate ]]; then
+    [[ $OSTYPE == linux* ]] || die 1 "files integrate is Linux's"
+    "$REPO/control/desktop/files.sh" "${2:-status}"
+    return
+  fi
+  if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
+    exe=$REPO/control/build/windows/dist/barch-files.exe
+    [[ -x $exe ]] || die 1 "BArch Files is not built: control\\build-windows.bat"
+    "$exe" ${1:+"$1"} >/dev/null 2>&1 &
+    disown
+    return
+  fi
+  exe=$REPO/control/build/linux/barch-files
+  [[ -x $exe ]] || die 1 "BArch Files is not built: barch control build"
+  setsid -f uwsm app -- "$exe" ${1:+"$1"} >/dev/null 2>&1
 }
 
 # clip [file] · clip info <file> · clip export <file> [edit...]: the video editor (quickshell/clip) and

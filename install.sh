@@ -191,6 +191,8 @@ if bash "$REPO/tools/vk-frames/build.sh" >/dev/null; then ok "layer built into ~
 step "BArch Control"
 # control/: the window (barch control) and barch-lightsd, the lights and the mouse's buttons
 if bash "$REPO/control/build-linux.sh" >/dev/null; then ok "built into control/build/linux"; else warn "couldn't build BArch Control (barch control build)"; fi
+# the other programs' file dialogs and "show in folder" go to BArch Files, once it is there
+if "$REPO/control/desktop/files.sh" on >/dev/null; then ok "BArch Files opens and saves for the other programs"; else warn "file dialogs stay GTK's (barch files integrate on)"; fi
 
 step "Voice control (barch-voice)"
 # whisper.cpp + model, piper + the pt_BR voice (quickshell/voice/setup.sh); the daemon runs

@@ -107,6 +107,12 @@ reusing the widget's own functions.
   with `readlink -f` (`Quickshell.shellDir/../../../..` only works physically, the shell dir is a symlink).
   `hypridle.conf` and `hyprsunset.conf` are edited by the Hyprland section's Idle and Night
   light pages (hyprlang parser in `hypr/hypr.js`, comments kept).
+- **BArch Files** (`barch files`, `docs/files.md`): the file manager, a program of `control/` (`src/files`, `qml/files`) on Linux and
+  Windows. What touches files is the engine (`src/files/engine`, C++ with no Qt: any change runs `tests/engine.sh` on two real disks too) and
+  `trash.cpp`, called only through `Ops`; `Folder` only reads. Nothing that touches a disk runs in the window's thread (`background.h`: a dead share must not hold it, and a
+  `QJSValue` is never copied outside it), and `core.cpp` stays pure (`tests/test_files.cpp`). In QML take the selection with `picks()`: the property itself changes under a question left open.
+  `barch-files --pick` is the other programs' dialog (`pick.h`, `bus/`, `barch files integrate`): try it on a bus of its own, never first on the live one.
+  Earlier versions are `agent/versions.py`. To look at it: `QT_QPA_PLATFORM=offscreen barch-files <folder> --show grid|two|look|commands --grab out.png`.
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
   comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --size 520x940 --mouse "105,110" --grab out.png`, off screen
