@@ -20,9 +20,12 @@ cmd_control() {
 }
 
 # files [folder or file]: the file manager (control/src/files); an open window takes it in a new tab
+# files inside <archive>: a zip, 7z, tar... as a folder
 # files integrate on|off|status: the other programs' dialogs, "show in folder" and the default for folders (Linux)
 cmd_files() {
   local exe
+  local -a in=()
+  if [[ ${1:-} == inside && ! -e inside ]]; then in=(--inside); shift; fi          # what opening an archive elsewhere runs
   if [[ ${1:-} == integrate && ! -e integrate ]]; then
     [[ $OSTYPE == linux* ]] || die 1 "files integrate is Linux's"
     "$REPO/control/desktop/files.sh" "${2:-status}"
@@ -31,13 +34,23 @@ cmd_files() {
   if [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]]; then
     exe=$REPO/control/build/windows/dist/barch-files.exe
     [[ -x $exe ]] || die 1 "BArch Files is not built: control\\build-windows.bat"
-    "$exe" ${1:+"$1"} >/dev/null 2>&1 &
+    "$exe" "${in[@]}" ${1:+"$1"} >/dev/null 2>&1 &
     disown
     return
   fi
   exe=$REPO/control/build/linux/barch-files
   [[ -x $exe ]] || die 1 "BArch Files is not built: barch control build"
-  setsid -f uwsm app -- "$exe" ${1:+"$1"} >/dev/null 2>&1
+  setsid -f uwsm app -- "$exe" "${in[@]}" ${1:+"$1"} >/dev/null 2>&1
+}
+
+# view [file] · shot [region|window|screen [seconds] | file] · notes [new|title|file] · disks [disk|image] · monitor [by]:
+# the small programs of control/ (Linux). One already open takes what is asked.
+cmd_own() {
+  local exe=$REPO/control/build/linux/barch-$1
+  [[ $OSTYPE == linux* ]] || die 1 "barch $1 is Linux's"
+  [[ -x $exe ]] || die 1 "it is not built: barch control build"
+  shift
+  setsid -f uwsm app -- "$exe" "$@" >/dev/null 2>&1
 }
 
 # clip [file] · clip info <file> · clip export <file> [edit...]: the video editor (quickshell/clip) and

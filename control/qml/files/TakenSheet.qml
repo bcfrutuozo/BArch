@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // a name that is already there: nothing is replaced without this answer
 Sheet {

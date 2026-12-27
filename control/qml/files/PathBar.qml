@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // where the pane is: each step a click; the empty part, or Ctrl+L, to type any address
 Rectangle {

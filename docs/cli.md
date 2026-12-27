@@ -23,7 +23,14 @@ barch backup browse [<page>]       # Control's Backup section: snapshots, files,
 barch packages [<page>]            # Control's Packages section: installed, orphans, updates, pacnew, repo lists, history
 barch mixer [<page>]               # Audio Mixer: devices, per-app volume and routing, sample rate
 barch files [<folder or file>]    # BArch Files, the file manager (docs/files.md); an open window takes it in a new tab
+barch files inside <archive>      # a zip, 7z, tar... opened as a folder
 barch files integrate [on|off|status]   # the other programs' open and save dialogs, "show in folder" and folders go to it
+barch view [<file>]               # BArch View: pictures and PDFs (docs/view.md)
+barch shot region|window|screen [<seconds>]   # a capture, saved and opened to draw on (docs/shot.md)
+barch shot [<picture>]            # draws on that one; without it, the captures already taken
+barch monitor [cpu|memory|gpu|disk|net]   # BArch Monitor: who uses the machine (docs/monitor.md)
+barch notes [new|<title or file>] # BArch Notes: Markdown notes in one folder (docs/notes.md)
+barch disks [<disk or image>]     # BArch Disks: partitions, health, speed, format, write an image (docs/disks.md)
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
 barch armory week [--force]       # reads the best of all 40 WoW specs for the week, and what changed since the last (Tuesdays, by itself)
 barch armory vault                # what is left of the week: Great Vault, quests to hand in; key: a Warcraft Logs key, for the top 50 raiders

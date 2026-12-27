@@ -47,8 +47,15 @@ Desktop (through the bar):
   mixer [<page>]              BArch Mixer (quickshell/mixer): PipeWire devices, per-app volume and
                               routing, sample rate, Bluetooth codec; page: devices|apps|settings
   files [<folder or file>]    BArch Files (Windows too), the file manager: docs/files.md
+  files inside <archive>      a zip, 7z, tar... opened as a folder
   files integrate [on|off|status]   the other programs use it: their open and save dialogs, "show in
                               folder" and the default for folders
+  view [<file>]               BArch View: pictures (HEIC, AVIF, JPEG XL, camera raw too) and PDFs: docs/view.md
+  shot region|window|screen [<seconds>]   takes a capture, saves it and opens it to draw on: docs/shot.md
+  shot [<picture>]            draws on that picture; without one, the captures already taken
+  monitor [cpu|memory|gpu|disk|net]   BArch Monitor: who uses the machine, sorted by it: docs/monitor.md
+  notes [new|<title or file>] BArch Notes: Markdown notes in one folder: docs/notes.md
+  disks [<disk or image>]     BArch Disks: partitions, health, speed, format, write an image on a stick: docs/disks.md
   armory [<mode>]             BArch Armory (Windows too): my World of Warcraft character against the
                               top players of its spec, what to change first; mode: raid|mm|solo|2v2|3v3|blitz
   armory explain [<mode>]     the same told by Claude

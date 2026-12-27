@@ -20,11 +20,10 @@ hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd(terminal .. " -T Unraid ssh-t
 -- fastfetch as the user (open.sh), then sudo -i: asks my password, then a login shell of root in /root
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd(terminal .. " -T Root ~/.config/fastfetch/open.sh sudo -i"), { description = "Apps|Root Terminal (sudo -i)" })
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Apps|File Manager" })
--- until BArch Files copies, moves and deletes too (docs/files.md)
-hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("uwsm app -- thunar"), { description = "Apps|Thunar (copy, move, delete)" })
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("qs ipc call launcher toggle"), { release = true, description = "Apps|Launcher" })
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("qs ipc call launcher openWith 'c '"), { description = "Apps|Clipboard History" })
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc call notes toggle"), { description = "Apps|Quick Notes" })
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("barch notes"), { description = "Apps|Notes" })
 hl.bind(mainMod .. " + period", hl.dsp.exec_cmd("qs ipc call launcher openWith ': '"), { description = "Apps|Emoji" })
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("qs ipc call launcher openWith 'a '"), { description = "Apps|Ask Claude" })
 -- Ditado (barch-voice): grava até Super+D de novo e digita o texto na janela em
@@ -219,10 +218,10 @@ hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = tr
 hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true, description = "Media|Play / Pause" })
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true, description = "Media|Previous Track" })
 
--- Capturas de tela (requer grim, slurp, satty, wl-clipboard)
-hl.bind("Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | wl-copy]]), { description = "Screenshots|Region to Clipboard" })
-hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | satty --filename - --copy-command wl-copy --early-exit]]), { description = "Screenshots|Region in Editor" })
-hl.bind("SHIFT + Print", hl.dsp.exec_cmd([[grim ~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png]]), { description = "Screenshots|Full Screen to File" })
+-- Capturas de tela (requer grim, slurp, wl-clipboard; o editor é o BArch Shot, docs/shot.md)
+hl.bind("Print", hl.dsp.exec_cmd("barch shot region"), { description = "Screenshots|Region or Window, to Draw on" })
+hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | wl-copy]]), { description = "Screenshots|Region Straight to Clipboard" })
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("barch shot screen"), { description = "Screenshots|Full Screen, to Draw on" })
 
 -- MangoHud nos jogos: o mesmo botão Game HUD do Control Center (Ctrl+Alt+P, como no RivaTuner do Windows)
 hl.bind("CTRL + ALT + P", hl.dsp.exec_cmd("qs ipc call control gameHudToggle"), { description = "System|Game HUD (MangoHud) On / Off" })

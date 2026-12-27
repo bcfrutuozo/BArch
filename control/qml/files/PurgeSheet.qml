@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // asks before deleting for good, out of the trash or, with `outside`, where there is no trash. It opens on Cancel: Enter pressed
 // by habit deletes nothing

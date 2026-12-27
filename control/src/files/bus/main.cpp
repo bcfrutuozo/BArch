@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
     bus.registerObject("/org/freedesktop/portal/desktop", &chooser, QDBusConnection::ExportScriptableSlots);
     bus.registerObject("/org/freedesktop/FileManager1", &manager, QDBusConnection::ExportScriptableSlots);
     const bool dialogs = bus.registerService("org.freedesktop.impl.portal.desktop.barch");
-    // the other may still be Thunar's, while it is there
+    // the other may still be another file manager's
     const bool folders = bus.registerService("org.freedesktop.FileManager1");
     if (!dialogs && !folders) { qWarning("no name on the bus: %s", qPrintable(bus.lastError().message())); return 1; }
     return QCoreApplication::exec();

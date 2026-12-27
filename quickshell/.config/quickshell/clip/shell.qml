@@ -1,5 +1,5 @@
 // shell.qml — BArch Clip: a video editor in the spirit of the iPhone's. Open a video (a button, a
-// drop, `barch clip <file>`, "Open with" in Thunar), drag the corners to cut the borders away,
+// drop, `barch clip <file>`, "Open with" in BArch Files), drag the corners to cut the borders away,
 // turn or mirror it, trim the ends on the filmstrip, Preview (the edit encoded on the fly into
 // mpv) and Save: a new file next to the original, or over it (the original goes to the trash).
 // Own Shell ID; controls from ../ui; the ffmpeg side is clip.py, shared with `barch clip`.

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 // the foot of the window while it is another program's file dialog (src/files/pick.h)
 Rectangle {

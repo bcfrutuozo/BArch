@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // what changed from one text to another
 Popup {

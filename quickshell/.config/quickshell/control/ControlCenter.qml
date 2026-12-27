@@ -37,7 +37,6 @@ Item {
     property var window: null           // janela da barra (para a cafeína)
     property bool ipcEnabled: true      // falso nas cópias da barra em outras telas
     property int nightTemp: 4500        // temperatura da luz noturna, em kelvin
-    property string screenshotDir: Quickshell.env("HOME") + "/Pictures/Screenshots"
 
     // ---------- estado ----------
     // VPN (PIA, usada pelo Anonymous Mode): escolha da região aberta no painel; o filtro precisa do teclado (shell.qml)
@@ -294,10 +293,7 @@ Item {
     Timer {
         id: shotDelay
         interval: 300
-        onTriggered: Quickshell.execDetached(["sh", "-c",
-            'mkdir -p "$1" && f="$1/$(date +%Y-%m-%d_%H-%M-%S).png" && grim -g "$(slurp)" "$f" '
-            + '&& wl-copy < "$f" && notify-send -i "$f" "Screenshot" "Saved and copied to the clipboard"',
-            "sh", root.screenshotDir])
+        onTriggered: Quickshell.execDetached(["barch", "shot", "region"])
     }
 
     // ---------- na barra ----------

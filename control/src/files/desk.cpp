@@ -194,14 +194,6 @@ void Desk::eject(const QString &device, const QJSValue &done) {
     });
 }
 
-void Desk::toPhone(const QStringList &paths, const QJSValue &done) {
-    run(python("drop.py") + QStringList{"offer", "--"} + paths, [this, done](int code, const QByteArray &out, const QByteArray &err) {
-        QVariantMap answer = QJsonDocument::fromJson(out).object().toVariantMap();
-        if (answer.isEmpty()) answer = {{"ok", false}, {"error", reason(code ? code : 1, err)}};
-        done.call({qjsEngine(this)->toScriptValue(answer)});
-    }, 20);
-}
-
 void Desk::details(const QString &what, const QString &path, const QJSValue &done) {
     run(python("fileinfo.py") + QStringList{what, "--", path}, [this, done](int code, const QByteArray &out, const QByteArray &err) {
         QVariantMap answer = QJsonDocument::fromJson(out).object().toVariantMap();

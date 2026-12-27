@@ -1,0 +1,11 @@
+# The picture and name of BArch Monitor in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Monitor
+Comment=Who uses the processor, the memory, the graphics card, the disks and the network
+Exec=barch monitor
+Icon=barch-monitor
+Terminal=false
+NoDisplay=true
+Categories=System;Monitor;
+StartupWMClass=barch-monitor

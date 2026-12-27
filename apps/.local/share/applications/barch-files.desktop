@@ -3,9 +3,10 @@
 Type=Application
 Name=BArch Files
 Comment=Folders, disks and the NAS
-Exec=barch files %f
+Exec=barch files inside %f
 Icon=barch-files
 Terminal=false
 NoDisplay=true
 Categories=System;FileManager;
+MimeType=inode/directory;application/zip;application/x-7z-compressed;application/vnd.rar;application/x-rar;application/x-tar;application/x-compressed-tar;application/x-bzip-compressed-tar;application/x-bzip2-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;
 StartupWMClass=barch-files

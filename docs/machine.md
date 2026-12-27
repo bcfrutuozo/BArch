@@ -104,7 +104,7 @@ True for this machine only; review before using the repo elsewhere.
   another option than `-h` gets the real one), and `grc` paints `ps`, `ping`, `free`, `mount` and others. Only
   for a person at a terminal: a pipe, a file and every script get the plain command, and so does `command ls`.
   `sudo ls`, `sudo cat`, `sudo df`... keep the color (a `sudo` function: only the command runs as root, not what paints it), `top` alone is
-  `btop`, `du` alone is `dust`. `tldr <command>` is the short manual (`tealdeer/`).
+  `btop` (kept beside BArch Monitor: it also runs on a text console, Ctrl+Alt+F3), `du` alone is `dust`. `tldr <command>` is the short manual (`tealdeer/`).
   **Moving around** (`bash/.config/bash/tools.bash`): `cd` is zoxide's, the same for a path that exists, else the visited folder that
   matches (`cdi` lists them); Ctrl+R is the history in fzf, Ctrl+T puts a file in the line, Alt+C enters a folder.
   **git** (`git/.config/git/config`, read before `~/.gitconfig`, which keeps the identity and stays out of the repo): `diff`, `show` and `log`

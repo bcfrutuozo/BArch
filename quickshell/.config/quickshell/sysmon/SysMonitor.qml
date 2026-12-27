@@ -3,7 +3,7 @@
 // só um ícone ("icon") ou as porcentagens ("numbers"). Tudo fica amarelo/vermelho com carga ou
 // temperatura alta.
 // Clique esquerdo: painel com detalhes (temperaturas, VRAM, swap, consumo da GPU, velocidade da rede).
-// Clique direito: abre o btop no terminal.
+// Clique direito: abre o BArch Monitor (`barch monitor`).
 // Fontes: /proc/stat, /proc/meminfo, /proc/net/dev, sensor k10temp (Ryzen) e nvidia-smi (NVIDIA).
 // Rede: soma das interfaces físicas ativas (as que têm /sys/class/net/X/device: cabo e Wi-Fi), então
 // lo, virbr/vnet, Docker e o túnel da VPN ficam de fora e nada conta duas vezes. As barrinhas são
@@ -40,7 +40,7 @@ Item {
     property int fontSize: Theme.fontSize
     // ---------- comportamento ----------
     property int interval: 2000                    // ms entre leituras
-    property var terminal: ["foot", "-e", "btop"]  // clique direito
+    property var terminal: ["barch", "monitor"]  // clique direito
 
     // Limites (aviso, crítico)
     property var cpuLoadLimits: [70, 90]   // %
@@ -567,7 +567,7 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "Open btop"
+                        text: "Open BArch Monitor"
                         color: root.dim
                         font.family: root.fontFamily
                         font.pixelSize: root.fontSize - 1

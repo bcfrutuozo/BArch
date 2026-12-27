@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import BArch.Ui
+import BArch.Kit
 
 // an archive's password: it goes to the program that opens it and is kept nowhere
 Sheet {

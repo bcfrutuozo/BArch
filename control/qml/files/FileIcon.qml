@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import BArch.Ui
+import BArch.Kit
 
 // a file's picture: Papirus' where that theme is, a glyph elsewhere
 Item {

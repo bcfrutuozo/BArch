@@ -4,7 +4,6 @@ blueferry-backend
 blueferry-quickshell
 brave-origin-bin
 claude-code
-disktree
 helium-browser-bin
 limine-mkinitcpio-hook
 limine-snapper-sync

@@ -1,6 +1,7 @@
 # The desktop apps
 
-The windows of this desktop and the smaller services next to them.
+The windows of this desktop and the smaller services next to them. They open tiled like any other window (`hypr/conf/rules.lua`,
+`barch-programs`); Super+F floats one. Only the file dialogs open floating.
 
 **BArch Control** (`control/`, `barch control [section[/page]]`, "BArch Control" in the launcher) is the one window for
 everything that is a system: System, Hyprland, Machine (power supply, lights, the board's screen, the mouse's buttons),
@@ -110,7 +111,7 @@ profile of a connected headset, pavucontrol / qpwgraph if installed.
 
 ## Clip
 
-**Clip** (`quickshell/clip/`, "Clip" in the launcher, `barch clip [file]`, "Open with" in Thunar, or a video dropped
+**Clip** (`quickshell/clip/`, "Clip" in the launcher, `barch clip [file]`, "Open with" in BArch Files, or a video dropped
 on the window): a video editor in the spirit of the iPhone's. The frame with a crop rectangle over it (corners
 and edges to drag, the inside to move it, a rule-of-thirds grid, the rest dimmed), aspect chips (free, the
 original, square, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3), turn left / right and mirror, and a filmstrip of the video

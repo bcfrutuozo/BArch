@@ -1,0 +1,37 @@
+// What /proc, the cgroups, ss and the desktop's entries say, read into numbers. Pure but for `Programs` (tests/test_monitor.cpp).
+#pragma once
+#include <QByteArray>
+#include <QHash>
+#include <QList>
+#include <QString>
+
+namespace monitor {
+
+struct Stat { QString name; char state = '?'; int parent = 0; quint64 ticks = 0, start = 0; int nice = 0, threads = 0; };
+bool parseStat(const QByteArray &text, Stat *out);          // /proc/<pid>/stat: the name may hold spaces and parentheses
+struct Cpu { quint64 busy = 0, all = 0; };
+QList<Cpu> parseCpu(const QByteArray &text);          // /proc/stat: the whole first, then each thread
+QHash<QByteArray, quint64> parseMem(const QByteArray &text);          // /proc/meminfo, in bytes
+struct Flow { quint64 in = 0, out = 0; };
+Flow parseDisks(const QByteArray &text);          // /proc/diskstats: whole disks only, in bytes read and written
+Flow parseNet(const QByteArray &text, const QStringList &cards);          // /proc/net/dev
+struct Socket { QString id; QList<int> pids; Flow bytes; };
+QList<Socket> parseSs(const QByteArray &text);          // ss -tinpH: bytes since each connection opened
+
+// the program a process belongs to, by the cgroup the session gave it
+struct Owner { QString id, kind; };          // kind: app, service (the user's), session, system, kernel
+Owner ownerOf(const QString &cgroup);
+
+struct Program { QString name, icon; };
+class Programs {          // the .desktop entries: by their own name and by what they run
+public:
+    void read(const QStringList &dirs);
+    void add(const QString &id, const QByteArray &entry);
+    Program of(const QString &id) const;
+    static QString picture(const QString &icon);          // its file, or nothing
+private:
+    QHash<QString, Program> m_all, m_runs;
+};
+QString pretty(const QString &id);          // org.gnome.Loupe is Loupe, wl-paste stays
+
+}  // namespace monitor

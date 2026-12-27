@@ -37,6 +37,7 @@ int main(int argc, char *argv[]) {
     args.addOption({"size", "The window's size, such as 1400x860.", "size"});
     args.addOption({"mouse", "Where the pointer is in the picture: places in turn, with ! to click, such as \"300,60! 200,400\".", "places"});
     args.addOption({"show", "What the picture shows: grid, two, look or commands.", "what"});
+    args.addOption({"inside", "Go into the archive, instead of showing it in its folder."});
     args.addOption({"pick", "Be the file dialog of another program: asked on the standard input, answered on the output."});
     args.process(app);
     const bool pick = args.isSet("pick");
@@ -48,6 +49,7 @@ int main(int argc, char *argv[]) {
     QString where = args.positionalArguments().value(0);
     if (where.startsWith("file://")) where = QUrl(where).toLocalFile();
     if (!where.isEmpty()) where = QDir::cleanPath(QFileInfo(where).absoluteFilePath());          // the open window is in another folder
+    if (args.isSet("inside") && !where.isEmpty()) where += '/';
     if (pick) where = files::Pick::asked()["folder"].toString();
     else if (!args.isSet("grab") && appwindow::handOver("barch-files", where)) return 0;
 

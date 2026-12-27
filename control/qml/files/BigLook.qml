@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // Space: the file in most of the window, the arrows go on to the next one
 Rectangle {

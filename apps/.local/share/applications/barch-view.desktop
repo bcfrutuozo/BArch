@@ -1,0 +1,12 @@
+# The picture and name of BArch View in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch View
+Comment=Pictures and PDFs
+Exec=barch view %f
+Icon=barch-view
+Terminal=false
+NoDisplay=true
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/avif;image/heic;image/heif;image/jxl;image/bmp;image/tiff;image/svg+xml;image/x-sony-arw;image/x-canon-cr2;image/x-canon-cr3;image/x-nikon-nef;image/x-adobe-dng;image/x-fuji-raf;application/pdf;
+StartupWMClass=barch-view

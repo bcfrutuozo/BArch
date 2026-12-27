@@ -154,6 +154,8 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
   CMake build: `dictation/install.ps1`, as administrator, builds and installs it. Its tray icon follows the taskbar's theme.
 - `src/appwindow.*`: what the programs with a window share: Vulkan, fonts, the repo's folder, one window per program, `--grab`.
 - `src/files/`, `qml/files/` (`barch-files`, Linux and Windows): the file manager (`docs/files.md`); `core.*` are its pure rules, `folder.*` a pane, `tests/test_files.cpp` covers both
+- `src/kit/`, `qml/kit/` (`BArch.Kit`): what the programs with a window of their own share; `src/picture/`: any picture into a QImage
+- `src/view`, `src/shot`, `src/monitor`, `src/notes`, `src/disks` and their `qml/`: BArch View, Shot, Monitor, Notes and Disks (`docs/`), Linux only, each with its `tests/test_<name>.cpp`
 - `src/armory/`, `qml/armory/` (`barch-armory`, Linux and Windows): the World of Warcraft Armory (`docs/apps.md`), its pages in
   `../quickshell/armory`, its work in `../agent/wow_armory.py`
   and, for the Simulation tab, `../agent/wow_sim.py` (SimulationCraft itself is built by `../agent/wow_simc.py`, outside the repo), and for This week `../agent/wow_week.py`. `barch-armory raid/gear` opens a mode and a tab; with `--grab`, `--size 520x940` and `--mouse "30,26! 105,110"` (`!` clicks) draw any window size and the tooltips.

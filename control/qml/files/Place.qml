@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 // one row of the sidebar: a folder, a disk with its room, a thing plugged in
 Rectangle {

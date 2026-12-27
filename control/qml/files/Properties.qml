@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 // everything about one file or folder (agent/fileinfo.py). Any value can be selected and copied
 Popup {

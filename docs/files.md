@@ -27,6 +27,7 @@ strange names, holes, links, read-only folders.
 A zip, 7z, rar, tar… opens like a folder: look, preview by opening a copy, search, Ctrl+C what matters. **Extract here** makes a folder
 only when there is more than one thing inside; **Compress…** takes the kind from the name (`.zip`, `.7z`, `.tar.zst`). `bsdtar` does it, and
 `7z` when there is a password, which goes to it alone and is kept nowhere. An archive is never changed in place.
+One opened by another program (the browser's downloads) comes here too (`barch files inside <archive>`).
 
 ## The other programs (Linux)
 

@@ -1,6 +1,7 @@
 #include "thumbs.h"
 #include "background.h"
 #include "icons.h"
+#include "picture.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -18,6 +19,8 @@ static constexpr int kSide = 512;          // of a kept one
 static QString folder() { return QDir::homePath() + "/.cache/barch/files/thumbs"; }
 
 static QImage readImage(const QString &path, const QSize &want) {
+    static const QStringList others{"heic", "heif", "avif", "jxl", "cr2", "cr3", "nef", "arw", "dng", "orf", "rw2", "raf", "pef", "srw"};          // not Qt's own
+    if (others.contains(path.section('.', -1).toLower())) return picture::load(path, nullptr, std::max(want.width(), want.height()));
     QImageReader r(path);
     r.setAutoTransform(true);
     r.setDecideFormatFromContent(true);

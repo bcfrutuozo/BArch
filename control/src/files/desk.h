@@ -37,7 +37,6 @@ public:
     Q_INVOKABLE QString uris(const QStringList &paths) const;                         // of a drag, text/uri-list
     Q_INVOKABLE void mount(const QString &device, const QJSValue &done);              // done(error)
     Q_INVOKABLE void eject(const QString &device, const QJSValue &done);
-    Q_INVOKABLE void toPhone(const QStringList &paths, const QJSValue &done);         // done({ ok, url, qr, error })
     Q_INVOKABLE void details(const QString &what, const QString &path, const QJSValue &done);          // agent/fileinfo.py show, size or hash
     // deletes for good, only what is directly in a trash of the user's; the window asks first. done(how many, what failed and why)
     Q_INVOKABLE void purge(const QStringList &paths, const QJSValue &done);          // .../Trash/files/name

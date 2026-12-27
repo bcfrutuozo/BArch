@@ -22,7 +22,7 @@ COLORS = ("adwaita|black|blue|bluegrey|breeze|brown|carmine|cyan|darkcyan|deepor
 colored = re.compile(rf"^(folder|user)-(?:{COLORS})(-.+)?\.svg$")
 
 # ícones que no Papirus são de cor fixa e ficam melhor como pasta da cor escolhida
-# ("Browse Network" do Thunar é um globo roxo em qualquer modo)
+# (senão "Browse Network" é um globo roxo em qualquer modo)
 EXTRA = {"network-workgroup.svg": "folder-%s-network.svg"}
 
 shutil.rmtree(dest, ignore_errors=True)

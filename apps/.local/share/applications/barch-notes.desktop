@@ -1,0 +1,12 @@
+# The picture and name of BArch Notes in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Notes
+Comment=Markdown notes in one folder
+Exec=barch notes %f
+Icon=barch-notes
+Terminal=false
+NoDisplay=true
+Categories=Office;
+MimeType=text/markdown;
+StartupWMClass=barch-notes

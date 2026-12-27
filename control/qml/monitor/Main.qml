@@ -1,0 +1,281 @@
+pragma ComponentBehavior: Bound
+// The window of BArch Monitor (src/monitor/main.cpp): the machine at the top, who uses it below
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import BArch.Ui
+import BArch.Kit
+
+Window {
+    id: win
+    property string where: ""
+    readonly property bool ready: (table.past.cpu || []).length > 1
+    readonly property var m: table.machine
+    property string chosen: ""
+    readonly property var row: { table.count; m; return chosen === "" ? null : table.at(chosen) }
+    readonly property bool some: !!row && row.name !== undefined
+    readonly property bool free: !finder.activeFocus && !sure.opened && !menu.opened
+    title: "BArch Monitor"
+    width: 1180; height: 820
+    minimumWidth: 720; minimumHeight: 460
+    visible: true
+    color: Ui.base
+
+    function summon(to) { if (visibility === Window.Minimized || !visible) showNormal(); raise(); requestActivate(); if (to) by(to) }
+    function by(what) { if (table.sort === what) table.down = !table.down; else table.sort = what; Keep.set("sort", table.sort) }
+    Component.onCompleted: { table.flat = Keep.get("flat", false) === true; table.sort = ["cpu", "memory", "gpu", "disk", "net"].includes(where) ? where : Keep.get("sort", "cpu"); list.forceActiveFocus() }
+
+    Table { id: table; running: win.visible && win.visibility !== Window.Minimized; held: rest.running }
+    Timer { id: rest; interval: 2500 }          // the hand over the list: nothing changes place under it
+
+    // ---- how things are said
+    function pct(v) { return v >= 9.95 ? Math.round(v) + " %" : v >= 0.05 ? v.toFixed(1) + " %" : "" }
+    function size(b) { return b >= 1048576 ? Sys.size(b) : b > 0 ? "< 1 MB" : "" }
+    function rate(b) { return b >= 1024 ? Sys.size(b) + "/s" : "" }
+    function heat(part) { return part > 0.02 ? Qt.rgba(Ui.accent.r, Ui.accent.g, Ui.accent.b, Math.min(0.55, 0.06 + part * 0.6)) : "transparent" }
+    function ago(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), n = Math.floor(s % 3600 / 60); return d ? d + " d " + h + " h" : h ? h + " h " + n + " min" : n + " min" }
+
+    // ---- what to do to one
+    function act(what) {
+        if (!some || row.kind === "kernel") return
+        const key = chosen, name = row.name, many = row.count > 1
+        const go = () => table.act(key, what, error => {
+            const did = { end: "Asked “" + name + "” to close", kill: "Ended “" + name + "”", pause: "“" + name + "” is paused", go: "“" + name + "” goes on", nicer: "“" + name + "” gives way to the others now", normal: "“" + name + "” has its priority back" }
+            toast.say(error || did[what], error !== "")
+        })
+        const hard = what === "kill"
+        if ((what === "end" || hard || what === "pause") && (row.danger || hard || (many && what === "end")))
+            sure.ask((what === "pause" ? "Pause “" : hard ? "Force “" : "Close “") + name + (hard ? "” to end?" : "”?"), [row.danger, hard ? "It gets no chance to save anything." : what === "pause" ? "It stops where it is until it is told to go on." : "", many ? "It has " + row.count + " processes." : ""].filter(t => t).join(" "), what === "pause" ? "Pause" : hard ? "End it now" : "Close it", go, row.danger && what !== "pause" ? "yes" : "")
+        else go()
+    }
+    function menuFor(x, y) {
+        const paused = row.state === "T"
+        const l = [{ label: "Close", icon: "\u{F0156}", keys: "Del", run: () => win.act("end") }, { label: "Force it to end", icon: "\u{F068C}", keys: "Shift+Del", run: () => win.act("kill") }, { line: true },
+            paused ? { label: "Go on", icon: "\u{F040A}", keys: "P", run: () => win.act("go") } : { label: "Pause", icon: "\u{F03E4}", keys: "P", run: () => win.act("pause") },
+            row.nice > 0 ? { label: "Normal priority", icon: "\u{F04C5}", run: () => win.act("normal") } : { label: "Give way to the others", icon: "\u{F04C5}", run: () => win.act("nicer") }, { line: true }]
+        const file = win.fact("Program")
+        if (file) l.push({ label: "Show the program's file", icon: "\u{F0770}", run: () => Sys.show(file) })
+        if (win.fact("Works in")) l.push({ label: "Open the folder it works in", icon: "\u{F0770}", run: () => Sys.show(win.fact("Works in")) })
+        l.push({ label: "Copy its command", icon: "\u{F018F}", keys: "Ctrl+C", run: win.copy })
+        menu.openAt(x, y, l)
+    }
+    function copy() { if (!some) return; Sys.copyText(fact("Command") || row.about || row.name); toast.say("Copied") }
+    property var facts: []
+    function fact(k) { const f = facts.find(f => f.k === k); return f ? f.v : "" }
+    onChosenChanged: { facts = []; if (chosen !== "") table.details(chosen, l => win.facts = l) }
+    function move(by) { const i = Math.max(0, Math.min(table.count - 1, table.indexOf(chosen) + by)); chosen = table.keyAt(i); list.positionViewAtIndex(i, ListView.Contain); rest.restart() }
+
+    Shortcut { sequences: ["Ctrl+F", "/"]; onActivated: { finder.forceActiveFocus(); finder.selectAll() } }
+    Shortcut { sequences: ["Delete"]; enabled: win.free; onActivated: win.act("end") }
+    Shortcut { sequences: ["Shift+Delete"]; enabled: win.free; onActivated: win.act("kill") }
+    Shortcut { sequences: ["P"]; enabled: win.free; onActivated: if (win.some) win.act(win.row.state === "T" ? "go" : "pause") }
+    Shortcut { sequences: ["Ctrl+C"]; enabled: win.free; onActivated: win.copy() }
+    Shortcut { sequences: ["Tab"]; enabled: win.free; onActivated: tabs.turn() }
+    Shortcut { sequences: ["Escape"]; enabled: win.free; onActivated: if (table.filter !== "") finder.text = ""; else if (win.chosen !== "") win.chosen = ""; else win.close() }
+    Instantiator { model: ["cpu", "memory", "gpu", "disk", "net"]; delegate: Shortcut { required property string modelData; required property int index; sequences: [String(index + 1)]; enabled: win.free; onActivated: win.by(modelData) } }
+
+    ColumnLayout {
+        anchors { fill: parent; margins: 14 }
+        spacing: 12
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            uniformCellSizes: true
+            Tile { Layout.fillWidth: true; label: "Processor"; big: Math.round(win.m.cpu || 0) + " %"; small: win.m.temp ? Math.round(win.m.temp) + " °C" : ""; values: table.past.cpu || []; on: table.sort === "cpu"; onHit: win.by("cpu") }
+            Tile { Layout.fillWidth: true; label: "Memory"; big: Sys.size(win.m.memory || 0); small: "of " + Sys.size(win.m.memoryAll || 0); tint: Ui.green; values: table.past.memory || []; on: table.sort === "memory"; onHit: win.by("memory") }
+            Tile { visible: !!win.m.gpuName; Layout.fillWidth: true; label: "Graphics"; big: Math.round(win.m.gpu || 0) + " %"; small: Math.round(win.m.gpuTemp || 0) + " °C  " + Math.round(win.m.watts || 0) + " W"; tint: Ui.yellow; values: table.past.gpu || []; on: table.sort === "gpu"; onHit: win.by("gpu") }
+            Tile { Layout.fillWidth: true; label: "Disks"; big: Sys.size((win.m.read || 0) + (win.m.write || 0)) + "/s"; small: ""; tint: Ui.red; full: 0; values: table.past.read || []; second: table.past.write || []; on: table.sort === "disk"; onHit: win.by("disk") }
+            Tile { Layout.fillWidth: true; label: "Network"; big: Sys.size((win.m.download || 0) + (win.m.upload || 0)) + "/s"; small: ""; tint: Ui.overlay; full: 0; values: table.past.download || []; second: table.past.upload || []; on: table.sort === "net"; onHit: win.by("net") }
+        }
+        Row {          // each thread of the processor
+            id: cores
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            readonly property var l: win.m.cores || []
+            spacing: 3
+            Repeater {
+                model: cores.l.length
+                Rectangle {
+                    id: core
+                    required property int index
+                    readonly property real v: (cores.l[index] || 0) / 100
+                    width: (cores.width - (cores.l.length - 1) * cores.spacing) / cores.l.length; height: 26; radius: 3
+                    color: Ui.raised
+                    Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Math.max(1, parent.height * core.v); radius: 3; color: core.v > 0.9 ? Ui.red : Ui.accent; opacity: 0.35 + core.v * 0.65 }
+                    MouseArea { id: coreOver; anchors.fill: parent; hoverEnabled: true }
+                    Tip { text: "Thread " + core.index + ": " + Math.round(core.v * 100) + " %"; when: coreOver.containsMouse }
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Row {
+                id: tabs
+                function turn() { table.flat = !table.flat; Keep.set("flat", table.flat); list.positionViewAtBeginning() }
+                spacing: 6
+                UiButton { label: "Programs"; primary: !table.flat; onClicked: if (table.flat) tabs.turn() }
+                UiButton { label: "Processes"; primary: table.flat; onClicked: if (!table.flat) tabs.turn() }
+            }
+            UiField { id: finder; Layout.preferredWidth: 260; implicitHeight: 32; placeholderText: "Name, command or number (Ctrl+F)"; onTextChanged: table.filter = text; Keys.onEscapePressed: { text = ""; list.forceActiveFocus() } Keys.onReturnPressed: { list.forceActiveFocus(); win.move(0) } Keys.onDownPressed: { list.forceActiveFocus(); win.move(0) } }
+            Item { Layout.fillWidth: true }
+            Txt { color: Ui.subtext; font.pixelSize: 12; text: (win.m.processes || 0) + " processes, " + (win.m.threads || 0) + " threads  ·  load " + (win.m.load || 0).toFixed(2) + (win.m.swap > 1e8 ? "  ·  swap " + Sys.size(win.m.swap) : "") + "  ·  on for " + win.ago(win.m.up || 0) }
+        }
+        RowLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            spacing: 12
+            Rectangle {
+                Layout.fillWidth: true; Layout.fillHeight: true
+                radius: Ui.cardRadius
+                color: Ui.raised
+                clip: true
+                readonly property int col: 92
+                id: sheet
+                component Head: Item {
+                    id: head
+                    property string of
+                    property string label
+                    property string hint
+                    width: sheet.col; height: 32
+                    Txt { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: (table.sort === head.of ? (table.down ? "\u25BE " : "\u25B4 ") : "") + head.label; color: table.sort === head.of ? Ui.accent : Ui.subtext; font.pixelSize: 12; font.bold: table.sort === head.of }
+                    MouseArea { id: headOver; anchors.fill: parent; hoverEnabled: true; onClicked: win.by(head.of) }
+                    Tip { text: head.hint; when: headOver.containsMouse && head.hint !== "" }
+                }
+                Item {
+                    id: heads
+                    width: parent.width; height: 32
+                    Txt { x: 40; anchors.verticalCenter: parent.verticalCenter; text: (table.sort === "name" ? (table.down ? "\u25B4 " : "\u25BE ") : "") + "Name"; color: table.sort === "name" ? Ui.accent : Ui.subtext; font.pixelSize: 12; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: win.by("name") } }
+                    Row {
+                        anchors.right: parent.right; anchors.rightMargin: 8
+                        Head { of: "cpu"; label: "Processor"; hint: "100 % is one thread of the " + (win.m.cores || []).length + ", whole" }
+                        Head { of: "memory"; label: "Memory"; hint: "Its own: what it shares with others is not counted" }
+                        Head { visible: !!win.m.gpuName; of: "gpu"; label: "Graphics"; hint: "Of the graphics card; the memory it holds there is at the side" }
+                        Head { of: "disk"; label: "Disk"; hint: "Read and written; root's programs do not tell" }
+                        Head { of: "net"; label: "Network"; hint: "Over TCP: video calls and some of the browser's traffic (UDP) are only in the total above" }
+                    }
+                    Line { anchors.bottom: parent.bottom; width: parent.width }
+                }
+                ListView {
+                    id: list
+                    anchors { fill: parent; topMargin: 32 }
+                    clip: true
+                    focus: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: table
+                    reuseItems: true
+                    ScrollBar.vertical: Bar {}
+                    Keys.onDownPressed: win.move(1)
+                    Keys.onUpPressed: win.move(-1)
+                    Keys.onPressed: e => { if (e.key === Qt.Key_PageDown) win.move(15); else if (e.key === Qt.Key_PageUp) win.move(-15); else if (e.key === Qt.Key_Home) win.move(-1e6); else if (e.key === Qt.Key_End) win.move(1e6); else return; e.accepted = true }
+                    Keys.onReturnPressed: table.toggle(win.chosen)
+                    Keys.onRightPressed: if (win.some && !win.row.open) table.toggle(win.chosen)
+                    Keys.onLeftPressed: if (win.some && win.row.open) table.toggle(win.chosen)
+                    HoverHandler { onPointChanged: rest.restart() }
+                    delegate: Rectangle {
+                        id: line
+                        required property var row
+                        required property string key
+                        required property int index
+                        width: ListView.view.width; height: 34
+                        color: win.chosen === key ? Ui.surface : over.containsMouse ? Ui.faint : "transparent"
+                        MouseArea {
+                            id: over
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: e => { list.forceActiveFocus(); win.chosen = line.key; if (e.button === Qt.RightButton) { const p = mapToItem(root, e.x, e.y); win.menuFor(p.x, p.y) } }
+                            onDoubleClicked: table.toggle(line.key)
+                        }
+                        Glyph { x: 6; anchors.verticalCenter: parent.verticalCenter; visible: line.row.count > 1; text: line.row.open ? "\u{F0140}" : "\u{F0142}"; font.pixelSize: 16; MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: table.toggle(line.key) } }
+                        Item {
+                            id: face
+                            x: 26 + line.row.depth * 26; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter
+                            Image { id: pic; anchors.fill: parent; sourceSize: Qt.size(44, 44); source: line.row.icon ? "file://" + line.row.icon : "" }
+                            Glyph { anchors.centerIn: parent; visible: pic.status !== Image.Ready && line.row.depth === 0; font.pixelSize: 17; text: line.row.kind === "app" ? "\u{F08C6}" : line.row.kind === "kernel" ? "\u{F033D}" : "\u{F0493}" }
+                        }
+                        Txt { id: name; anchors.verticalCenter: parent.verticalCenter; x: face.x + 30; width: Math.min(implicitWidth, numbers.x - x - 8); text: line.row.name; opacity: line.row.state === "T" ? 0.5 : 1 }
+                        Txt { anchors.verticalCenter: parent.verticalCenter; x: name.x + name.width + 10; width: Math.max(0, numbers.x - x - 8); color: Ui.subtext; font.pixelSize: 11; text: (line.row.state === "T" ? "paused  " : line.row.state === "Z" ? "ended, its parent has not noticed  " : "") + (line.row.count > 1 ? line.row.count + "  " : line.row.depth || table.flat ? line.row.pid + "  " : "") + line.row.about }
+                        Row {
+                            id: numbers
+                            anchors { right: parent.right; rightMargin: 8 }
+                            height: parent.height
+                            component Cell: Rectangle {
+                                id: cell
+                                property string text
+                                property real part: 0
+                                width: sheet.col; height: 34
+                                color: win.heat(part)
+                                Txt { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: cell.text; font.pixelSize: 12 }
+                            }
+                            Cell { text: win.pct(line.row.cpu); part: line.row.cpu / 400 }
+                            Cell { text: win.size(line.row.memory); part: line.row.memory / (win.m.memoryAll || 1) * 4 }
+                            Cell { visible: !!win.m.gpuName; text: win.pct(line.row.gpu); part: line.row.gpu / 100 }
+                            Cell { text: win.rate(line.row.read + line.row.write); part: (line.row.read + line.row.write) / 2e8 }
+                            Cell { text: win.rate(line.row.down + line.row.up); part: (line.row.down + line.row.up) / 5e7 }
+                        }
+                    }
+                    Txt { anchors.centerIn: parent; visible: list.count === 0 && table.filter !== ""; text: "Nothing with that name is running"; color: Ui.subtext }
+                }
+            }
+            Rectangle {          // the chosen one
+                visible: win.some
+                Layout.preferredWidth: 290; Layout.fillHeight: true
+                radius: Ui.cardRadius
+                color: Ui.raised
+                Flickable {
+                    anchors { fill: parent; margins: 16; bottomMargin: 60 }
+                    contentHeight: side.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: Bar {}
+                    Column {
+                        id: side
+                        width: parent.width
+                        spacing: 9
+                        readonly property var past: { table.past; return table.history(win.chosen) }
+                        Txt { width: parent.width; text: win.some ? win.row.name : ""; font.pixelSize: 16; font.bold: true }
+                        component Bit: Column {
+                            id: bit
+                            property string label
+                            property string big
+                            property alias values: line_.values
+                            property alias tint: line_.color
+                            width: side.width
+                            Row { spacing: 8; Txt { text: bit.label; color: Ui.subtext; font.pixelSize: 11 } Txt { text: bit.big; font.pixelSize: 11 } }
+                            Spark { id: line_; width: parent.width; height: 34; full: 0; slots: 60 }
+                        }
+                        Bit { label: "Processor"; big: win.some ? win.pct(win.row.cpu) || "0 %" : ""; values: side.past.cpu || [] }
+                        Bit { label: "Memory"; big: win.some ? win.size(win.row.memory) : ""; tint: Ui.green; values: side.past.memory || [] }
+                        Bit { visible: win.some && (win.row.vram > 0 || win.row.gpu > 0); label: "Graphics"; big: win.some ? (win.pct(win.row.gpu) || "0 %") + ", holds " + Sys.size(win.row.vram) : ""; tint: Ui.yellow; values: side.past.gpu || [] }
+                        Txt { visible: win.some && win.row.read + win.row.write >= 1024; font.pixelSize: 12; text: win.some ? "Reads " + (win.rate(win.row.read) || "0") + ", writes " + (win.rate(win.row.write) || "0") : "" }
+                        Txt { visible: win.some && win.row.down + win.row.up >= 1024; font.pixelSize: 12; text: win.some ? "Receives " + (win.rate(win.row.down) || "0") + ", sends " + (win.rate(win.row.up) || "0") : "" }
+                        Repeater {
+                            model: win.facts
+                            Column {
+                                id: f
+                                required property var modelData
+                                width: side.width
+                                Txt { text: f.modelData.k; color: Ui.subtext; font.pixelSize: 11 }
+                                Txt { width: parent.width; text: f.modelData.v; wrapMode: Text.WrapAnywhere; elide: Text.ElideRight; maximumLineCount: 6; font.pixelSize: 12 }
+                            }
+                        }
+                    }
+                }
+                Row {
+                    anchors { left: parent.left; bottom: parent.bottom; margins: 14 }
+                    spacing: 8
+                    UiButton { label: "Close"; danger: true; tooltip: "Asks it to end, it may save first (Del)"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: win.act("end") }
+                    UiButton { label: win.some && win.row.state === "T" ? "Go on" : "Pause"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: win.act(win.row.state === "T" ? "go" : "pause") }
+                    UiButton { id: others; label: "More"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: { const p = others.mapToItem(root, 0, -210); win.menuFor(p.x, p.y) } }
+                }
+            }
+        }
+    }
+    Item {
+        id: root
+        anchors.fill: parent
+        Pop { id: menu; onClosed: Qt.callLater(() => { if (!sure.opened) list.forceActiveFocus() }) }
+        Sure { id: sure; onClosed: list.forceActiveFocus() }
+        Toast { id: toast }
+    }
+}

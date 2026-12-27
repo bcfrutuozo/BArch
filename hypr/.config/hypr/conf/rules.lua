@@ -128,54 +128,17 @@ hl.window_rule({
     move  = "monitor_w-500 monitor_h-290",
 })
 
--- Editor de paletas (quickshell/palette, `barch theme edit`): flutuando e centralizado.
+-- Os aplicativos do BArch entram no lado a lado como qualquer janela (Super+F solta). Os de control/ têm a classe
+-- barch-<nome>, os do Quickshell só o título.
 hl.window_rule({
-    name  = "palette-editor",
-    match = { title = "^BArch palettes$" },
-    float  = true,
-    center = true,
-    size   = "1120 720",
+    name  = "barch-programs",
+    match = { class = "^barch-(control|files|view|shot|monitor|notes|disks|armory)$" },
+    tile  = true,
 })
-
--- BArch Control (control/, `barch control`): o sistema, o Hyprland, a máquina, os pacotes, o NAS, as mídias
 hl.window_rule({
-    name  = "barch-control",
-    match = { class = "^barch-control$" },
-    float  = true,
-    center = true,
-    size   = "1400 900",
-})
--- BArch Player (quickshell/player, `barch player`): grade de capas e a barra de reprodução
-hl.window_rule({
-    name  = "barch-player",
-    match = { title = "^BArch Player$" },
-    float  = true,
-    center = true,
-    size   = "1400 900",
-})
--- BArch Clip (quickshell/clip, `barch clip`): o vídeo com o recorte pede área
-hl.window_rule({
-    name  = "barch-clip",
-    match = { title = "^BArch Clip$" },
-    float  = true,
-    center = true,
-    size   = "1360 900",
-})
--- BArch Mixer (quickshell/mixer, `barch mixer`)
-hl.window_rule({
-    name  = "barch-mixer",
-    match = { title = "^BArch Mixer$" },
-    float  = true,
-    center = true,
-    size   = "1240 800",
-})
--- BArch Files (control/, `barch files`): o gerenciador de arquivos
-hl.window_rule({
-    name  = "barch-files",
-    match = { class = "^barch-files$" },
-    float  = true,
-    center = true,
-    size   = "1400 860",
+    name  = "barch-programs-quickshell",
+    match = { title = "^BArch (Player|Clip|Mixer|palettes)$" },
+    tile  = true,
 })
 -- BArch Files as another program's "open" or "save" dialog (control/src/files/pick.h)
 hl.window_rule({
@@ -185,15 +148,6 @@ hl.window_rule({
     center = true,
     size   = "1200 760",
 })
--- BArch Armory (control/, páginas em quickshell/armory, `barch armory`)
-hl.window_rule({
-    name  = "barch-armory",
-    match = { class = "^barch-armory$" },
-    float  = true,
-    center = true,
-    size   = "1280 860",
-})
-
 -- Diálogos de arquivo: flutuando e centralizados, num tamanho fixo.
 hl.window_rule({
     name  = "file-dialogs",

@@ -13,7 +13,7 @@ fi
 ln -sf "$mode.lua" "$HOME/.config/hypr/themes/current.lua"
 hyprctl reload
 
-# Apps (GTK, Thunar, navegadores, Electron)
+# Apps (GTK, navegadores, Electron)
 if [[ $mode == dark ]]; then
     gtk_theme="Adwaita-dark"; scheme="prefer-dark"; prefer=1
 else

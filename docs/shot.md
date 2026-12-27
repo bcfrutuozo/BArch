@@ -1,0 +1,23 @@
+# BArch Shot
+
+A capture of the screen and what is drawn on it (`control/src/shot`, `control/qml/shot`; **Print**, "Shot" in the launcher).
+Linux only: it takes them with `grim` and `slurp`.
+
+```
+barch shot region [seconds]    # a click takes a window, dragging takes an area
+barch shot window [seconds]    # the focused window
+barch shot screen [seconds]    # the focused screen
+barch shot <picture>           # draws on that one
+barch shot                     # the ones already taken
+```
+
+A capture is saved in `~/Pictures/Screenshots` before anything else and opened. **Print** takes an area or a window, **Shift+Print** the whole
+screen, and so do the Control Center's Screenshot and the voice ("tira um print"). **Super+Print** only copies an area, opening and saving nothing.
+
+- Tools: arrow, line, rectangle, ellipse, pen, marker, text, numbered steps, **hide** (big squares of one color each, so what was there is not
+  in the file that goes out), a filled box, crop. Keys 1 to 9 pick the color; Shift keeps a line straight and a rectangle square.
+- What was drawn is an object until it is saved: click it to move, Del to remove, the arrow keys to nudge, Ctrl+Z and Ctrl+Y.
+- **Enter** or Ctrl+C copies it, **Ctrl+S** saves over it (the plain one goes to the trash), Ctrl+Shift+S under another name.
+- It also reads the text (OCR) or the QR code in it, puts an edge around it to show it to others, and sends it to the iPhone.
+
+`tests/test_shot.cpp` covers the drawing and the windows offered to `slurp`.

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 // one folder: its list or its grid, with the keyboard and the mouse of a file manager
 FocusScope {

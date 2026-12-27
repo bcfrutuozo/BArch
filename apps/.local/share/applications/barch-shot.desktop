@@ -1,0 +1,12 @@
+# The picture and name of BArch Shot in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Shot
+Comment=A capture of the screen, and what is drawn on it
+Exec=barch shot %f
+Icon=barch-shot
+Terminal=false
+NoDisplay=true
+Categories=Graphics;
+MimeType=image/png;image/jpeg;image/webp;
+StartupWMClass=barch-shot

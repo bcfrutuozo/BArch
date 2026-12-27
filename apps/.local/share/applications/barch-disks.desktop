@@ -1,0 +1,11 @@
+# The picture and name of BArch Disks in the bar, Alt+Tab and the overview. Hidden from menus: the launcher has its own entry.
+[Desktop Entry]
+Type=Application
+Name=BArch Disks
+Comment=What is in each disk, its health and speed, and writing an image on a stick
+Exec=barch disks %f
+Icon=barch-disks
+Terminal=false
+NoDisplay=true
+Categories=System;
+StartupWMClass=barch-disks

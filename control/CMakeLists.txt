@@ -345,8 +345,55 @@ target_link_libraries(files_core PUBLIC Qt6::Core Qt6::Qml)
 if(MSVC)
     target_compile_options(files_core PUBLIC /utf-8)
 endif()
-qt_add_executable(barch-files WIN32 src/files/main.cpp src/files/thumbs.cpp src/files/thumbs.h)
-set(files_qml BigLook.qml Bar.qml Catch.qml Commands.qml CompareSheet.qml FileIcon.qml FilePane.qml FilterPop.qml Glyph.qml Main.qml NameSheet.qml PasswordSheet.qml PathBar.qml PhoneSheet.qml PickBar.qml Place.qml Pop.qml Properties.qml PurgeSheet.qml PreviewPane.qml ReportSheet.qml Running.qml Sheet.qml SideBar.qml TabPage.qml TakenSheet.qml Tool.qml Txt.qml)
+# any picture into a QImage; the formats Qt lacks come from the system's libraries, on Linux
+add_library(picture_core STATIC src/picture/picture.cpp src/picture/picture.h)
+target_include_directories(picture_core PUBLIC src/picture)
+target_link_libraries(picture_core PUBLIC Qt6::Gui)
+if(NOT WIN32)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(PICTURES REQUIRED IMPORTED_TARGET libheif libjxl libjxl_threads libraw_r)
+    target_compile_definitions(picture_core PRIVATE BARCH_PICTURES)
+    target_link_libraries(picture_core PRIVATE PkgConfig::PICTURES)
+endif()
+
+# ---- what the programs with a window of their own share: small controls, what the desktop does for them, main()
+qt_add_library(barch_kit STATIC src/kit/app.cpp src/kit/app.h src/files/thumbs.cpp src/files/thumbs.h)
+set(kit_qml Bar.qml Commands.qml Glyph.qml Line.qml Phone.qml Pop.qml Sheet.qml Sure.qml Toast.qml Tool.qml Txt.qml)
+list(TRANSFORM kit_qml PREPEND qml/kit/)
+foreach(f IN LISTS kit_qml)
+    get_filename_component(name "${f}" NAME)
+    set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+endforeach()
+qt_add_qml_module(barch_kit
+    URI BArch.Kit
+    VERSION 1.0
+    OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/BArch/Kit"
+    DEPENDENCIES QtQuick
+    SOURCES src/kit/sys.cpp src/kit/sys.h
+    QML_FILES ${kit_qml})
+target_include_directories(barch_kit PUBLIC src/kit)
+target_link_libraries(barch_kit PUBLIC appwindow files_core picture_core Qt6::Qml Qt6::Quick)
+
+# barch_app(<target> <uri> <folder of qml/ and src/> SOURCES <with QML types> LIBS ...): every .qml of the folder goes in
+function(barch_app target uri dir)
+    cmake_parse_arguments(A "" "" "SOURCES;MAIN;LIBS" ${ARGN})
+    file(GLOB pages RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "qml/${dir}/*.qml")
+    foreach(f IN LISTS pages)
+        get_filename_component(name "${f}" NAME)
+        set_source_files_properties("${f}" PROPERTIES QT_RESOURCE_ALIAS "${name}")
+    endforeach()
+    list(TRANSFORM A_SOURCES PREPEND "src/${dir}/")
+    list(TRANSFORM A_MAIN PREPEND "src/${dir}/")
+    qt_add_executable(${target} WIN32 ${A_MAIN})
+    string(REPLACE "." "/" path "${uri}")
+    qt_add_qml_module(${target} URI ${uri} VERSION 1.0 OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/${path}" DEPENDENCIES QtQuick SOURCES ${A_SOURCES} QML_FILES ${pages})
+    target_include_directories(${target} PRIVATE "src/${dir}")
+    target_link_libraries(${target} PRIVATE barch_kit barch_kitplugin files_core appwindow Qt6::Qml Qt6::Quick
+        compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin ${A_LIBS})
+endfunction()
+
+qt_add_executable(barch-files WIN32 src/files/main.cpp)
+set(files_qml BigLook.qml Catch.qml CompareSheet.qml FileIcon.qml FilePane.qml FilterPop.qml Main.qml NameSheet.qml PasswordSheet.qml PathBar.qml PickBar.qml Place.qml Properties.qml PurgeSheet.qml PreviewPane.qml ReportSheet.qml Running.qml SideBar.qml TabPage.qml TakenSheet.qml)
 list(TRANSFORM files_qml PREPEND qml/files/)
 foreach(f IN LISTS files_qml)
     get_filename_component(name "${f}" NAME)
@@ -359,12 +406,47 @@ qt_add_qml_module(barch-files
     DEPENDENCIES QtQuick
     SOURCES src/files/desk.cpp src/files/desk.h src/files/folderqml.h src/files/ops.cpp src/files/ops.h src/files/places.cpp src/files/places.h src/files/pick.cpp src/files/pick.h src/files/preview.cpp src/files/preview.h
     QML_FILES ${files_qml})
-target_link_libraries(barch-files PRIVATE appwindow files_core Qt6::Qml Qt6::Quick
+target_link_libraries(barch-files PRIVATE barch_kit barch_kitplugin appwindow files_core Qt6::Qml Qt6::Quick
     compat_core compat_coreplugin compat_io compat_ioplugin section_ui section_uiplugin)
 
 if(NOT WIN32)          # what the other programs ask a file manager for, over D-Bus
     qt_add_executable(barch-files-bus src/files/bus/main.cpp src/files/bus/bus.h src/files/bus/types.h)
     target_link_libraries(barch-files-bus PRIVATE Qt6::Core Qt6::DBus)
+endif()
+
+# ---- the small programs, Linux's for now
+if(NOT WIN32)
+    pkg_check_modules(POPPLER REQUIRED IMPORTED_TARGET poppler-cpp)
+    barch_app(barch-view BArch.View view MAIN main.cpp SOURCES gallery.cpp gallery.h pdf.cpp pdf.h LIBS picture_core PkgConfig::POPPLER)
+    add_executable(test_view tests/test_view.cpp src/view/gallery.cpp src/view/gallery.h src/view/pdf.cpp src/view/pdf.h)
+    target_include_directories(test_view PRIVATE src/view)
+    target_link_libraries(test_view PRIVATE barch_kit files_core picture_core PkgConfig::POPPLER Qt6::Quick)
+    add_test(NAME view COMMAND test_view)
+    barch_app(barch-shot BArch.Shot shot MAIN main.cpp SOURCES board.cpp board.h shapes.cpp shapes.h shots.cpp shots.h LIBS picture_core)
+    add_executable(test_shot tests/test_shot.cpp src/shot/shapes.cpp)
+    target_include_directories(test_shot PRIVATE src/shot)
+    target_link_libraries(test_shot PRIVATE Qt6::Gui)
+    add_test(NAME shot COMMAND test_shot)
+    barch_app(barch-monitor BArch.Monitor monitor MAIN main.cpp SOURCES proc.cpp proc.h sampler.cpp sampler.h table.cpp table.h LIBS ${CMAKE_DL_LIBS})
+    add_executable(test_monitor tests/test_monitor.cpp src/monitor/proc.cpp src/monitor/sampler.cpp src/monitor/table.cpp src/monitor/table.h)
+    target_include_directories(test_monitor PRIVATE src/monitor)
+    target_link_libraries(test_monitor PRIVATE files_core Qt6::Qml ${CMAKE_DL_LIBS})
+    add_test(NAME monitor COMMAND test_monitor)
+    barch_app(barch-notes BArch.Notes notes MAIN main.cpp SOURCES look.cpp look.h text.cpp text.h vault.cpp vault.h)
+    add_executable(test_notes tests/test_notes.cpp src/notes/text.cpp src/notes/vault.cpp src/notes/vault.h)
+    target_include_directories(test_notes PRIVATE src/notes)
+    target_link_libraries(test_notes PRIVATE barch_kit files_core Qt6::Gui)
+    add_test(NAME notes COMMAND test_notes)
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    barch_app(barch-disks BArch.Disks disks MAIN main.cpp SOURCES disk.cpp disk.h raw.cpp raw.h speed.cpp speed.h store.cpp store.h LIBS Qt6::DBus)
+    add_executable(test_disks tests/test_disks.cpp src/disks/disk.cpp src/disks/raw.cpp src/disks/speed.cpp)
+    target_include_directories(test_disks PRIVATE src/disks)
+    target_link_libraries(test_disks PRIVATE Qt6::Core)
+    add_test(NAME disks COMMAND test_disks)
+    # formats and writes for real, in a virtual machine: tests/disks-vm.sh <build folder>
+    add_executable(disks_vm EXCLUDE_FROM_ALL tests/disks-vm.cpp src/disks/disk.cpp src/disks/raw.cpp src/disks/speed.cpp src/disks/store.cpp src/disks/store.h)
+    target_include_directories(disks_vm PRIVATE src/disks)
+    target_link_libraries(disks_vm PRIVATE barch_kit files_core Qt6::DBus)
 endif()
 
 add_executable(test_files tests/test_files.cpp)
@@ -388,6 +470,12 @@ foreach(app IN ITEMS barch-control barch-armory barch-files)
         target_sources(${app} PRIVATE icons/${app}.rc)
     endif()
 endforeach()
+
+if(NOT WIN32)
+    foreach(app IN ITEMS barch-view barch-shot barch-monitor barch-notes barch-disks)
+        qt_add_resources(${app} icon PREFIX /icons BASE icons FILES icons/${app}.ico)
+    endforeach()
+endif()
 
 # Linux has these fonts as packages; on Windows they are fetched (pinned) and embedded.
 # Noto Sans, the interface's, is not: appwindow.cpp substitutes Windows's own Segoe UI Variable.

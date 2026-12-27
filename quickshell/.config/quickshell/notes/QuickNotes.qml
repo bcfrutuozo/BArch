@@ -30,6 +30,7 @@ Scope {
     }
     function open() {
         if (Popups.current) Popups.hide(Popups.current)
+        if (!dirty) file.reload()       // um arquivo que ainda não existia não é vigiado
         win.screen = pickScreen()
         hideTimer.stop()
         win.visible = true
@@ -46,14 +47,20 @@ Scope {
 
     function save() {
         dirty = false
-        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$2")" && printf "%s" "$1" > "$2"',
+        // inteiro ou nada: o BArch Notes abre o mesmo arquivo, e nenhum dos dois pode ler o outro pela metade
+        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$(dirname "$2")" && t=$(mktemp "$2.XXXXXX") && printf "%s" "$1" > "$t" && mv "$t" "$2"',
                                  "sh", editor.text, path])
     }
 
     FileView {
         id: file
         path: root.path
-        onLoaded: { if (!root.loadedOnce) { editor.text = text(); root.loadedOnce = true } }
+        watchChanges: true          // o que o BArch Notes gravou aparece aqui, a não ser que haja algo por salvar
+        onFileChanged: reload()
+        onLoaded: {
+            if (!root.dirty && text() !== editor.text) { root.loadedOnce = false; editor.text = text() }
+            root.loadedOnce = true
+        }
         onLoadFailed: root.loadedOnce = true
     }
 
@@ -143,7 +150,12 @@ Scope {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "~/Documents/Quick Notes.md   ·   Esc Close"
+                    text: "Open in BArch Notes   ·   Esc Close"
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { root.close(); Quickshell.execDetached(["barch", "notes", "Quick Notes"]) }
+                    }
                     color: Theme.dim
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize - 3

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import BArch.Ui
+import BArch.Kit
 
 // a tab: one pane, or two side by side, each with its own folder and history
 Item {

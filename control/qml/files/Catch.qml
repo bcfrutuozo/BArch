@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import BArch.Ui
+import BArch.Kit
 
 // where files can be let go: a folder, a pane, a place of the sidebar, a tab
 DropArea {

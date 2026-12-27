@@ -23,7 +23,6 @@
     "arquivos": "barch-files.desktop",
     "gerenciador de arquivos": "barch-files.desktop",
     "pasta": "barch-files.desktop",
-    "thunar": "thunar.desktop",
     "steam": "steam.desktop",
     "discord": "discord.desktop",
     "spotify": "spotify-launcher.desktop",
@@ -67,7 +66,21 @@
     "backup": "barch backup browse",
     "editor de paletas": "barch theme edit",
     "paletas": "barch theme edit",
-    "monitor do sistema": "foot -e btop",
+    "imagens": "barch view",
+    "fotos": "barch view",
+    "visualizador": "barch view",
+    "visualizador de imagens": "barch view",
+    "capturas": "barch shot",
+    "capturas de tela": "barch shot",
+    "editor de captura": "barch shot region",
+    "monitor do sistema": "barch monitor",
+    "processos": "barch monitor",
+    "gerenciador de tarefas": "barch monitor",
+    "anotacoes": "barch notes",
+    "bloco de notas": "barch notes",
+    "nova nota": "barch notes new",
+    "discos": "barch disks",
+    "gerenciador de discos": "barch disks",
     "btop": "foot -e btop",
     "claude": "barch agent ask"
   },
@@ -956,9 +969,9 @@
       "name": "screenshot",
       "kind": "exec",
       "run": [
-        "sh",
-        "-c",
-        "mkdir -p ~/Pictures/Screenshots && f=~/Pictures/Screenshots/$(date +%Y-%m-%d_%H-%M-%S).png && sleep 0.4 && grim \"$f\" && wl-copy < \"$f\" && barch notify Screenshot 'Saved and copied to the clipboard'"
+        "barch",
+        "shot",
+        "screen"
       ],
       "sound": null,
       "patterns": [

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 // the selected file at the side: what it looks like, its facts, what to do with it, its earlier versions
 Rectangle {

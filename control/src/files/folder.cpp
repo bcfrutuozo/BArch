@@ -145,6 +145,7 @@ void Folder::open(const QString &to) {
     const QString path = QDir::cleanPath(to);
     if (path.isEmpty()) return;
     const QFileInfo f(path);
+    if (to.endsWith('/') && f.isFile() && isArchive(f.fileName())) { enter(path); return; }          // "a.zip/": into it
     if (f.exists() && !f.isDir()) {
         if (isHidden(f) && !m_hidden) { m_hidden = true; emit orderChanged(); }
         go(f.path(), path, true);

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import BArch.Ui
+import BArch.Kit
 
 Rectangle {
     id: bar

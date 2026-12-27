@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import BArch.Ui
+import BArch.Kit
 
 // a name: of something new, or another one for what is there
 Sheet {

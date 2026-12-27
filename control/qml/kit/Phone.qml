@@ -11,7 +11,7 @@ Popup {
     property int count: 0
     function send(paths) {
         count = paths.length; answer = ({}); busy = true; open()
-        Desk.toPhone(paths, a => { box.busy = false; box.answer = a })
+        Sys.toPhone(paths, a => { box.busy = false; box.answer = a })
     }
     anchors.centerIn: parent
     width: 380

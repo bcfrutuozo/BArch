@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import BArch.Ui
+import BArch.Kit
 
 // what a search looks for besides the name. It works with no name too: every picture of this week, every file past 1 GB
 Popup {

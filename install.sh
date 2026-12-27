@@ -88,13 +88,22 @@ for pkg in "${pkgs[@]}"; do
 done
 
 step "Default apps"
-# clip/ registers BArch Clip for the video types (Thunar's "Open with"); without an explicit default
+# clip/ registers BArch Clip for the video types ("Open with"); without an explicit default
 # GIO would pick it over mpv by name, so mpv is pinned (writes ~/.config/mimeapps.list)
 if command -v xdg-mime >/dev/null && [[ -e /usr/share/applications/mpv.desktop ]]; then
   for t in video/mp4 video/quicktime video/x-matroska video/webm video/x-msvideo video/mpeg video/mp2t video/3gpp video/x-m4v; do
     xdg-mime default mpv.desktop "$t"
   done
   ok "mpv stays the player of videos (BArch Clip only in Open with)"
+fi
+
+if command -v xdg-mime >/dev/null; then          # pictures and PDFs are BArch View's
+  # shellcheck disable=SC2046          # one type per word
+  xdg-mime default barch-view.desktop $(sed -n 's/^MimeType=//p' "$REPO/apps/.local/share/applications/barch-view.desktop" | tr ';' ' ')
+  xdg-mime default org.neovim.nvim.desktop text/markdown          # BArch Notes only in "Open with": a README is not a note
+  # shellcheck disable=SC2046
+  xdg-mime default barch-files.desktop $(sed -n 's/^MimeType=//p' "$REPO/apps/.local/share/applications/barch-files.desktop" | tr ';' ' ')
+  ok "BArch View opens pictures and PDFs, BArch Files the archives"
 fi
 
 step "PATH"

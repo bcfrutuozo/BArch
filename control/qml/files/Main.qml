@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
 import BArch.Ui
+import BArch.Kit
 
 Window {
     id: win
@@ -519,7 +520,7 @@ Window {
         CompareSheet { id: compares; onClosed: win.focusFiles() }
         TakenSheet { id: taken; onClosed: win.focusFiles() }
         ReportSheet { id: reports; onGoTo: path => win.go(path); onClosed: win.focusFiles() }
-        PhoneSheet { id: phone; onClosed: win.focusFiles() }
+        Phone { id: phone; onClosed: win.focusFiles() }
         Rectangle {          // what just happened, or why it did not
             id: toast
             property string text

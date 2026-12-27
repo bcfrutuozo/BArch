@@ -113,6 +113,10 @@ reusing the widget's own functions.
   `QJSValue` is never copied outside it), and `core.cpp` stays pure (`tests/test_files.cpp`). In QML take the selection with `picks()`: the property itself changes under a question left open.
   `barch-files --pick` is the other programs' dialog (`pick.h`, `bus/`, `barch files integrate`): try it on a bus of its own, never first on the live one.
   Earlier versions are `agent/versions.py`. To look at it: `QT_QPA_PLATFORM=offscreen barch-files <folder> --show grid|two|look|commands --grab out.png`.
+- **The small programs** (`docs/view.md`, `shot`, `monitor`, `notes`, `disks`; `control/src/<name>`, `qml/<name>`, Linux only): `barch_app()` builds each over `BArch.Kit` (`qml/kit`,
+  `src/kit`: the shared controls, `Sys`, `Keep`, `main()`); `src/picture` reads any picture. To look: `QT_QPA_PLATFORM=offscreen barch-<name> [where] --grab out.png`.
+  **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
+  Never drive Monitor's window by keys to test it: it would end the session's own programs (`tests/test_monitor.cpp` ends a child of its own).
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
   comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --size 520x940 --mouse "105,110" --grab out.png`, off screen
