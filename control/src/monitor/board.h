@@ -21,6 +21,7 @@ struct Track {
     int over = 0;          // looks in a row past the limit; -1: already said
     void take(const Reading &r, double at, int keep);
     void forget() { count = 0; sum = 0; }
+    QVariantMap said(double from, double to) const;          // {low, top, average, begin, end} of what it said between the two, or nothing
     double average() const { return count ? sum / double(count) : 0; }
     int state() const;          // 0 fine, 1 close to its limit, 2 at it
     bool crossed(double limit);          // true once each time it stays past the limit
@@ -67,6 +68,8 @@ public:
     Q_INVOKABLE QVariantMap at(const QString &key) const;
     Q_INVOKABLE QVariantList of(const QString &device) const;          // its readings, in order
     Q_INVOKABLE QVariantList past(const QString &key, double seconds) const;          // [{t, v}]
+    Q_INVOKABLE QVariantList between(const QString &key, double from, double to) const;          // the same of a period
+    Q_INVOKABLE QVariantMap said(const QString &key, double from, double to) const;
     Q_INVOKABLE QVariantList values(const QString &key, int most) const;          // the last ones, only what they said
     Q_INVOKABLE void reset();
     Q_INVOKABLE void fold(const QString &device);

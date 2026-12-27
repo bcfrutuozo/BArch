@@ -14,7 +14,9 @@ Rectangle {
     property alias second: spark.second
     property alias full: spark.full
     property color tint: Ui.accent
+    property bool adds: false          // it can be seen together with others: Ctrl+click, or its corner
     signal hit()
+    signal added()
     implicitHeight: 92
     radius: Ui.cardRadius
     color: Ui.raised
@@ -25,5 +27,6 @@ Rectangle {
     Txt { x: 12; y: 8; text: tile.label; color: Ui.subtext; font.pixelSize: 12 }
     Txt { x: 12; y: 23; text: tile.big; font.pixelSize: 19; font.bold: true }
     Txt { anchors { right: parent.right; rightMargin: 12 } y: 9; width: Math.min(implicitWidth, tile.width - 80); text: tile.small; color: Ui.subtext; font.pixelSize: 11; horizontalAlignment: Text.AlignRight }
-    MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: tile.hit() }
+    MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: e => { if (tile.adds && (e.modifiers & Qt.ControlModifier)) tile.added(); else tile.hit() } }
+    Tool { visible: tile.adds && (over.containsMouse || corner.hovered); anchors { right: parent.right; bottom: parent.bottom; margins: 3 } icon: tile.on ? "\u{F0374}" : "\u{F0415}"; hint: tile.on ? "Take it away (Ctrl+click)" : "See it with the others (Ctrl+click)"; onHit: tile.added(); HoverHandler { id: corner } }
 }

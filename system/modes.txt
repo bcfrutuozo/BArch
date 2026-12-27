@@ -81,6 +81,7 @@
 644 /etc/udev/rules.d/70-barch-control.rules
 644 /etc/udev/rules.d/70-barch-psu.rules
 644 /etc/udev/rules.d/70-barch-ups.rules
+644 /etc/udev/rules.d/72-barch-sensors.rules
 644 /etc/udev/rules.d/90-barch-bt-le.rules
 644 /etc/vconsole.conf
 644 /etc/vtrgb-dracula

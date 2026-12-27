@@ -140,6 +140,15 @@ hl.window_rule({
     match = { title = "^BArch (Player|Clip|Mixer|palettes)$" },
     tile  = true,
 })
+-- A capture of BArch Shot kept on the screen: over everything, on every workspace, the size it asks for (control/src/pin)
+hl.window_rule({
+    name  = "barch-pin",
+    match = { class = "^barch-pin$" },
+    float            = true,
+    pin              = true,
+    no_initial_focus = true,
+    move             = "max(10,cursor_x-window_w) max(50,cursor_y-window_h)",          -- over the area it was taken from
+})
 -- BArch Files as another program's "open" or "save" dialog (control/src/files/pick.h)
 hl.window_rule({
     name  = "barch-files-picker",

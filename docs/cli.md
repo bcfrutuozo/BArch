@@ -27,6 +27,7 @@ barch files inside <archive>      # a zip, 7z, tar... opened as a folder
 barch files integrate [on|off|status]   # the other programs' open and save dialogs, "show in folder" and folders go to it
 barch view [<file>]               # BArch View: pictures and PDFs (docs/view.md)
 barch shot region|window|screen [<seconds>]   # a capture, saved and opened to draw on (docs/shot.md)
+barch shot pin [<seconds>]        # an area, kept on the screen over the other windows
 barch shot [<picture>]            # draws on that one; without it, the captures already taken
 barch monitor [cpu|memory|gpu|disk|net]   # BArch Monitor: who uses the machine (docs/monitor.md)
 barch monitor performance|sensors|hardware   # its charts, every sensor, what the machine is made of

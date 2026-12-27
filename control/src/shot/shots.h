@@ -27,6 +27,7 @@ public:
     Q_INVOKABLE void look();
     Q_INVOKABLE void take(const QString &mode, int delay, const QJSValue &done);          // done(path, error)
     Q_INVOKABLE void paste(const QJSValue &done);          // the picture that was copied, kept as a capture: done(path, error)
+    Q_INVOKABLE void pin(const QString &path);          // over the other windows (src/pin)
     Q_INVOKABLE void throwAway(const QString &path);
     Q_INVOKABLE QString when(const QString &path) const;
 

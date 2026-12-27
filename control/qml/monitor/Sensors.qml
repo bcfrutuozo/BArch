@@ -12,6 +12,7 @@ Item {
     required property var say          // Say
     property var pinned: Keep.get("pinned", []) || []
     property string chosen: ""
+    property real moment: NaN
     property int range: Keep.get("range", 300)
     readonly property var shown: { const l = Array.from(pinned); if (chosen !== "" && !l.includes(chosen)) l.unshift(chosen); return l }
     readonly property bool typing: finder.activeFocus || limit.opened
@@ -82,6 +83,7 @@ Item {
                             onClicked: e => {
                                 list.forceActiveFocus()
                                 if (line.row.head) { page.board.fold(line.row.device); Keep.set("closed", page.board.closed); return }
+                                if (e.button === Qt.LeftButton && (e.modifiers & Qt.ControlModifier)) { page.pin(line.row.key); return }
                                 page.chosen = line.row.key
                                 if (e.button === Qt.RightButton) { const p = mapToItem(null, e.x, e.y); page.menuFor(line.row, p.x, p.y) }
                             }
@@ -134,12 +136,14 @@ Item {
                     Chart {
                         anchors { fill: parent; topMargin: 34; leftMargin: 6; rightMargin: 6; bottomMargin: 4 }
                         padL: 64
+                        moment: page.moment
+                        onLooked: t => page.moment = t
                         series: { tick.n; return [{ label: "", color: page.say.tint(card.at.kind), points: page.board.past(card.modelData, page.range) }] }
                         format: v => page.say.value(card.at.kind, v)
                         timeFormat: t => Qt.formatDateTime(new Date(t * 1000), page.range > 300 ? "HH:mm" : "HH:mm:ss")
                     }
                 }
-                Txt { anchors.centerIn: parent; width: parent.width - 40; visible: page.shown.length === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Ui.subtext; text: "Click a sensor to see its chart.\nTwo clicks keep it here." }
+                Txt { anchors.centerIn: parent; width: parent.width - 40; visible: page.shown.length === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Ui.subtext; text: "Click a sensor to see its chart.\nCtrl+click or two clicks keep it here,\nas many as you want." }
             }
         }
     }

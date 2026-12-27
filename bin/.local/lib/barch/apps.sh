@@ -43,7 +43,7 @@ cmd_files() {
   setsid -f uwsm app -- "$exe" "${in[@]}" ${1:+"$1"} >/dev/null 2>&1
 }
 
-# view [file] · shot [region|window|screen [seconds] | file] · notes [new|title|file] · disks [disk|image] · monitor [by]:
+# view [file] · shot [region|window|screen|pin [seconds] | file] · notes [new|title|file] · disks [disk|image] · monitor [by]:
 # the small programs of control/ (Linux). One already open takes what is asked.
 cmd_own() {
   local exe=$REPO/control/build/linux/barch-$1

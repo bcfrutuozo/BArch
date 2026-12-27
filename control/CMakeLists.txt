@@ -423,6 +423,7 @@ if(NOT WIN32)
     target_link_libraries(test_view PRIVATE barch_kit files_core picture_core PkgConfig::POPPLER Qt6::Quick)
     add_test(NAME view COMMAND test_view)
     barch_app(barch-shot BArch.Shot shot MAIN main.cpp SOURCES board.cpp board.h shapes.cpp shapes.h shots.cpp shots.h LIBS picture_core)
+    barch_app(barch-pin BArch.Pin pin MAIN main.cpp SOURCES pins.cpp pins.h)          # its captures kept on the screen
     add_executable(test_shot tests/test_shot.cpp src/shot/shapes.cpp)
     target_include_directories(test_shot PRIVATE src/shot)
     target_link_libraries(test_shot PRIVATE Qt6::Gui)

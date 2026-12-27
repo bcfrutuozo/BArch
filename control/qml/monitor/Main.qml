@@ -74,6 +74,7 @@ Window {
     Shortcut { sequences: ["Ctrl+F", "/"]; enabled: win.calm; onActivated: if (win.page === 2) sensors.find(); else if (win.page === 3) parts.find(); else if (win.page === 0) { finder.forceActiveFocus(); finder.selectAll() } }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: win.go(win.pages[(win.page + 1) % 4]) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.go(win.pages[(win.page + 3) % 4]) }
+    Shortcut { sequences: ["Ctrl+T"]; enabled: win.page === 1; onActivated: charts.test() }
     Shortcut { sequences: ["Escape"]; enabled: win.calm && win.page !== 0; onActivated: win.close() }
     Instantiator { model: win.pages; delegate: Shortcut { required property string modelData; required property int index; sequences: ["Ctrl+" + (index + 1)]; onActivated: win.go(modelData) } }
     Shortcut { sequences: ["Delete"]; enabled: win.free; onActivated: win.act("end") }
@@ -94,7 +95,7 @@ Window {
         }
     }
     Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
-    Performance { visible: win.page === 1; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
+    Performance { id: charts; onTold: (t, bad) => toast.say(t, bad); visible: win.page === 1; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
     Sensors { id: sensors; visible: win.page === 2; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; onTold: (t, bad) => toast.say(t, bad); onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
     Parts { id: parts; visible: win.page === 3; anchors { fill: parent; margins: 14; topMargin: 56 } onTold: (t, bad) => toast.say(t, bad) }
     ColumnLayout {

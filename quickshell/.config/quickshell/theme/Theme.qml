@@ -556,7 +556,7 @@ Singleton {
 
     // ================= jogos =================
     // Os dois botões de jogo do Control Center ficam salvos em ~/.local/state/quickshell/:
-    //  - game-hud: mostra o MangoHud (o MangoHud relê a config sozinho, vale na hora);
+    //  - game-hud: mostra o MangoHud, na hora também no jogo aberto (agent/hud.py);
     //  - game-hdr: o run.sh do Battle.net lê na hora de abrir (vale no próximo lançamento).
     // A config do MangoHud usa sempre a paleta escura (darkFlavor).
     property bool gameHud: false
@@ -576,6 +576,8 @@ Singleton {
             "# Mostrar/esconder: botão Game HUD no Control Center ou Ctrl+Alt+P.",
             "legacy_layout=false",
             gameHud ? "" : "no_display",
+            // o soquete por onde agent/hud.py mostra e esconde com o jogo aberto
+            "control=mangohud-%p",
             // Steam e Battle.net exportam MANGOHUD=1 para tudo que abrem; estes não são jogos
             "blacklist=gameoverlayui,steam,idTechLauncher.exe",
             // painel vertical detalhado (cpu_power fica de fora: o RAPL só é legível pelo root)
@@ -618,7 +620,9 @@ Singleton {
     Timer {
         id: hudWrite
         interval: 300
-        onTriggered: root.writeFile(Quickshell.env("HOME") + "/.config/MangoHud/MangoHud.conf", root.mangohudConf)
+        // nunca escrever o arquivo daqui: com um jogo aberto isso pode derrubá-lo (agent/hud.py)
+        onTriggered: Quickshell.execDetached(["sh", "-c", 'printf "%s" "$1" | exec python3 "$(readlink -f "$2")/../../../agent/hud.py" "$3"',
+                                              "sh", root.mangohudConf, Quickshell.shellDir, root.stateDir + "hud"])
     }
 
     // troca o tema dos terminais abertos quando o modo do sistema muda

@@ -221,6 +221,7 @@ hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = tr
 -- Capturas de tela (requer grim, slurp, wl-clipboard; o editor é o BArch Shot, docs/shot.md)
 hl.bind("Print", hl.dsp.exec_cmd("barch shot region"), { description = "Screenshots|Region or Window, to Draw on" })
 hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd([[grim -g "$(slurp)" - | wl-copy]]), { description = "Screenshots|Region Straight to Clipboard" })
+hl.bind("CTRL + Print", hl.dsp.exec_cmd("barch shot pin"), { description = "Screenshots|Region Kept on the Screen" })
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd("barch shot screen"), { description = "Screenshots|Full Screen, to Draw on" })
 
 -- MangoHud nos jogos: o mesmo botão Game HUD do Control Center (Ctrl+Alt+P, como no RivaTuner do Windows)

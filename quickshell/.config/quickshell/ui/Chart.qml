@@ -19,6 +19,8 @@ Item {
     property real to: NaN
     property real markT: NaN
     property string markLabel: ""
+    property real moment: NaN            // charts side by side: the pointer over one (`looked`) shows the same moment in all
+    signal looked(real t)                // NaN when it leaves
     readonly property bool pinned: !isNaN(from) && !isNaN(to) && to > from
     implicitHeight: 190
 
@@ -48,9 +50,11 @@ Item {
         return { lo: lo, hi: hi, t0: t0, t1: t1 }
     }
     onSeriesChanged: canvas.requestPaint()
-    onBoundsChanged: canvas.requestPaint()
+    onBoundsChanged: { canvas.requestPaint(); if (hoverX >= 0) tell() }          // time goes on under a pointer that rests
+    function tell() { const b = bounds, w = width - padL - padR; if (b && w > 0) looked(b.t0 + (hoverX - padL) / w * (b.t1 - b.t0)) }
     onHoverXChanged: canvas.requestPaint()
     onMarkTChanged: canvas.requestPaint()
+    onMomentChanged: canvas.requestPaint()
     Connections { target: Ui; function onThemeChanged() { canvas.requestPaint() } }
 
     function css(c, a) { return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + (a === undefined ? c.a : a) + ")" }
@@ -164,23 +168,25 @@ Item {
                 }
             }
             // hover
-            if (chart.hoverX >= chart.padL && chart.hoverX <= width - chart.padR) {
-                const t = b.t0 + (chart.hoverX - chart.padL) / w * (b.t1 - b.t0)
+            const at = chart.hoverX >= 0 ? chart.hoverX : isNaN(chart.moment) ? -1 : Math.round(x(chart.moment))
+            if (at >= chart.padL && at <= width - chart.padR) {
+                const t = b.t0 + (at - chart.padL) / w * (b.t1 - b.t0)
                 ctx.strokeStyle = chart.css(Ui.text, 0.25)
-                ctx.beginPath(); ctx.moveTo(chart.hoverX + 0.5, chart.padT); ctx.lineTo(chart.hoverX + 0.5, chart.padT + h); ctx.stroke()
+                ctx.beginPath(); ctx.moveTo(at + 0.5, chart.padT); ctx.lineTo(at + 0.5, chart.padT + h); ctx.stroke()
                 let line = chart.timeLabel(t, 0) + (span > 2 * 86400 ? " " + chart.timeLabel(t, span * 2) : "")
                 let i = 0
                 for (const s of chart.series) {
                     const p = chart.nearest(s, t)
-                    if (!p || Math.abs(p.t - t) > Math.max(span * 0.03, 90)) continue     // nothing sampled around here
+                    if (!p || Math.abs(p.t - t) > Math.max(span * 0.03, Math.min(90, chart.gapOf(s.points)))) continue     // nothing sampled around here
                     ctx.fillStyle = chart.css(s.color || Ui.accent)
                     ctx.beginPath(); ctx.arc(x(p.t), y(p.v), 3, 0, 2 * Math.PI); ctx.fill()
                     line += "   " + (s.label ? s.label + " " : "") + chart.fmt(p.v)
                     i++
                 }
                 ctx.fillStyle = chart.css(Ui.text)
-                ctx.textAlign = chart.hoverX > width / 2 ? "right" : "left"
-                ctx.fillText(line, chart.hoverX + (chart.hoverX > width / 2 ? -8 : 8), chart.padT + 8)
+                const wide = ctx.measureText(line).width          // on the side with more room, and never past the edge
+                ctx.textAlign = "left"
+                ctx.fillText(line, Math.max(2, at > width / 2 ? at - 8 - wide : Math.min(at + 8, width - wide - 2)), chart.padT + 8)
             }
         }
     }
@@ -188,7 +194,10 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
-        onPositionChanged: m => chart.hoverX = m.x
-        onExited: chart.hoverX = -1
+        onPositionChanged: m => {
+            chart.hoverX = m.x
+            chart.tell()
+        }
+        onExited: { chart.hoverX = -1; chart.looked(NaN) }
     }
 }

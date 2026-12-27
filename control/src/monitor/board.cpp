@@ -31,6 +31,16 @@ bool Track::crossed(double limit) {
     over = -1;
     return true;
 }
+QVariantMap Track::said(double from, double to) const {
+    double least = 0, most = 0, all = 0, begin = 0, end = 0;
+    qint64 n = 0;
+    for (auto i = std::lower_bound(past.begin(), past.end(), from, [](const auto &p, double at) { return p.first < at; }); i != past.end() && i->first <= to; ++i, ++n) {
+        const double v = double(i->second);
+        if (!n) { least = most = v; begin = i->first; }
+        least = std::min(least, v); most = std::max(most, v); all += v; end = i->first;
+    }
+    return n ? QVariantMap{{"low", least}, {"top", most}, {"average", all / double(n)}, {"begin", begin}, {"end", end}} : QVariantMap();
+}
 QString cell(const QString &t) { return t.contains(',') || t.contains('"') ? '"' + QString(t).replace('"', "\"\"") + '"' : t; }
 
 Board::Board(QObject *parent) : QAbstractListModel(parent), m_thread(new QThread(this)), m_there(new QObject), m_timer(new QTimer(this)) {
@@ -116,16 +126,23 @@ QVariantList Board::past(const QString &key, double seconds) const {
     QVariantList l;
     const auto t = m_all.constFind(key);
     if (t == m_all.cend() || t->past.isEmpty()) return l;
-    const double from = t->past.last().first - seconds;
+    return between(key, t->past.last().first - seconds, t->past.last().first);
+}
+QVariantList Board::between(const QString &key, double from, double to) const {
+    QVariantList l;
+    const auto t = m_all.constFind(key);
+    if (t == m_all.cend()) return l;
     const auto begin = std::lower_bound(t->past.begin(), t->past.end(), from, [](const auto &p, double at) { return p.first < at; });
+    const auto end = std::upper_bound(begin, t->past.end(), to, [](double at, const auto &p) { return at < p.first; });
     // no more points than a chart has pixels; of each handful the one that sticks out, so a spike is never lost
-    const qsizetype n = t->past.end() - begin, step = std::max<qsizetype>(1, n / 600);
-    for (auto i = begin; i < t->past.end(); i += std::min<qsizetype>(step, t->past.end() - i)) {
-        const auto j = std::max_element(i, i + std::min<qsizetype>(step, t->past.end() - i), [](const auto &a, const auto &b) { return a.second < b.second; });
+    const qsizetype n = end - begin, step = std::max<qsizetype>(1, n / 600);
+    for (auto i = begin; i < end; i += std::min<qsizetype>(step, end - i)) {
+        const auto j = std::max_element(i, i + std::min<qsizetype>(step, end - i), [](const auto &a, const auto &b) { return a.second < b.second; });
         l << QVariantMap{{"t", j->first}, {"v", j->second}};
     }
     return l;
 }
+QVariantMap Board::said(const QString &key, double from, double to) const { const auto t = m_all.constFind(key); return t == m_all.cend() ? QVariantMap() : t->said(from, to); }
 QVariantList Board::values(const QString &key, int most) const {
     QVariantList l;
     const auto t = m_all.constFind(key);

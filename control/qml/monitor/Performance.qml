@@ -5,14 +5,39 @@ import QtQuick.Layouts
 import BArch.Ui
 import BArch.Kit
 
-// one part of the machine at a time: its charts, big, and every number it gives
+// the charts of one part of the machine, or of several together, over the same time: the pointer over one shows that moment in all.
+// A chart that is kept stays first whatever is chosen; a test is a period from its start to its end
 Item {
     id: page
     required property var board          // Board
     required property var say          // Say
-    property string device: "Processor"
+    property var chosen: { const l = Array.from(Keep.get("parts", []) || []); return l.length ? l : ["Processor"] }
+    property var kept: Array.from(Keep.get("kept", []) || [])          // "device|title" of each chart
+    readonly property string device: chosen.length === 1 ? chosen[0] : ""
     property int range: Keep.get("range", 300)
+    property real begun: 0          // a test's start and end, 0 for none
+    property real ended: 0
+    property real moment: NaN
     property int n: 0
+    function choose(l) { chosen = l; Keep.set("parts", l) }
+    function add(d) { const l = Array.from(chosen), i = l.indexOf(d); if (i < 0) l.push(d); else if (l.length > 1) l.splice(i, 1); choose(l) }
+    function keep(id) { const l = Array.from(kept), i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); kept = l; Keep.set("kept", l) }
+    function test() { if (begun && !ended) ended = Date.now() / 1000; else { begun = Date.now() / 1000; ended = 0 } }
+    readonly property var period: {
+        n; range
+        const now = ended || Date.now() / 1000, first = begun ? begun : now - range
+        return { from: first, to: Math.max(now, first + 1) }
+    }
+    function flat(l) { return [].concat(...l) }          // QML has no Array.flat
+    function length(s) { s = Math.round(s); return s >= 3600 ? Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min" : s >= 60 ? Math.floor(s / 60) + " min " + s % 60 + " s" : s + " s" }
+    function results() {
+        const say_ = page.say
+        return ["Test of " + length(period.to - period.from) + ", " + Qt.formatDateTime(new Date(period.from * 1000), "yyyy-MM-dd HH:mm:ss")].concat(flat(charts.map(c => c.keys.map(k => {
+            const kind = board.at(c.device + "/" + k).kind, o = board.said(c.device + "/" + k, period.from, period.to)
+            return o.average === undefined ? "" : c.device + ", " + k.split("/")[0] + ": average " + say_.value(kind, o.average) + ", least " + say_.value(kind, o.low) + ", most " + say_.value(kind, o.top)
+        }))).filter(t => t)).join("\n")
+    }
+    signal told(string text, bool bad)
     Connections { target: page.board; enabled: page.visible; function onChanged() { page.n++ } }
     // what each part shows small, and big; the rest of its readings goes below as numbers
     function mainOf(d) { return ({ Processor: "All of it/load", Memory: "Used/data", "Power supply": "Given to the PC/watt", UPS: "Load/load", Board: "Chipset 1/temp" })[d] || (d.startsWith("Network") ? "Received/rate" : d.startsWith("Graphics cable") ? "All of it/watt" : board.at(d + "/Core/load").key ? "Core/load" : "Read/rate") }
@@ -30,7 +55,11 @@ Item {
     }
     function temps(d) { const l = page.board.of(d).filter(r => r.kind === "temp").map(r => r.name + "/temp"); return l.length ? [{ title: "Temperature", keys: l.slice(0, 4) }] : [] }
     readonly property var devices: board.devices.filter(d => !["Cores", "Threads", "Waiting"].includes(d))
-    readonly property var charts: { board.devices; return bigOf(device) }
+    readonly property var charts: {
+        const all = flat(devices.map(d => bigOf(d).map(g => Object.assign({ device: d, id: d + "|" + g.title }, g))))
+        return kept.map(id => all.find(g => g.id === id)).filter(g => g).concat(all.filter(g => chosen.includes(g.device) && !kept.includes(g.id)))
+    }
+    readonly property bool several: new Set(charts.map(c => c.device)).size > 1
     readonly property var inks: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.text, Ui.overlay]
 
     RowLayout {
@@ -54,8 +83,10 @@ Item {
                 values: { page.n; return page.board.values(key, 90) }
                 full: at.kind === "load" ? 100 : at.kind === "data" && at.high ? at.high : 0
                 tint: page.say.tint(at.kind)
-                on: page.device === modelData
-                onHit: page.device = modelData
+                adds: true
+                on: page.chosen.includes(modelData)
+                onHit: page.choose([modelData])
+                onAdded: page.add(modelData)
             }
         }
         Flickable {
@@ -71,14 +102,21 @@ Item {
                 spacing: 12
                 Item {
                     width: parent.width; height: 32
-                    Txt { id: name; width: parent.width - ranges.width - 12; height: 32; text: page.device; font.pixelSize: 18; font.bold: true }
-                    Txt { x: name.x + name.implicitWidth + 14; y: 6; width: Math.max(0, ranges.x - x - 10); visible: page.board.slowed !== "" && page.bigOf(page.device).some(g => g.title === "Core clock"); text: "Its clock now: " + page.board.slowed; color: Ui.subtext; font.pixelSize: 12 }
-                    Row { id: ranges; anchors.right: parent.right; spacing: 6; Repeater { model: [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]]; UiButton { required property var modelData; small: true; label: modelData[1]; primary: page.range === modelData[0]; onClicked: { page.range = modelData[0]; Keep.set("range", modelData[0]) } } } }
+                    Txt { id: name; width: parent.width - ranges.width - 12; height: 32; text: page.devices.filter(d => page.chosen.includes(d)).join(" + "); font.pixelSize: 18; font.bold: true }
+                    Txt { x: name.x + name.implicitWidth + 14; y: 6; width: Math.max(0, ranges.x - x - 10); visible: page.board.slowed !== "" && page.charts.some(g => g.title === "Core clock"); text: "Its clock now: " + page.board.slowed; color: Ui.subtext; font.pixelSize: 12 }
+                    Row {
+                        id: ranges
+                        anchors.right: parent.right; spacing: 6
+                        Txt { visible: page.begun > 0; height: 28; text: { page.n; return page.length(page.period.to - page.period.from) } color: page.ended ? Ui.subtext : Ui.red; font.pixelSize: 12 }
+                        UiButton { small: true; danger: page.begun > 0 && !page.ended; label: page.begun && !page.ended ? "End the test" : "Test"; tooltip: page.begun && !page.ended ? "The charts stay on what was measured" : "Everything is measured from now until you end it: averages, least and most (Ctrl+T)"; onClicked: page.test() }
+                        UiButton { small: true; visible: page.begun > 0; label: "Copy"; tooltip: "The result of these charts, as text"; onClicked: { Sys.copyText(page.results()); page.told("Copied", false) } }
+                        Repeater { model: [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]]; UiButton { required property var modelData; small: true; label: modelData[1]; primary: !page.begun && page.range === modelData[0]; onClicked: { page.begun = 0; page.ended = 0; page.range = modelData[0]; Keep.set("range", modelData[0]) } } }
+                    }
                 }
-                Grid {
+                Flow {          // not a Grid: the last one alone takes the whole row, and would widen a column
                     id: grid
                     width: parent.width
-                    columns: width > 760 ? 2 : 1
+                    readonly property int columns: page.charts.length > 4 && width > 1250 ? 3 : width > 760 ? 2 : 1
                     spacing: 12
                     Repeater {
                         model: page.charts
@@ -86,27 +124,34 @@ Item {
                             id: card
                             required property var modelData
                             required property int index
-                            readonly property var first: { page.n; return page.board.at(page.device + "/" + modelData.keys[0]) }
+                            readonly property var first: { page.n; return page.board.at(modelData.device + "/" + modelData.keys[0]) }
+                            readonly property var over: { page.n; return page.board.said(modelData.device + "/" + modelData.keys[0], page.period.from, page.period.to) }
+                            readonly property bool stays: page.kept.includes(modelData.id)
                             readonly property bool alone: grid.columns === 2 && index === page.charts.length - 1 && index % 2 === 0
-                            width: alone ? grid.width : (grid.width - (grid.columns - 1) * grid.spacing) / grid.columns; height: 210
+                            width: alone ? grid.width : Math.floor((grid.width - (grid.columns - 1) * grid.spacing) / grid.columns); height: 220
                             radius: Ui.cardRadius; color: Ui.raised
-                            Txt { x: 14; y: 10; text: card.modelData.title; color: Ui.subtext; font.pixelSize: 12 }
-                            Txt { anchors { right: parent.right; rightMargin: 14 } y: 7; text: { page.n; return card.modelData.keys.slice(0, 2).map(k => { const r = page.board.at(page.device + "/" + k); return page.say.value(r.kind, r.value) }).join("   ") } font.bold: true; color: page.say.ink(card.first.state || 0) }
+                            Txt { id: title; x: 14; y: 10; width: Math.min(implicitWidth, card.width - now.width - 70); text: (page.several ? card.modelData.device + ": " : "") + card.modelData.title; color: Ui.subtext; font.pixelSize: 12 }
+                            Txt { x: 14; y: 27; width: card.width - 28; text: card.over.average === undefined ? "" : "average " + page.say.value(card.first.kind, card.over.average) + ",  least " + page.say.value(card.first.kind, card.over.low) + ",  most " + page.say.value(card.first.kind, card.over.top); color: Ui.subtext; font.pixelSize: 11 }
+                            Tool { anchors { right: parent.right; rightMargin: 6 } y: 2; icon: "\u{F0403}"; on: card.stays; hint: on ? "No longer keep it" : "Keep it here, whatever else is chosen"; onHit: page.keep(card.modelData.id) }
+                            Txt { id: now; anchors { right: parent.right; rightMargin: 42 } y: 7; text: { page.n; return card.modelData.keys.slice(0, 2).map(k => { const r = page.board.at(card.modelData.device + "/" + k); return page.say.value(r.kind, r.value) }).join("   ") } font.bold: true; color: page.say.ink(card.first.state || 0) }
                             Chart {
-                                anchors { fill: parent; topMargin: 34; leftMargin: 6; rightMargin: 6; bottomMargin: 4 }
+                                anchors { fill: parent; topMargin: 46; leftMargin: 6; rightMargin: 6; bottomMargin: 4 }
                                 padL: 64
                                 fixedMin: card.modelData.from !== undefined ? card.modelData.from : NaN
                                 fixedMax: card.modelData.to !== undefined ? card.modelData.to : NaN
-                                series: { page.n; return card.modelData.keys.map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks[(i + 1) % page.inks.length], points: page.board.past(page.device + "/" + k, page.range) })) }
+                                series: { page.n; return card.modelData.keys.map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.board.between(card.modelData.device + "/" + k, page.period.from, page.period.to) })) }
+                                from: page.period.from; to: page.period.to
+                                moment: page.moment
+                                onLooked: t => page.moment = t
                                 format: v => page.say.value(card.first.kind, v)
-                                timeFormat: t => Qt.formatDateTime(new Date(t * 1000), page.range > 300 ? "HH:mm" : "HH:mm:ss")
+                                timeFormat: t => Qt.formatDateTime(new Date(t * 1000), page.period.to - page.period.from > 300 ? "HH:mm" : "HH:mm:ss")
                             }
                         }
                     }
                 }
                 Rectangle {          // each thread, by core
                     id: threads
-                    visible: page.device === "Processor"
+                    visible: page.chosen.includes("Processor")
                     width: parent.width; height: visible ? cells.y + cells.height + 14 : 0
                     radius: Ui.cardRadius; color: Ui.raised
                     readonly property var clocks: { page.n; return visible ? page.board.of("Cores") : [] }
@@ -138,6 +183,7 @@ Item {
                     }
                 }
                 Rectangle {          // everything else it says
+                    visible: page.device !== ""
                     width: parent.width; height: facts.height + 28
                     radius: Ui.cardRadius; color: Ui.raised
                     Grid {

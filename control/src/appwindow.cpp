@@ -117,7 +117,7 @@ void show(QQuickWindow *win, const QString &app, const QString &grab, const QStr
             s->flush();
 #ifdef Q_OS_LINUX
             // Hyprland does not let a window ask for the focus by itself
-            if (qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE"))
+            if (qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE") && !win->property("quiet").toBool())          // quiet: it must not take it
                 QProcess::startDetached("sh", {"-c", "hyprctl dispatch \"$1\" >/dev/null 2>&1", "sh", "hl.dsp.focus({ window = \"class:^(" + app + ")$\" })"});
 #endif
         });

@@ -52,6 +52,7 @@ Desktop (through the bar):
                               folder" and the default for folders
   view [<file>]               BArch View: pictures (HEIC, AVIF, JPEG XL, camera raw too) and PDFs: docs/view.md
   shot region|window|screen [<seconds>]   takes a capture, saves it and opens it to draw on: docs/shot.md
+  shot pin [<seconds>]        takes an area and keeps it on the screen, over the other windows
   shot [<picture>]            draws on that picture; without one, the captures already taken
   monitor [cpu|memory|gpu|disk|net]   BArch Monitor: who uses the machine, sorted by it: docs/monitor.md
   monitor performance|sensors|hardware   its charts, every sensor, what the machine is made of

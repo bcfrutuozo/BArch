@@ -104,6 +104,11 @@ int main(int argc, char **argv) {
     check("counted again", track.low == 41 && track.top == 41 && track.average() == 41 && track.past.size() == 6);
     for (int i = 0; i < 400; ++i) track.take({"A", "b", "temp", 41, 65}, 7 + i, 100);
     check("only the last ones", track.past.size() <= 300 && track.past.size() >= 100);
+    Track span;
+    for (int k = 0; k < 10; ++k) span.take({"d", "n", "load", double(k)}, 100 + k, 3600);
+    const QVariantMap o = span.said(102, 105);
+    check("a period's numbers", o["low"].toDouble() == 2 && o["top"].toDouble() == 5 && o["average"].toDouble() == 3.5 && o["begin"].toDouble() == 102 && o["end"].toDouble() == 105);
+    check("a period with nothing in it", span.said(200, 300).isEmpty());
     Track w;
     const auto said = [&](double v) { w.last = {"A", "b", "temp", v, NAN}; return w.crossed(80); };
     check("a spike is not said", !said(90) && !said(70) && !said(90) && !said(90));

@@ -115,6 +115,7 @@ reusing the widget's own functions.
   Earlier versions are `agent/versions.py`. To look at it: `QT_QPA_PLATFORM=offscreen barch-files <folder> --show grid|two|look|commands --grab out.png`.
 - **The small programs** (`docs/view.md`, `shot`, `monitor`, `notes`, `disks`; `control/src/<name>`, `qml/<name>`, Linux only): `barch_app()` builds each over `BArch.Kit` (`qml/kit`,
   `src/kit`: the shared controls, `Sys`, `Keep`, `main()`); `src/picture` reads any picture. To look: `QT_QPA_PLATFORM=offscreen barch-<name> [where] --grab out.png`.
+  `barch-pin` (`src/pin`) is the captures kept on the screen.
   **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there or in `change`, `probe`, `raw`, `udisks`, `store` runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
   Never drive Monitor's window by keys to test it: it would end the session's own programs (`tests/test_monitor.cpp` ends a child of its own).
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
@@ -126,6 +127,8 @@ reusing the widget's own functions.
   options read and write files; talents come from the game or the log, since the official page can mark another loadout as active.
   The week (`agent/wow_week.py`, `barch-armory.timer`, Tuesdays after the reset): a snapshot of every spec and what changed.
   Raid has no top 50: the only current source is the Warcraft Logs API, which needs a key.
+- **MangoHud's settings** are written only by `agent/hud.py` (called by `Theme.qml`), never while a game is open: writing the file ends
+  the game (0.8.4). A live change goes through its socket (`control=mangohud-%p`).
 - **Voice control** (`quickshell/voice/`): `voice.py` is the daemon, `commands.json` the intents in
   Portuguese (regex on normalized text: lower case, no accents); `languages.json` the other languages
   it can listen in (`barch voice lang`), which skip the table and go straight to Claude. Test a sentence with

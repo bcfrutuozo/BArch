@@ -27,6 +27,7 @@ Window {
     function take(mode, delay) { leave(() => { win.hide(); wait.start(); wait.mode = mode; wait.delay = delay || 0 }) }
     Timer { id: wait; property string mode; property int delay; interval: 350; onTriggered: shots.take(mode, delay, (path, error) => { win.show(); if (path !== "") { board.path = path; win.past = false } if (error) win.say(error, true); win.summon("") }) }
     function paste() { leave(() => shots.paste((path, error) => { if (path !== "") { board.path = path; past = false; board.forceActiveFocus() } else say(error, true) })) }
+    function pin() { if (board.ready) board.saveTemp(path => shots.pin(path)) }
     function save() { if (mine) board.save(""); else saveAs() }
     function saveAs() {
         const dot = name.lastIndexOf(".")
@@ -57,6 +58,7 @@ Window {
     Shortcut { sequences: ["Ctrl+Z"]; enabled: win.free && !win.past; onActivated: board.undo() }
     Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: win.free && !win.past; onActivated: board.redo() }
     Shortcut { sequences: ["Delete", "Backspace"]; enabled: win.free && !win.past; onActivated: board.remove() }
+    Shortcut { sequences: ["F"]; enabled: win.free && !win.past; onActivated: win.pin() }
     Shortcut { sequences: ["Ctrl+D"]; enabled: win.free && board.any; onActivated: board.twin() }
     Shortcut { sequences: ["Ctrl+V"]; enabled: win.free; onActivated: win.paste() }
     Shortcut { sequences: ["Ctrl++", "Ctrl+="]; enabled: win.free && !win.past; onActivated: board.nearer(1.25) }
@@ -95,6 +97,7 @@ Window {
                     Tool { icon: "\u{F113A}"; hint: "Copy the text in it"; off: !board.ready; onHit: board.readText() }
                     Tool { icon: "\u{F0432}"; hint: "Read the QR code in it"; off: !board.ready; onHit: board.readCode() }
                     Tool { icon: "\u{F0E49}"; hint: "A colored edge around it, when it is copied or saved"; on: board.frame; off: !board.ready; onHit: { board.frame = !board.frame; win.say(board.frame ? "It goes out with an edge around it" : "It goes out as it is") } }
+                    Tool { icon: "\u{F0403}"; hint: "Keep it on the screen, over the other windows (F)"; off: !board.ready; onHit: win.pin() }
                     Tool { icon: "\u{F011C}"; hint: "Send to the iPhone"; off: !board.ready; onHit: board.saveTemp(path => phone.send([path])) }
                     UiButton { icon: "\u{F0193}"; label: "Save"; enabledBtn: board.ready; tooltip: "Ctrl+S"; onClicked: win.save() }
                     UiButton { icon: "\u{F018F}"; label: "Copy"; primary: true; enabledBtn: board.ready; tooltip: "Ctrl+C; Enter copies and closes"; onClicked: board.copy() }
@@ -188,6 +191,7 @@ Window {
                         Row {
                             visible: over.hovered
                             anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
+                            Tool { icon: "\u{F0403}"; hint: "Keep it on the screen"; onHit: shots.pin(cell.modelData) }
                             Tool { icon: "\u{F011C}"; hint: "Send to the iPhone"; onHit: phone.send([cell.modelData]) }
                             Tool { icon: "\u{F0770}"; hint: "Show in its folder"; onHit: Sys.show(cell.modelData) }
                             Tool { icon: "\u{F01B4}"; hint: "Move to the trash"; onHit: shots.throwAway(cell.modelData) }

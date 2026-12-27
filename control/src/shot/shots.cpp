@@ -94,6 +94,7 @@ void Shots::paste(const QJSValue &done) {
         QMetaObject::invokeMethod(qApp, [this, gone, held, ok, to, error] { const QJSValue f = std::exchange(*held, {}); if (*gone) return; f.call({ok ? to : QString(), error}); look(); }, Qt::QueuedConnection);
     });
 }
+void Shots::pin(const QString &path) { kit::launch({QCoreApplication::applicationDirPath() + "/barch-pin", path}); }
 void Shots::throwAway(const QString &path) { const QString why = kit::toTrash({path}); emit told(why.isEmpty() ? "Moved to the trash" : why, !why.isEmpty()); look(); }
 QString Shots::when(const QString &path) const {
     const QDateTime t = QFileInfo(path).lastModified();
