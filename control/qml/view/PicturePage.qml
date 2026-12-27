@@ -21,13 +21,18 @@ Item {
     readonly property size seen: turn % 2 ? Qt.size(full.height, full.width) : full
     readonly property real whole: seen.width > 0 ? Math.min(1, width * dpr / seen.width, height * dpr / seen.height) : 1
     readonly property real scaled: zoom > 0 ? zoom : whole
-    readonly property bool touched: turn !== 0 || flip || (cropping && (keep.x > 0 || keep.y > 0 || keep.width < 1 || keep.height < 1))
+    property bool tuning: false          // its light and colors, with the sliders
+    property var tune: ({ light: 0, contrast: 0, warm: 0, vivid: 0 })
+    readonly property bool tinted: tune.light !== 0 || tune.contrast !== 0 || tune.warm !== 0 || tune.vivid !== 0
+    property bool before: false          // as it was, while it is held
+    function setTune(k, v) { tune = Object.assign({}, tune, { [k]: Math.abs(v) < 0.025 ? 0 : v }) }
+    readonly property bool touched: turn !== 0 || flip || tinted || (cropping && (keep.x > 0 || keep.y > 0 || keep.width < 1 || keep.height < 1))
     property rect keep: Qt.rect(0, 0, 1, 1)
     readonly property rect crop: cropping ? keep : Qt.rect(0, 0, 1, 1)
     signal menu(real x, real y)
     signal step(int by)
 
-    function reset() { turn = 0; flip = false; zoom = 0; off = Qt.point(0, 0); cropping = false; keep = Qt.rect(0, 0, 1, 1) }
+    function reset() { turn = 0; flip = false; zoom = 0; off = Qt.point(0, 0); cropping = false; tuning = false; tune = { light: 0, contrast: 0, warm: 0, vivid: 0 }; keep = Qt.rect(0, 0, 1, 1) }
     function clamp(p) {
         const w = Math.max(0, (holder.width - width) / 2), h = Math.max(0, (holder.height - height) / 2)
         return Qt.point(Math.max(-w, Math.min(w, p.x)), Math.max(-h, Math.min(h, p.y)))
@@ -69,6 +74,12 @@ Item {
             retainWhileLoading: true
             mipmap: true
             smooth: page.scaled < 4          // very near, the pixels themselves
+        }
+        Image {
+            anchors.fill: still; rotation: still.rotation; mirror: page.flip
+            visible: page.tinted && !page.before
+            source: page.tinted ? "image://pic/" + encodeURIComponent(page.gallery.path) + "?" + page.gallery.stamp + "&" + [page.tune.light, page.tune.contrast, page.tune.warm, page.tune.vivid].map(v => v.toFixed(3)).join(",") : ""
+            retainWhileLoading: true; mipmap: true; cache: false
         }
         AnimatedImage {
             id: moving

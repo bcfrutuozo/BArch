@@ -27,11 +27,13 @@ class Programs {          // the .desktop entries: by their own name and by what
 public:
     void read(const QStringList &dirs);
     void add(const QString &id, const QByteArray &entry);
+    void games(const QString &steam);          // the names of Steam's games, from every library of it
     Program of(const QString &id) const;
     static QString picture(const QString &icon);          // its file, or nothing
 private:
     QHash<QString, Program> m_all, m_runs;
 };
+QString acf(const QByteArray &text, const QString &key);          // a value of one of Steam's files, the first with that name
 QString pretty(const QString &id);          // org.gnome.Loupe is Loupe, wl-paste stays
 
 }  // namespace monitor

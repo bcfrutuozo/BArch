@@ -1,7 +1,10 @@
 #include "text.h"
 #include "core.h"
 
+#include <QDate>
+#include <QDir>
 #include <QRegularExpression>
+#include <QUrl>
 
 namespace notes {
 
@@ -82,6 +85,70 @@ Tasks tasksOf(const QString &text) {
     Tasks t;
     for (auto i = task.globalMatch(noCode(text)); i.hasNext();) { ++t.all; if (i.next().captured(1) != " ") ++t.done; }
     return t;
+}
+
+// every line outside ``` with where it starts
+template <class F> static void eachLine(const QString &text, F f) {
+    bool code = false;
+    int n = 0, at = 0;
+    for (const QString &line : text.split('\n')) {
+        const bool fence = line.trimmed().startsWith("```");
+        if (fence) code = !code; else if (!code) f(n, at, line);
+        ++n;
+        at += int(line.size()) + 1;
+    }
+}
+static const Re &opened() { static const Re r("^(\\s*[-*+] \\[) (\\]\\s*)(.*)$"); return r; }
+QList<Task> openTasks(const QString &text) {
+    static const Re day("\\b(\\d{4}-\\d\\d-\\d\\d)\\b");
+    QList<Task> out;
+    eachLine(text, [&](int n, int, const QString &line) {
+        const auto m = opened().match(line);
+        if (!m.hasMatch() || m.captured(3).trimmed().isEmpty()) return;
+        const QString d = day.match(line).captured(1);
+        out << Task{n, bare(line), QDate::fromString(d, Qt::ISODate).isValid() ? d : QString()};
+    });
+    return out;
+}
+QString ticked(const QString &text, int line, const QString &task) {
+    QStringList l = text.split('\n');
+    if (line < 0 || line >= l.size()) return {};
+    const auto m = opened().match(l[line]);
+    if (!m.hasMatch() || bare(l[line]) != task) return {};
+    l[line] = m.captured(1) + 'x' + m.captured(2) + m.captured(3);
+    return l.join('\n');
+}
+QList<Heading> headings(const QString &text) {
+    static const Re head("^(#{1,6})\\s+(\\S.*)$");
+    QList<Heading> out;
+    eachLine(text, [&](int, int at, const QString &line) { if (const auto m = head.match(line); m.hasMatch()) out << Heading{int(m.capturedLength(1)), at, bare(line)}; });
+    return out;
+}
+static QChar plain(QChar c) {          // one for one, so that places stay places
+    const QString d = c.decomposition();
+    return (d.isEmpty() || c.decompositionTag() != QChar::Canonical ? c : d[0]).toLower();
+}
+QList<int> places(const QString &text, const QString &what) {
+    QList<int> out;
+    if (what.isEmpty()) return out;
+    QString a = text, b = what;
+    for (QChar &c : a) c = plain(c);
+    for (QChar &c : b) c = plain(c);
+    for (qsizetype at = a.indexOf(b); at >= 0; at = a.indexOf(b, at + b.size())) out << int(at);
+    return out;
+}
+QString rebase(const QString &text, const QString &from, const QString &to) {
+    static const Re link("(\\]\\()([^)\\s]+)(?=[)\\s])"), other("^([a-z][a-z0-9+.-]*:|/|#)", Re::CaseInsensitiveOption);
+    QString out;
+    qsizetype last = 0;
+    for (auto i = link.globalMatch(text); i.hasNext();) {
+        const auto m = i.next();
+        if (other.match(m.captured(2)).hasMatch()) continue;
+        const QString file = QDir::cleanPath(from + '/' + QUrl::fromPercentEncoding(m.captured(2).toUtf8()));
+        out += text.mid(last, m.capturedStart(2) - last) + QString::fromLatin1(QUrl::toPercentEncoding(QDir(to).relativeFilePath(file), "/"));
+        last = m.capturedEnd(2);
+    }
+    return out + text.mid(last);
 }
 
 // ---- edits

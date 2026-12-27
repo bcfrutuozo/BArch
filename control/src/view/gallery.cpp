@@ -22,6 +22,9 @@
 #include <QTransform>
 #include <QUrl>
 
+#include <algorithm>
+#include <cmath>
+
 namespace view {
 
 // ---- the pictures, off the window's thread, the last ones kept for going back and forth
@@ -34,6 +37,18 @@ static QImage get(const QString &path, QString *error = nullptr) {
     const QImage i = picture::load(path, error);
     if (!i.isNull()) { const QMutexLocker held(&s_lock); kept().insert(key, new QImage(i), std::max(1, int(i.sizeInBytes() >> 20))); }
     return i;
+}
+
+// what the sliders move over: the same one is not made again for each step of them
+static QImage small(const QString &path, const QImage &whole) {
+    if (std::max(whole.width(), whole.height()) <= 2200) return whole;
+    static QMutex lock;
+    static QString of;
+    static QImage last;
+    const QString key = path + '|' + QString::number(whole.cacheKey());
+    const QMutexLocker held(&lock);
+    if (of != key) { last = whole.scaled(2200, 2200, Qt::KeepAspectRatio, Qt::SmoothTransformation); of = key; }
+    return last;
 }
 
 class Drawn : public QQuickImageResponse {
@@ -52,9 +67,12 @@ public:
 
 QQuickImageResponse *Pictures::requestImageResponse(const QString &id, const QSize &) {
     const QString path = QUrl::fromPercentEncoding(id.section('?', 0, 0).toUtf8());
+    const QStringList l = id.section('&', 1).split(',');
+    const Tune tune = l.size() == 4 ? Tune{l[0].toDouble(), l[1].toDouble(), l[2].toDouble(), l[3].toDouble()} : Tune{};
     auto *r = new Drawn;
-    r->draw([path](QString *error) {
+    r->draw([path, tune](QString *error) {
         QImage i = get(path, error);
+        if (tune.any()) return tuned(small(path, i), tune);
         if (std::max(i.width(), i.height()) > 16384) i = i.scaled(16384, 16384, Qt::KeepAspectRatio, Qt::SmoothTransformation);          // the most a texture may be
         return i;
     }, files::pool());
@@ -69,7 +87,43 @@ QQuickImageResponse *Pages::requestImageResponse(const QString &id, const QSize 
     return r;
 }
 
-QImage changed(const QImage &image, int turn, bool flip, const QRectF &crop, int most) {
+QImage tuned(const QImage &image, const Tune &t) {
+    QImage i = image.convertToFormat(image.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+    if (!t.any()) return i;
+    // light bends the middle and leaves black and white where they are; contrast is an S around the middle
+    uchar curve[3][256];
+    const double gamma = std::pow(2.0, -t.light * 1.2);
+    for (int v = 0; v < 256; ++v) {
+        double x = std::pow(v / 255.0, gamma);
+        const double s = x * x * (3 - 2 * x);
+        x = t.contrast >= 0 ? x + (s - x) * t.contrast * 1.4 : 0.5 + (x - 0.5) * (1 + t.contrast * 0.6);
+        const double by[3] = {1 + t.warm * 0.18, 1 + t.warm * 0.03, 1 - t.warm * 0.2};
+        for (int c = 0; c < 3; ++c) curve[c][v] = uchar(std::clamp(x * by[c] * 255 + 0.5, 0.0, 255.0));
+    }
+    const int k = int((1 + (t.vivid > 0 ? t.vivid * 1.2 : t.vivid)) * 256);
+    for (int y = 0; y < i.height(); ++y) {
+        auto *p = reinterpret_cast<QRgb *>(i.scanLine(y));
+        for (int x = 0; x < i.width(); ++x) {
+            int r = curve[0][qRed(p[x])], g = curve[1][qGreen(p[x])], b = curve[2][qBlue(p[x])];
+            if (k != 256) { const int l = (r * 54 + g * 183 + b * 19) >> 8; r = std::clamp(l + (((r - l) * k) >> 8), 0, 255); g = std::clamp(l + (((g - l) * k) >> 8), 0, 255); b = std::clamp(l + (((b - l) * k) >> 8), 0, 255); }
+            p[x] = qRgba(r, g, b, qAlpha(p[x]));
+        }
+    }
+    return i;
+}
+Tune better(const QImage &image) {
+    const QImage i = image.scaled(256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
+    if (i.isNull()) return {};
+    int count[256]{};
+    for (int y = 0; y < i.height(); ++y) for (int x = 0; x < i.width(); ++x) ++count[i.constScanLine(y)[x]];
+    const auto at = [&](double part) { int sum = 0, v = 0; const int want = int(part * i.width() * i.height()); while (v < 255 && (sum += count[v]) < want) ++v; return v / 255.0; };
+    const double low = at(0.02), mid = std::clamp(at(0.5), 0.02, 0.98), high = at(0.98);
+    // the middle half of the way to where it would sit well: a night scene stays a night scene
+    const double want = mid + (0.46 - mid) * 0.5;
+    const double light = std::clamp(-std::log2(std::log(want) / std::log(mid)) / 1.2, -0.2, 0.6);
+    return {std::round(light * 100) / 100, std::round(std::clamp((1 - (high - low)) * 0.9, 0.0, 0.6) * 100) / 100, 0, 0};
+}
+QImage changed(const QImage &image, int turn, bool flip, const QRectF &crop, int most, const Tune &tune) {
     QImage i = flip ? image.flipped(Qt::Horizontal) : image;
     if (turn % 4) i = i.transformed(QTransform().rotate(90 * (turn % 4)));
     if (crop.isValid() && crop != QRectF(0, 0, 1, 1)) {
@@ -77,8 +131,9 @@ QImage changed(const QImage &image, int turn, bool flip, const QRectF &crop, int
         i = i.copy(r.intersected(i.rect()));
     }
     if (most > 0 && std::max(i.width(), i.height()) > most) i = i.scaled(most, most, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    return i;
+    return tune.any() ? tuned(i, tune) : i;
 }
+static Tune tuneOf(const QVariantMap &m) { return {m["light"].toDouble(), m["contrast"].toDouble(), m["warm"].toDouble(), m["vivid"].toDouble()}; }
 
 // ---- the file and its neighbors
 Gallery::Gallery(QObject *parent) : QObject(parent), m_gone(std::make_shared<std::atomic<bool>>(false)), m_watch(new QFileSystemWatcher(this)) {
@@ -187,8 +242,8 @@ void Gallery::throwAway() {
     });
 }
 
-void Gallery::save(int turn, bool flip, const QRectF &crop, int most, const QString &to) {
-    files::pool()->start([this, gone = m_gone, path = m_path, turn, flip, crop, most, to] {
+void Gallery::save(int turn, bool flip, const QRectF &crop, const QVariantMap &tune, int most, const QString &to) {
+    files::pool()->start([this, gone = m_gone, path = m_path, turn, flip, crop, t = tuneOf(tune), most, to] {
         QString error;
         QString out = to.isEmpty() ? path : to;
         // a kind it cannot write (a camera's raw file, HEIC) goes on as a JPEG beside it
@@ -196,7 +251,7 @@ void Gallery::save(int turn, bool flip, const QRectF &crop, int most, const QStr
         const bool swap = to.isEmpty() && writes.contains(path.section('.', -1).toLower());
         if (!writes.contains(out.section('.', -1).toLower())) out = out.left(out.lastIndexOf('.')) + ".jpg";
         const QString fresh = kit::freeName(out);
-        const QImage i = view::changed(get(path, &error), turn, flip, crop, most);
+        const QImage i = view::changed(get(path, &error), turn, flip, crop, most, t);
         bool ok = !i.isNull() && picture::save(i, fresh, &error);
         if (ok && !QStandardPaths::findExecutable("exiftool").isEmpty()) {          // when and where it was taken goes along; how it was held no longer holds
             QProcess p;
@@ -217,13 +272,19 @@ void Gallery::save(int turn, bool flip, const QRectF &crop, int most, const QStr
     });
 }
 
-void Gallery::copy(int turn, bool flip, const QRectF &crop) {
-    files::pool()->start([this, gone = m_gone, path = m_path, turn, flip, crop] {
-        const QImage i = view::changed(get(path), turn, flip, crop, 0);
+void Gallery::copy(int turn, bool flip, const QRectF &crop, const QVariantMap &tune) {
+    files::pool()->start([this, gone = m_gone, path = m_path, turn, flip, crop, t = tuneOf(tune)] {
+        const QImage i = view::changed(get(path), turn, flip, crop, 0, t);
         QMetaObject::invokeMethod(qApp, [this, gone, i] { if (*gone || i.isNull()) return; QGuiApplication::clipboard()->setImage(i); emit told("Picture copied", false); }, Qt::QueuedConnection);
     });
 }
 
+void Gallery::improve() {
+    files::pool()->start([this, gone = m_gone, path = m_path] {
+        const Tune t = better(get(path));
+        QMetaObject::invokeMethod(qApp, [this, gone, path, t] { if (!*gone && path == m_path) emit improved(t.light, t.contrast); }, Qt::QueuedConnection);
+    });
+}
 void Gallery::readText() {
     emit told("Reading…", false);
     files::pool()->start([this, gone = m_gone, path = m_path] {

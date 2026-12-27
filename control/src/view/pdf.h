@@ -41,6 +41,8 @@ class Pdf : public QObject {
     Q_PROPERTY(QVariantList outline READ outline NOTIFY outlineChanged)          // [{title, page, depth}]
     Q_PROPERTY(QVariantList hits READ hits NOTIFY hitsChanged)          // [{page, x, y, w, h}] of the search
     Q_PROPERTY(bool searching READ searching NOTIFY hitsChanged)
+    Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)          // [{page, id, kind, name, x, y, w, h, value, options, many, fixed, size}] of a form
+    Q_PROPERTY(QString signature READ signature NOTIFY signatureChanged)          // the picture of it, kept on this machine only; empty: none yet
 
 public:
     using QObject::QObject;
@@ -53,6 +55,8 @@ public:
     int count() const { return m_book ? int(m_book->sizes.size()) : 0; }
     QVariantList outline() const { return m_outline; }
     QVariantList hits() const { return m_hits; }
+    QVariantList fields() const { return m_fields; }
+    QString signature() const;
     bool searching() const { return m_searching != nullptr; }
     Q_INVOKABLE QSizeF pageSize(int page) const { return m_book ? m_book->sizes.value(page) : QSizeF(); }
     Q_INVOKABLE void unlock(const QString &password);
@@ -60,10 +64,18 @@ public:
     Q_INVOKABLE void words(int page);          // answered by wordsReady: [{t, x, y, w, h, s}]
     Q_INVOKABLE void save(const QString &pages, const QString &to);          // some of its pages as a new file
     Q_INVOKABLE void join(const QStringList &others, const QString &to);          // this one and those after it
+    // into a new file: values by the field's id; marks [{kind, page, x, y, w, h, text, size, color}], a picture's text being its file
+    Q_INVOKABLE void writeOn(const QVariantMap &values, const QVariantList &marks, const QString &to);
+    Q_INVOKABLE void sign(const QVariantList &strokes, double width);          // [[{x, y}]]: the signature drawn
+    Q_INVOKABLE void signFrom(const QString &picture);          // one on paper, in a photo
+    Q_INVOKABLE QSizeF signatureSize() const;
     Q_INVOKABLE void allText(const QString &to);
     Q_INVOKABLE void pictures(const QString &pages, const QString &dir);          // each page as a PNG at 200 dpi
 
 signals:
+    void fieldsChanged();
+    void signatureChanged();
+    void written(const QString &file);
     void pathChanged();
     void changed();
     void outlineChanged();
@@ -78,7 +90,8 @@ private:
     int m_id = 0;
     std::shared_ptr<Book> m_book;
     std::shared_ptr<std::atomic<bool>> m_loading, m_searching;
-    QVariantList m_outline, m_hits;
+    QVariantList m_outline, m_hits, m_fields;
+    void keep(const QImage &signature);
 };
 
 }  // namespace view

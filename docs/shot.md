@@ -15,7 +15,11 @@ A capture is saved in `~/Pictures/Screenshots` before anything else and opened. 
 screen, and so do the Control Center's Screenshot and the voice ("tira um print"). **Super+Print** only copies an area, opening and saving nothing.
 
 - Tools: arrow, line, rectangle, ellipse, pen, marker, text, numbered steps, **hide** (big squares of one color each, so what was there is not
-  in the file that goes out), a filled box, crop. Keys 1 to 9 pick the color; Shift keeps a line straight and a rectangle square.
+  in the file that goes out), a filled box, crop. Keys 1 to 8 pick the color; Shift keeps a line straight and a rectangle square.
+- **Magnifier** (M): from what it looks at to where it goes; it never shows what is hidden or covered. **Spotlight** (S): the rest goes dark, and
+  several add up. **Ruler** (U), in the picture's pixels. **Dropper** (I): the pixels around the pointer, and a click copies the color's code.
+- **Ctrl+wheel** goes nearer, up to 16 times, to draw with care; the wheel or the middle button moves; Ctrl+0 shows all of it, Ctrl+1 its own size.
+- Ctrl+V opens the picture that was copied, Ctrl+D makes another like the selected one.
 - What was drawn is an object until it is saved: click it to move, Del to remove, the arrow keys to nudge, Ctrl+Z and Ctrl+Y.
 - **Enter** or Ctrl+C copies it, **Ctrl+S** saves over it (the plain one goes to the trash), Ctrl+Shift+S under another name.
 - It also reads the text (OCR) or the QR code in it, puts an edge around it to show it to others, and sends it to the iPhone.

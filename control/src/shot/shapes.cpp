@@ -13,8 +13,8 @@
 
 namespace shot {
 
-bool two(const QString &k) { return k == "arrow" || k == "line" || k == "rect" || k == "box" || k == "ellipse" || k == "hide"; }
-static bool open(const QString &k) { return k == "arrow" || k == "line" || k == "pen" || k == "marker"; }
+bool two(const QString &k) { return k == "arrow" || k == "line" || k == "rect" || k == "box" || k == "ellipse" || k == "hide" || k == "lens" || k == "light" || k == "ruler"; }
+static bool open(const QString &k) { return k == "arrow" || k == "line" || k == "pen" || k == "marker" || k == "ruler"; }
 static QRectF between(const Shape &s) { return QRectF(s.points.value(0), s.points.value(1)).normalized(); }
 double unit(QSize p) { return std::max(1.0, std::max(p.width(), p.height()) / 1400.0); }
 
@@ -25,6 +25,8 @@ static QFont fontOf(const Shape &s) {
     return f;
 }
 static double radius(const Shape &s) { return s.size * 4 + 4; }
+constexpr double Nearer = 2.5;
+static double glass(const Shape &s) { return s.size * 18 + 20; }          // of a lens
 static QRectF textBox(const Shape &s) {
     const QFontMetricsF m(fontOf(s));
     const QRectF r = m.boundingRect(QRectF(0, 0, 1e5, 1e5), Qt::AlignLeft | Qt::AlignTop, s.text);
@@ -35,9 +37,14 @@ QRectF bounds(const Shape &s) {
     if (s.points.isEmpty()) return {};
     if (s.kind == "text") return textBox(s).adjusted(-2, -2, 2, 2);
     if (s.kind == "step") { const double r = radius(s); return {s.points[0].x() - r, s.points[0].y() - r, r * 2, r * 2}; }
+    if (s.kind == "lens") {
+        const double r = glass(s) + s.size, q = glass(s) / Nearer + s.size;
+        const QPointF a = s.points[0], b = s.points.value(1, a);
+        return QRectF(a.x() - q, a.y() - q, q * 2, q * 2).united({b.x() - r, b.y() - r, r * 2, r * 2});
+    }
     QRectF r(s.points[0], QSizeF(0, 0));
     for (const QPointF &p : s.points) r = QRectF(QPointF(std::min(r.left(), p.x()), std::min(r.top(), p.y())), QPointF(std::max(r.right(), p.x()), std::max(r.bottom(), p.y())));
-    const double m = s.kind == "hide" || s.kind == "box" ? 0 : s.kind == "arrow" ? s.size * 3 : s.kind == "marker" ? s.size * 2.5 : s.size;
+    const double m = s.kind == "hide" || s.kind == "box" || s.kind == "light" ? 0 : s.kind == "arrow" || s.kind == "ruler" ? s.size * 3 : s.kind == "marker" ? s.size * 2.5 : s.size;
     return r.adjusted(-m, -m, m, m);
 }
 
@@ -55,7 +62,8 @@ bool hit(const Shape &s, QPointF at, double slack) {
         for (int i = 1; i < s.points.size(); ++i) if (away(at, s.points[i - 1], s.points[i]) <= near) return true;
         return false;
     }
-    if (s.kind == "rect") { const double m = slack + s.size; const QRectF in = between(s).adjusted(m, m, -m, -m); return !in.isValid() || !in.contains(at); }          // by its edge
+    if (s.kind == "lens") return QLineF(at, s.points[0]).length() <= glass(s) / Nearer + slack || QLineF(at, s.points.value(1)).length() <= glass(s) + slack;
+    if (s.kind == "rect" || s.kind == "light") { const double m = slack + s.size; const QRectF in = between(s).adjusted(m, m, -m, -m); return !in.isValid() || !in.contains(at); }          // by its edge
     if (s.kind == "ellipse") {
         const QRectF r = between(s);
         if (r.width() < 1 || r.height() < 1) return true;
@@ -68,7 +76,7 @@ bool hit(const Shape &s, QPointF at, double slack) {
 
 QPointF straight(const QString &kind, QPointF from, QPointF to) {
     const QPointF d = to - from;
-    if (kind == "arrow" || kind == "line") {
+    if (kind == "arrow" || kind == "line" || kind == "ruler" || kind == "lens") {
         const double l = std::hypot(d.x(), d.y()), a = std::round(std::atan2(d.y(), d.x()) / (M_PI / 4)) * (M_PI / 4);
         return from + QPointF(std::cos(a) * l, std::sin(a) * l);
     }
@@ -88,7 +96,56 @@ static void hide(QPainter &p, const QImage &base, const QRectF &where) {
     p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
 }
 
-void paint(QPainter &p, const QImage &base, const Shape &s) {
+// What is around the first point, larger, at the second. It looks at the picture with what is hidden already hidden
+static void lens(QPainter &p, const QImage &base, const Shape &s, const QList<Shape> &all) {
+    const double r = glass(s), q = r / Nearer;
+    const QPointF from = s.points[0], at = s.points.value(1, from);
+    const QRectF seen(from.x() - q, from.y() - q, q * 2, q * 2);
+    const QRect part = seen.toAlignedRect().adjusted(-1, -1, 1, 1);
+    QImage i(part.size(), QImage::Format_RGB32);
+    i.fill(QColor("#202020"));
+    {
+        QPainter o(&i);
+        o.translate(-part.topLeft());
+        o.drawImage(part.topLeft(), base, part);
+        for (const Shape &h : all) if ((h.kind == "hide" || h.kind == "box") && bounds(h).intersects(part)) paint(o, base, h);
+    }
+    const QPen edge(s.color, std::max(1.5, s.size * 0.7));
+    const QLineF l(from, at);
+    p.setPen(edge);
+    if (l.length() > r + q) p.drawLine(l.pointAt(q / l.length()), l.pointAt(1 - r / l.length()));
+    if (l.length() > 1) p.drawEllipse(from, q, q);
+    p.save();
+    QPainterPath round;
+    round.addEllipse(at, r, r);
+    p.setClipPath(round, Qt::IntersectClip);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.drawImage(QRectF(at + (part.topLeft() - from) * Nearer, QSizeF(part.size()) * Nearer), i);
+    p.restore();
+    p.drawEllipse(at, r, r);
+}
+static void ruler(QPainter &p, const Shape &s) {          // its length is in the picture's own pixels
+    const QLineF l(s.points[0], s.points.value(1));
+    if (l.length() < 0.5) return;
+    const QPointF n(-l.dy() / l.length() * s.size * 2.5, l.dx() / l.length() * s.size * 2.5);
+    p.setPen(QPen(s.color, std::max(1.0, s.size * 0.5), Qt::SolidLine, Qt::FlatCap));
+    p.drawLine(l);
+    p.drawLine(l.p1() - n, l.p1() + n);
+    p.drawLine(l.p2() - n, l.p2() + n);
+    QFont f = fontOf(s);
+    f.setPixelSize(std::max(9, int(s.size * 3.5)));
+    const QString t = QString::number(qRound(l.length())) + " px";
+    const QSizeF z = QFontMetricsF(f).boundingRect(t).size() + QSizeF(s.size * 3, s.size);
+    const QRectF box(l.center() - QPointF(z.width(), z.height()) / 2, z);
+    p.setPen(Qt::NoPen);
+    p.setBrush(s.color);
+    p.drawRoundedRect(box, s.size, s.size);
+    p.setFont(f);
+    p.setPen(s.color.lightnessF() > 0.65 ? Qt::black : Qt::white);
+    p.drawText(box, Qt::AlignCenter, t);
+}
+
+void paint(QPainter &p, const QImage &base, const Shape &s, const QList<Shape> &all) {
     if (s.points.isEmpty()) return;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
@@ -96,6 +153,8 @@ void paint(QPainter &p, const QImage &base, const Shape &s) {
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
     if (s.kind == "hide") hide(p, base, between(s));
+    else if (s.kind == "lens") lens(p, base, s, all);
+    else if (s.kind == "ruler") ruler(p, s);
     else if (s.kind == "line") p.drawLine(s.points[0], s.points.value(1));
     else if (s.kind == "rect") p.drawRoundedRect(between(s), s.size, s.size);
     else if (s.kind == "box") p.fillRect(between(s), s.color);
@@ -147,11 +206,28 @@ void paint(QPainter &p, const QImage &base, const Shape &s) {
     p.restore();
 }
 
+void paintAll(QPainter &p, const QImage &base, const QList<Shape> &shapes, int except) {
+    QPainterPath lit;
+    lit.setFillRule(Qt::WindingFill);
+    bool dark = false;
+    for (const Shape &s : shapes) if (s.kind == "light") { dark = true; const double r = 6 * unit(base.size()); QPainterPath one; one.addRoundedRect(between(s), r, r); lit = lit.united(one); }
+    if (dark) {          // one shade for all of the lights; what is drawn stays bright over it, and what is hidden goes under it
+        for (int i = 0; i < shapes.size(); ++i) if (shapes[i].kind == "hide") paint(p, base, shapes[i]);
+        QPainterPath all;
+        all.addRect(base.rect());
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillPath(all.subtracted(lit), QColor(0, 0, 0, 150));
+        p.restore();
+    }
+    for (int i = 0; i < shapes.size(); ++i) if (i != except && !(dark && shapes[i].kind == "hide")) paint(p, base, shapes[i], shapes);
+}
+
 QImage flat(const QImage &base, const QList<Shape> &shapes) {
     QImage out = base.convertToFormat(base.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGB32);
     QPainter p(&out);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
-    for (const Shape &s : shapes) paint(p, base, s);
+    paintAll(p, base, shapes);
     return out;
 }
 

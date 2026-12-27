@@ -1,5 +1,7 @@
 #include "pdf.h"
 #include "background.h"
+#include "form.h"
+#include "picture.h"
 #include "sys.h"
 
 #include <QDir>
@@ -7,6 +9,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
 
@@ -132,6 +135,7 @@ QList<int> pagesOf(const QString &text, int count) {
 }
 
 // ---- the window's side
+static void deliver(const Flag &flag, std::function<void()> f) { QMetaObject::invokeMethod(qApp, [flag, f = std::move(f)] { if (!*flag) f(); }, Qt::QueuedConnection); }
 static void quit(Flag &f) { if (f) *f = true; f.reset(); }
 Pdf::~Pdf() { quit(m_loading); quit(m_searching); }
 
@@ -141,17 +145,18 @@ void Pdf::setPath(const QString &path) {
     m_book.reset();
     m_outline.clear();
     m_hits.clear();
+    m_fields.clear();
     m_password.clear();
     quit(m_searching);
     m_state = "";
     emit pathChanged();
     emit outlineChanged();
     emit hitsChanged();
+    emit fieldsChanged();
     load({});
 }
 void Pdf::unlock(const QString &password) { m_password = password; load(password); }
 
-static void deliver(const Flag &flag, std::function<void()> f) { QMetaObject::invokeMethod(qApp, [flag, f = std::move(f)] { if (!*flag) f(); }, Qt::QueuedConnection); }
 
 void Pdf::load(const QString &password) {
     quit(m_loading);
@@ -170,6 +175,11 @@ void Pdf::load(const QString &password) {
             if (book) { const QMutexLocker held(&s_lock); s_books.removeIf([](auto it) { return it.value().expired(); }); m_id = ++s_last; s_books[m_id] = book; }
             emit changed();
             if (book) readOutline();
+            if (book) files::pool()->start([this, flag = m_loading, path = m_path, password] {
+                QVariantList l;
+                for (const Field &f : fieldsOf(path, password)) l.append(QVariantMap{{"page", f.page}, {"id", f.id}, {"kind", f.kind}, {"name", f.name}, {"x", f.at.x()}, {"y", f.at.y()}, {"w", f.at.width()}, {"h", f.at.height()}, {"value", f.value}, {"options", f.options}, {"many", f.many}, {"fixed", f.fixed}, {"size", f.size}});
+                deliver(flag, [this, l] { m_fields = l; if (!l.isEmpty()) emit fieldsChanged(); });
+            });
         });
     });
 }
@@ -249,6 +259,38 @@ void Pdf::join(const QStringList &others, const QString &to) {
         else emit told(QString::number(n) + " files in “" + QFileInfo(out).fileName() + "”", false, out);
     }, 600);
 }
+void Pdf::writeOn(const QVariantMap &values, const QVariantList &marks, const QString &to) {
+    QHash<int, QVariant> v;
+    for (auto i = values.cbegin(); i != values.cend(); ++i) v[i.key().toInt()] = i.value();
+    const QString out = kit::freeName(to);
+    files::pool()->start([this, flag = m_loading, path = m_path, password = m_password, v, marks, out] {
+        QList<Mark> l;
+        for (const QVariant &x : marks) {
+            const QVariantMap m = x.toMap();
+            Mark k{m["kind"].toString(), m["page"].toInt(), QRectF(m["x"].toDouble(), m["y"].toDouble(), m["w"].toDouble(), m["h"].toDouble()), m["text"].toString(), m["size"].toDouble(), QColor(m["color"].toString()), {}};
+            if (k.kind == "picture") k.image = QImage(k.text);
+            l << k;
+        }
+        const QString why = view::writeOn(path, password, out, v, l);
+        deliver(flag, [this, why, out] { emit told(why.isEmpty() ? "In “" + QFileInfo(out).fileName() + "”: the one before is as it was" : "It was not written: " + why, !why.isEmpty(), why.isEmpty() ? out : QString()); if (why.isEmpty()) emit written(out); });
+    });
+}
+static QString signatureFile() { return QDir::homePath() + "/.local/share/barch/view/signature.png"; }
+QString Pdf::signature() const { return QFileInfo::exists(signatureFile()) ? signatureFile() : QString(); }
+QSizeF Pdf::signatureSize() const { return QImageReader(signatureFile()).size(); }
+void Pdf::keep(const QImage &i) {
+    if (i.isNull()) { emit told("There is no signature in it", true, {}); return; }
+    QDir().mkpath(QFileInfo(signatureFile()).path());
+    if (!i.save(signatureFile())) { emit told("The signature could not be kept", true, {}); return; }
+    QFile::setPermissions(signatureFile(), QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    emit signatureChanged();
+}
+void Pdf::sign(const QVariantList &strokes, double width) {
+    QList<QList<QPointF>> l;
+    for (const QVariant &s : strokes) { QList<QPointF> one; for (const QVariant &p : s.toList()) one << QPointF(p.toMap()["x"].toDouble(), p.toMap()["y"].toDouble()); if (!one.isEmpty()) l << one; }
+    keep(penned(l, width));
+}
+void Pdf::signFrom(const QString &path) { QString error; keep(inkOnly(picture::load(path, &error))); }
 void Pdf::allText(const QString &to) {
     const QString out = kit::freeName(to);
     kit::run(this, {"pdftotext", "-layout", m_path, out}, [this, out](int code, const QByteArray &, const QByteArray &err) {

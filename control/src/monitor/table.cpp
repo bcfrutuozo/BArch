@@ -139,6 +139,7 @@ QString act(int pid, quint64 start, const QString &what) {
 // ---- the model
 Table::Table(QObject *parent) : QAbstractListModel(parent), m_sampler(std::make_shared<Sampler>()), m_thread(new QThread), m_there(new QObject), m_timer(new QTimer(this)) {
     m_programs.read(QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation));
+    m_programs.games(QDir::homePath() + "/.local/share/Steam");
     m_there->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_there, &QObject::deleteLater);
     connect(m_thread, &QThread::finished, m_thread, &QObject::deleteLater);

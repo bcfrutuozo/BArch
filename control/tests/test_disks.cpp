@@ -1,5 +1,6 @@
 // BArch Disks (src/disks): which disks may never be written over, and the bytes of an image there and back on plain files.
 #include "disk.h"
+#include "probe.h"
 #include "raw.h"
 #include "speed.h"
 
@@ -59,6 +60,38 @@ int main(int argc, char **argv) {
     check("another disk took its letter", !refuse(other, c, 0).isEmpty() && !refuse(Disk{}, c, 0).isEmpty());
     check("too big", !refuse(c, c, 64e9).isEmpty() && refuse(c, c, 1e9).isEmpty());
     check("nothing out of nothing", read("", "", {}).isEmpty());
+
+    // ---- one partition
+    const QString safe = of("/dev/sdb").id();
+    check("a safe let go", of("/dev/sdb").sealed && [&] { for (const Disk &d : read(l, fstab, {}, {safe})) if (d.path == "/dev/sdb") return d.guard.isEmpty() && !d.sealed; return false; }());
+    check("letting go opens nothing else", [&] { QStringList ids; for (const Disk &d : all) ids << d.id(); for (const Disk &d : read(l, fstab, {}, ids)) if (d.guard.isEmpty() && d.path != "/dev/sdb" && d.path != "/dev/sdc" && d.path != "/dev/loop0") return false; return true; }());
+    check("and fstab's or the system's has no such door", !of("/dev/sda").sealed && !of("/dev/nvme1n1").sealed);
+    check("the one chosen", same(c, c.parts[0]) == &c.parts[0] && !same(c, c.parts[1]));
+    Part moved = c.parts[0];
+    moved.size += 512;
+    check("not the one chosen any more", !same(c, moved));
+    const Room one = disks::room(c, c.parts[0], 5e9), last = disks::room(c, c.parts[2], 1e9);
+    check("as big as the room after it", one.why.isEmpty() && one.most == c.parts[0].size + c.parts[1].size && last.most == c.parts[2].size + c.parts[3].size);
+    check("no smaller than its files", one.least > 5e9 && one.least < 5.6e9 && disks::room(c, c.parts[0], -1).least == c.parts[0].size);
+    Part ex = c.parts[0];
+    ex.fs = "exfat";
+    check("exFAT only out and back", disks::room(c, ex, 1e9).rebuild);
+    ex.fs = "iso9660";
+    check("a CD's keeps its size", !disks::room(c, ex, 1e9).why.isEmpty());
+    check("names", unfit("ext4", "a:b.", true, 9e9).isEmpty() && !unfit("exfat", "a:b", false, 1).isEmpty() && !unfit("vfat", "a.", false, 1).isEmpty() && !unfit("vfat", "a", false, 5e9).isEmpty() && unfit("exfat", "a", false, 5e9).isEmpty() && !unfit("exfat", "a", true, 0).isEmpty() && unfit("ntfs", "ação", true, 0).isEmpty());
+    check("labels", labelFor("vfat", " My photos 2026!") == "MY PHOTOS 2" && labelFor("ntfs", "a") == "a");
+
+    // ---- a stick that lies: past its real size it writes over the beginning, or nowhere
+    const std::atomic<bool> go{false};
+    const Told quiet = [](const QString &, double, double) {};
+    QByteArray held(24 << 20, 0);
+    const auto stick = [&](qint64 real, int badAt) { return Io{[&held, real, badAt](char *b, size_t n, off_t at) -> ssize_t { if (badAt >= 0 && at <= badAt && at + off_t(n) > badAt) { errno = EIO; return -1; } std::memcpy(b, held.constData() + at % real, n); return ssize_t(n); }, [&held, real](char *b, size_t n, off_t at) -> ssize_t { std::memcpy(held.data() + at % real, b, n); return ssize_t(n); }, [] {}}; };
+    check("an honest one", tryAll(stick(24 << 20, -1), 24 << 20, true, quiet, go).isEmpty());
+    const QString lie = tryAll(stick(8 << 20, -1), 24 << 20, true, quiet, go);
+    check("a false one", lie.contains("false one") && lie.contains("8 MB"));
+    check("a place that fails", tryAll(stick(24 << 20, 5 << 20), 24 << 20, true, quiet, go).contains("1 of 24"));
+    const Surface sick = readAll(stick(24 << 20, 5 << 20), 24 << 20, quiet, go), well = readAll(stick(24 << 20, -1), 24 << 20, quiet, go);
+    check("bad places counted", sick.bad == 1 && sick.at == 5 << 20 && !well.bad && well.text.startsWith("All of it"));
 
     // ---- bytes: a file stands for the disk
     QTemporaryDir dir(QDir::homePath() + "/.cache/barch-test-XXXXXX");

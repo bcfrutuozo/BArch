@@ -1,4 +1,5 @@
 #include "sampler.h"
+#include "small.h"
 
 #include <QDir>
 #include <QFile>
@@ -12,16 +13,6 @@
 #include <unistd.h>
 
 namespace monitor {
-
-static QByteArray slurp(const char *path) {          // small files of /proc, without QFile's weight: a few thousand of them each time
-    const int f = ::open(path, O_RDONLY | O_CLOEXEC);
-    if (f < 0) return {};
-    QByteArray out;
-    char b[8192];
-    for (ssize_t n; (n = ::read(f, b, sizeof b)) > 0;) out.append(b, n);
-    ::close(f);
-    return out;
-}
 
 // NVIDIA's own library, loaded if it is there: the card, and who uses it
 struct Sampler::Card {

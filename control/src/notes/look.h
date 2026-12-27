@@ -49,6 +49,8 @@ public:
     using QObject::QObject;
     // colors: accent, faint, code, under
     Q_INVOKABLE void write(QQuickTextDocument *to, const QString &markdown, const QUrl &base, const QVariantMap &colors, const QString &mono, int size) const;
+    Q_INVOKABLE QString print(const QString &markdown, const QUrl &base, const QString &to, const QString &title) const;          // on A4 pages, black on white: why not, or nothing
+    Q_INVOKABLE void copy(const QString &markdown, const QUrl &base) const;          // with its looks, for a mail or a document
 };
 
 }  // namespace notes

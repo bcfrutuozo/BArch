@@ -115,7 +115,7 @@ reusing the widget's own functions.
   Earlier versions are `agent/versions.py`. To look at it: `QT_QPA_PLATFORM=offscreen barch-files <folder> --show grid|two|look|commands --grab out.png`.
 - **The small programs** (`docs/view.md`, `shot`, `monitor`, `notes`, `disks`; `control/src/<name>`, `qml/<name>`, Linux only): `barch_app()` builds each over `BArch.Kit` (`qml/kit`,
   `src/kit`: the shared controls, `Sys`, `Keep`, `main()`); `src/picture` reads any picture. To look: `QT_QPA_PLATFORM=offscreen barch-<name> [where] --grab out.png`.
-  **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
+  **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there or in `change`, `probe`, `raw`, `udisks`, `store` runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
   Never drive Monitor's window by keys to test it: it would end the session's own programs (`tests/test_monitor.cpp` ends a child of its own).
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder

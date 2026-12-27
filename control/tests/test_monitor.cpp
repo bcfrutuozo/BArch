@@ -1,4 +1,6 @@
 // BArch Monitor (src/monitor): what /proc and the cgroups say, the order of the list, and a process of our own ended.
+#include "board.h"
+#include "hardware.h"
 #include "sampler.h"
 #include "table.h"
 
@@ -49,6 +51,7 @@ int main(int argc, char **argv) {
 
     Programs programs;
     programs.add("brave-origin", "[Desktop Entry]\nName=Brave Origin\nIcon=b\nExec=env A=1 /usr/bin/brave-origin %U\n[Desktop Action x]\nName=New Window\n");
+    check("a value of Steam's", acf("\"AppState\"\n{\n\t\"appid\"\t\t\"10\"\n\t\"name\"\t\t\"The \\\"Game\\\"\"\n\t\"x\"\n\t{\n\t\t\"name\" \"no\"\n}}", "name") == "The \"Game\"" && acf("", "name").isEmpty());
     check("its name", programs.of("brave-origin").name == "Brave Origin");
     const auto p = [](int pid, const char *id, const char *kind, double cpu, double memory) { Process x; x.pid = pid; x.name = x.title = QString("p%1").arg(pid); x.owner = {id, kind}; x.use.cpu = cpu; x.use.memory = memory; return x; };
     const QList<Process> all{p(1, "brave-origin", "app", 5, 100), p(2, "foot", "app", 7, 10), p(3, "brave-origin", "app", 6, 100)};
@@ -85,6 +88,52 @@ int main(int argc, char **argv) {
         act(pid, it->stat.start, "go");
         check("ended", act(pid, it->stat.start, "end").isEmpty() && spin.waitForFinished(2000));
     }
+    // ---- the sensors
+    const auto ticks = parseTicks(" 259 0 nvme0n1 1 0 10 5 1 0 20 5 0 40 10 0 0\n 259 1 nvme0n1p1 1 0 10 0 1 0 20 0 0 9 0 0 0\n 253 0 dm-0 1 0 99 0 1 0 99 0 0 9 0 0 0\n");
+    check("disks' ticks", ticks.size() == 1 && ticks["nvme0n1"].read == 5120 && ticks["nvme0n1"].write == 10240 && ticks["nvme0n1"].busy == 40);
+    check("pressure", parsePressure("some avg10=1.25 avg60=0.00 avg300=0.00 total=1\nfull avg10=9 a") == 1.25 && std::isnan(parsePressure("")));
+    check("throttled", throttled(0x4) == "at its power limit" && throttled(0).isEmpty() && throttled(0x48) == "too hot");
+    Track track;
+    for (double v : {50.0, 60.0, 40.0}) track.take({"A", "b", "temp", v, 65}, v, 100);
+    check("a track", track.low == 40 && track.top == 60 && track.average() == 50 && track.count == 3 && track.state() == 0 && track.past.size() == 3);
+    track.take({"A", "b", "temp", 59, 65}, 4, 100);
+    check("close to its limit", track.state() == 1);
+    track.take({"A", "b", "temp", 65, 65}, 5, 100);
+    check("at its limit", track.state() == 2);
+    track.forget(); track.take({"A", "b", "temp", 41, 65}, 6, 100);
+    check("counted again", track.low == 41 && track.top == 41 && track.average() == 41 && track.past.size() == 6);
+    for (int i = 0; i < 400; ++i) track.take({"A", "b", "temp", 41, 65}, 7 + i, 100);
+    check("only the last ones", track.past.size() <= 300 && track.past.size() >= 100);
+    Track w;
+    const auto said = [&](double v) { w.last = {"A", "b", "temp", v, NAN}; return w.crossed(80); };
+    check("a spike is not said", !said(90) && !said(70) && !said(90) && !said(90));
+    check("said once", said(90) && !said(90) && !said(79));
+    check("again only after it went well below", !said(90) && !said(90) && !said(90) && !said(70) && !said(90) && !said(90) && said(90));
+    check("a cell", cell("a,b") == "\"a,b\"" && cell("a\"") == "\"a\"\"\"" && cell("a b") == "a b");
+
+    // ---- the hardware
+    check("pcie", pcieSaid("32.0 GT/s PCIe", "16") == "PCIe 5.0 x16" && pcieSaid("Unknown", "63").isEmpty());
+    const auto modules = parseModules("E: MEMORY_DEVICE_0_LOCATOR=A1\nE: MEMORY_DEVICE_0_PART_NUMBER=Unknown\nE: MEMORY_DEVICE_1_LOCATOR=A2\nE: MEMORY_DEVICE_1_SIZE=34359738368\nE: MEMORY_DEVICE_1_PART_NUMBER=X Y\nE: MEMORY_DEVICE_1_CONFIGURED_SPEED_MTS=6000\n");
+    check("modules", modules.size() == 2 && modules[0]["part"].toString().isEmpty() && modules[1]["size"].toDouble() == 34359738368.0 && modules[1]["runs"].toInt() == 6000);
+    const QByteArray edid = QByteArray::fromHex("00ffffffffffff0010ac46a2535338301f220104b5462878" "3b0321af4e3eb5250d5054a54b00714f8180a9c0d1c00101010101010101" "4dd000a0f0703e8030203500bb8b2100001a" "000000ff0048434b3559 5a330a2020202020" "000000fc004157333232355146 0a20202020" "000000fd0c30f0ffffea010a202020202020" "02c1" "020331b1527661605f5e5d3f2221201f131211" "0403020 1e305c301e60605016 34d02").leftJustified(384, 0);
+    Screen e;
+    check("a screen", parseEdid(edid, &e) && e.maker == "Dell" && e.name == "AW3225QF" && e.wide == 3840 && e.high == 2160 && e.hz == 240 && e.bits == 10 && e.year == 2024);
+    check("its HDR", e.hdr && std::abs(e.nits - 427) < 2);
+    check("not a screen", !parseEdid("nothing", &e));
+
+    if (qEnvironmentVariableIsSet("BARCH_LOOK")) {          // what this machine says, to be read by a person
+        Sources so;
+        QElapsedTimer c;
+        so.read(); QThread::sleep(1); c.start();
+        const auto l = so.read();
+        std::printf("%d readings in %lld ms\n", int(l.size()), c.elapsed());
+        for (const Reading &r : l) if (r.device != "Threads" && r.device != "Cores") std::printf("%-28s %-40s %-6s %12.2f  %g\n", qPrintable(r.device), qPrintable(r.name), qPrintable(r.kind), r.value, r.high);
+        c.restart();
+        const QVariantList parts = inventory();
+        std::printf("inventory in %lld ms\n", c.elapsed());
+        for (const QVariant &v : parts) { const QVariantMap m = v.toMap(); std::printf("== %s: %s\n", qPrintable(m["title"].toString()), qPrintable(m["about"].toString())); for (const QVariant &r : m["rows"].toList()) { const QVariantMap x = r.toMap(); std::printf("  %s: %s %s\n", qPrintable(x["k"].toString()), qPrintable(x["v"].toString()), qPrintable(x["bad"].toString())); } }
+    }
+
     if (!failed) std::printf("monitor: ok\n");
     return failed ? 1 : 0;
 }

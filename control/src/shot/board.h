@@ -26,6 +26,8 @@ class Board : public QQuickPaintedItem {
     Q_PROPERTY(bool any READ any NOTIFY edited)          // a shape is selected
     Q_PROPERTY(bool frame MEMBER m_frame WRITE setFrame NOTIFY styleChanged)
     Q_PROPERTY(double scale_ READ scaled NOTIFY geometry)          // the window's pixels to one of the picture's
+    Q_PROPERTY(double zoom READ zoom NOTIFY geometry)          // the screen's pixels to one of the picture's: 1 is its own size
+    Q_PROPERTY(bool fits READ fits NOTIFY geometry)
     Q_PROPERTY(QRectF crop READ crop NOTIFY cropChanged)          // being chosen, in the window; empty for none
 
 public:
@@ -45,6 +47,8 @@ public:
     bool dirty() const { return m_step != m_kept; }
     bool any() const { return m_selected >= 0; }
     double scaled() const;
+    double zoom() const { return scaled() * dpr(); }
+    bool fits() const { return m_zoom <= 0; }
     QRectF crop() const;
     QImage result() const;          // as it goes out
 
@@ -52,6 +56,9 @@ public:
     Q_INVOKABLE void redo();
     Q_INVOKABLE void remove();          // the selected one
     Q_INVOKABLE void nudge(int dx, int dy);
+    Q_INVOKABLE void twin();          // another like the selected one, beside it
+    Q_INVOKABLE void nearer(double by);          // around the pointer, or the middle
+    Q_INVOKABLE void setZoom(double z);          // 0: all of it in the window
     Q_INVOKABLE void addText(const QString &text);          // where askText said, or in place of the one being changed
     Q_INVOKABLE void cancel();          // what is under way
     Q_INVOKABLE void applyCrop();
@@ -70,6 +77,7 @@ signals:
     void geometry();
     void cropChanged();
     void askText(double x, double y, double height, const QString &text);
+    void picked(const QColor &color);          // the dropper's
     void told(const QString &text, bool bad);
     void saved(const QString &path);
 
@@ -78,11 +86,17 @@ protected:
     void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *e) override;
     void mouseDoubleClickEvent(QMouseEvent *e) override;
+    void wheelEvent(QWheelEvent *e) override;
+    void hoverLeaveEvent(QHoverEvent *) override { m_over = {-1, -1}; if (m_tool == "pick") update(); }
     void hoverMoveEvent(QHoverEvent *e) override;
     void geometryChange(const QRectF &now, const QRectF &before) override;
 
 private:
     struct State { QImage base; QList<Shape> shapes; int step = 0; };
+    double dpr() const;
+    void hold();          // the picture inside the window
+    void nearerAt(QPointF at, double to);
+    void loupe(QPainter *p) const;
     QPointF corner() const;          // of the picture in the window
     QPointF toPicture(QPointF p) const { return (p - corner()) / scaled(); }
     double width_() const { return m_stroke * unit(m_now.base.size()); }
@@ -95,7 +109,9 @@ private:
     QString m_path, m_tool = "arrow";
     QColor m_color{"#ff3b4e"};
     double m_stroke = 4;
-    bool m_failed = false, m_frame = false, m_held = false, m_moved = false;
+    bool m_failed = false, m_frame = false, m_held = false, m_moved = false, m_dragging = false, m_plain = false;
+    double m_zoom = 0;          // 0: whatever shows it whole
+    QPointF m_pan, m_over{-1, -1};          // of its middle from the window's; the pointer
     State m_now;
     QList<State> m_undo, m_redo;
     int m_step = 0, m_steps = 0, m_kept = 0, m_selected = -1, m_handle = -1, m_editing = -1;

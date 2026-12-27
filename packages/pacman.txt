@@ -139,6 +139,7 @@ pipewire-pulse
 playerctl
 plymouth
 poppler
+poppler-glib
 python-scipy
 python-xlib
 qemu-full

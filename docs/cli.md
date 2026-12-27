@@ -29,7 +29,8 @@ barch view [<file>]               # BArch View: pictures and PDFs (docs/view.md)
 barch shot region|window|screen [<seconds>]   # a capture, saved and opened to draw on (docs/shot.md)
 barch shot [<picture>]            # draws on that one; without it, the captures already taken
 barch monitor [cpu|memory|gpu|disk|net]   # BArch Monitor: who uses the machine (docs/monitor.md)
-barch notes [new|<title or file>] # BArch Notes: Markdown notes in one folder (docs/notes.md)
+barch monitor performance|sensors|hardware   # its charts, every sensor, what the machine is made of
+barch notes [new|today|tasks|<title or file>]   # BArch Notes: Markdown notes in one folder (docs/notes.md)
 barch disks [<disk or image>]     # BArch Disks: partitions, health, speed, format, write an image (docs/disks.md)
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude
 barch armory week [--force]       # reads the best of all 40 WoW specs for the week, and what changed since the last (Tuesdays, by itself)

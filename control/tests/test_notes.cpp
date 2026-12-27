@@ -1,5 +1,6 @@
 // BArch Notes (src/notes): what a text says, the editor's small edits, and a folder of notes with somebody else writing in it.
 #include "text.h"
+#include "look.h"
 #include "vault.h"
 
 #include <QDir>
@@ -67,6 +68,16 @@ int main(int argc, char **argv) {
     same("heading", after("a|b", heading), "# a|b");
     same("no heading", after("### a|b", heading), "a|b");
 
+    // ---- tasks, headings, finding, links that follow a move
+    const QString doc = "# Trip\n- [ ] buy **tickets** 2026-12-30\n- [x] done\n```\n# not this\n- [ ] nor this\n```\n## Área\n  - [ ] pack";
+    const auto open = openTasks(doc);
+    check("open tasks", open.size() == 2 && open[0].line == 1 && open[0].text == "buy tickets 2026-12-30" && open[0].due == "2026-12-30" && open[1].due.isEmpty() && open[1].line == 8);
+    check("ticked", ticked(doc, 1, open[0].text).contains("- [x] buy **tickets**") && ticked(doc, 2, "done").isEmpty() && ticked(doc, 1, "another").isEmpty() && ticked(doc, 99, "x").isEmpty());
+    const auto h = headings(doc);
+    check("headings", h.size() == 2 && h[1].level == 2 && h[1].text == "Área" && doc.mid(h[1].at, 2) == "##");
+    check("places", places("Área, area, ÁREA", "area") == QList<int>({0, 6, 12}) && places("aaaa", "aa") == QList<int>({0, 2}) && places("x", "").isEmpty());
+    same("rebased", rebase("![p](attachments/a%20b.png) [w](https://x.y/z) [n](sub/n.md)", "/n", "/n/sub"), "![p](../attachments/a%20b.png) [w](https://x.y/z) [n](n.md)");
+
     // ---- a folder
     QTemporaryDir dir;
     const QString root = dir.filePath("Notes");
@@ -124,6 +135,33 @@ int main(int argc, char **argv) {
     v.write(root + "/sub/Two.md", "# Second\npão");
     v.settle(root + "/sub/Two.md", "# Second\npão");
     check("links follow", until([&] { return QFile::exists(root + "/sub/Second.md") && get(root + "/Three.md") == "[[Second]]"; }));
+
+    // ---- the day's note, a task ticked from the page of all of them, another folder, on paper
+    const QString day = v.today();
+    v.finish();
+    check("today", day.endsWith("/Daily/" + QDate::currentDate().toString(Qt::ISODate) + ".md") && get(day).startsWith("# ") && v.today() == day);
+    v.settle(day, "# Another title\n");
+    v.finish();
+    check("the day keeps its name", QFile::exists(day));
+    put(root + "/sub/Todo.md", "# Todo\n![p](../attachments/x.png)\n- [ ] later\n- [ ] first 2001-01-01");
+    check("tasks", until([&] { return v.tasks().size() == 2; }) && v.tasks()[0].toMap()["text"] == "first 2001-01-01" && v.tasks()[0].toMap()["late"].toBool() && v.folders() == QStringList({"Daily", "sub"}));
+    v.open(root + "/sub/Todo.md");
+    check("open", until([&] { return path == root + "/sub/Todo.md"; }));
+    const int before = openings;
+    v.tickTask(root + "/sub/Todo.md", 2, "later");
+    check("ticked in its file, and the window told", until([&] { return openings == before + 1; }) && text.contains("- [x] later") && until([&] { return v.tasks().size() == 1; }));
+    v.moveTo(root + "/sub/Todo.md", "");
+    check("moved", until([&] { return path == root + "/Todo.md"; }) && get(path).contains("](attachments/x.png)") && !QFile::exists(root + "/sub/Todo.md"));
+    v.moveTo(root + "/Todo.md", "../out");
+    v.finish();
+    check("never out of the folder", QFile::exists(root + "/Todo.md"));
+    v.setWithin("sub");
+    check("one folder", until([&] { return v.list().size() == 1; }));
+    v.setWithin("");
+    QString much = "# Title\n\ntext **bold** `code`\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n";
+    for (int i = 0; i < 90; ++i) much += QString("Paragraph %1 with some words in it.\n\n").arg(i);
+    const QString pdf = qEnvironmentVariable("BARCH_PDF", dir.filePath("out.pdf"));
+    check("on paper", Paper().print(much, QUrl::fromLocalFile(root + "/"), pdf, "Title").isEmpty() && QFileInfo(pdf).size() > 5000);
     if (!failed) std::printf("notes: ok\n");
     return failed ? 1 : 0;
 }

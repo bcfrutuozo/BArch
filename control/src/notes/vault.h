@@ -4,6 +4,7 @@
 #include "text.h"
 
 #include <QHash>
+#include <QJSValue>
 #include <QObject>
 #include <QThreadPool>
 #include <QTimer>
@@ -23,6 +24,9 @@ class Vault : public QObject {
     Q_PROPERTY(QString extra MEMBER m_extra NOTIFY folderChanged)          // a note that lives elsewhere: the bar's quick one
     Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)          // [{path, title, about, when, pinned, folder, done, tasks}]
     Q_PROPERTY(QVariantList tags READ tags NOTIFY listChanged)          // [{name, count}]
+    Q_PROPERTY(QVariantList tasks READ tasks NOTIFY listChanged)          // every open one: [{path, title, line, text, due, late}], by day and then by note
+    Q_PROPERTY(QStringList folders READ folders NOTIFY listChanged)          // inside the notes' one
+    Q_PROPERTY(QString within READ within WRITE setWithin NOTIFY queryChanged)          // only that folder
     Q_PROPERTY(int count READ count NOTIFY listChanged)
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY queryChanged)
@@ -36,6 +40,10 @@ public:
     void setFolder(const QString &f);
     QVariantList list() const { return m_list; }
     QVariantList tags() const { return m_tags; }
+    QVariantList tasks() const;
+    QStringList folders() const { return m_folders; }
+    QString within() const { return m_within; }
+    void setWithin(const QString &w) { if (w != m_within) { m_within = w; emit queryChanged(); arrange(); } }
     int count() const { return int(m_all.size()); }
     bool ready() const { return m_ready; }
     QString query() const { return m_query; }
@@ -48,10 +56,17 @@ public:
     Q_INVOKABLE void write(const QString &path, const QString &text);
     Q_INVOKABLE void settle(const QString &path, const QString &text);          // when it is left: the file takes the title's name
     Q_INVOKABLE QString create(const QString &title);          // its path
+    Q_INVOKABLE QString today();          // the day's note, made if there is none: its path
+    Q_INVOKABLE void tickTask(const QString &path, int line, const QString &task);
+    Q_INVOKABLE void moveTo(const QString &path, const QString &folder);          // of the notes' folder; "" is itself. Answered by renamed
+    Q_INVOKABLE QVariantList headingsIn(const QString &text) const;          // [{level, at, text}]
+    Q_INVOKABLE QVariantList placesIn(const QString &text, const QString &what) const;
+    Q_INVOKABLE void versions(const QString &path, bool backup, const QJSValue &done);          // agent/versions.py's: done([{kind, id, when, what}])
+    Q_INVOKABLE void version(const QString &path, const QString &kind, const QString &id, const QJSValue &done);          // done(text, error)
     Q_INVOKABLE void throwAway(const QString &path);
     Q_INVOKABLE QString byTitle(const QString &title) const;          // where a [[link]] goes, or nothing
     Q_INVOKABLE QVariantList linkedFrom(const QString &path) const;          // [{path, title}]
-    Q_INVOKABLE QString keepPicture();          // the clipboard's picture into attachments/: what to write, or nothing
+    Q_INVOKABLE QString keepPicture(const QString &path);          // the clipboard's picture into attachments/: what to write, or nothing
     Q_INVOKABLE void finish();          // waits for what is still being written
     Q_INVOKABLE QVariantMap edit(const QString &what, const QString &text, int from, int to, const QString &mark = {}) const;          // text.h's: {any, from, to, with, cursor, end}
     Q_INVOKABLE QString titled(const QString &text) const { return titleOf(text, {}); }
@@ -67,14 +82,14 @@ signals:
     void told(const QString &text, bool bad);
 
 private:
-    struct Note { QString path, title, folded, text, folder; qint64 when = 0; QStringList tags, links; Tasks tasks; };
+    struct Note { QString path, title, folded, text, folder; qint64 when = 0; QStringList tags, links; Tasks tasks; QList<Task> open; };
     struct Shared { QHash<QString, QString> known; };          // what each file held when last read or written here; only for the writer's thread
     void look();
     void arrange();
     static Note read(const QString &path, const QString &root, const QString &text, qint64 when);
 
-    QString m_folder, m_extra, m_query, m_tag, m_open;
-    QStringList m_pinned, m_made;          // made: here, just now
+    QString m_folder, m_extra, m_query, m_tag, m_open, m_within;
+    QStringList m_folders, m_pinned, m_made;          // made: here, just now
     QHash<QString, Note> m_all;
     QVariantList m_list, m_tags;
     bool m_ready = false;

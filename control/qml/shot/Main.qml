@@ -26,6 +26,7 @@ Window {
     function say(text, bad) { toast.say(text, bad) }
     function take(mode, delay) { leave(() => { win.hide(); wait.start(); wait.mode = mode; wait.delay = delay || 0 }) }
     Timer { id: wait; property string mode; property int delay; interval: 350; onTriggered: shots.take(mode, delay, (path, error) => { win.show(); if (path !== "") { board.path = path; win.past = false } if (error) win.say(error, true); win.summon("") }) }
+    function paste() { leave(() => shots.paste((path, error) => { if (path !== "") { board.path = path; past = false; board.forceActiveFocus() } else say(error, true) })) }
     function save() { if (mine) board.save(""); else saveAs() }
     function saveAs() {
         const dot = name.lastIndexOf(".")
@@ -36,9 +37,9 @@ Window {
     Component.onCompleted: { board.color = Keep.get("color", "#ff3b4e"); board.stroke = Keep.get("stroke", 4); board.tool = Keep.get("tool", "arrow"); if (where !== "") board.path = where; shots.look(); board.forceActiveFocus() }
 
     Shots { id: shots; onTold: (text, bad) => win.say(text, bad) }
-    readonly property var tools: [["", "\u{F01C0}", "Select and move", "V"], ["arrow", "\u{F005C}", "Arrow", "A"], ["line", "\u{F0374}", "Line", "L"], ["rect", "\u{F0E5F}", "Rectangle", "R"], ["ellipse", "\u{F0766}", "Ellipse", "O"], ["pen", "\u{F03EB}", "Pen", "P"], ["marker", "\u{F0652}", "Highlighter", "H"], ["text", "\u{F0284}", "Text", "T"], ["step", "\u{F0CA1}", "Numbered steps", "N"], ["hide", "\u{F00B5}", "Pixelate", "B"], ["box", "\u{F0764}", "Cover with a color", "X"], ["crop", "\u{F019E}", "Crop", "C"]]
+    readonly property var tools: [["", "\u{F01C0}", "Select and move", "V"], ["arrow", "\u{F005C}", "Arrow", "A"], ["line", "\u{F0374}", "Line", "L"], ["rect", "\u{F0E5F}", "Rectangle", "R"], ["ellipse", "\u{F0766}", "Ellipse", "O"], ["pen", "\u{F03EB}", "Pen", "P"], ["marker", "\u{F0652}", "Highlighter", "H"], ["text", "\u{F0284}", "Text", "T"], ["step", "\u{F0CA1}", "Numbered steps", "N"], ["hide", "\u{F00B5}", "Pixelate", "B"], ["box", "\u{F0764}", "Cover with a color", "X"], ["lens", "\u{F034B}", "Magnifier: from what it looks at to where it goes", "M"], ["light", "\u{F04C8}", "Spotlight: the rest goes dark", "S"], ["ruler", "\u{F046D}", "Ruler, in pixels", "U"], ["pick", "\u{F020A}", "Take a color: its code is copied", "I"], ["crop", "\u{F019E}", "Crop", "C"]]
     readonly property var colors: ["#ff3b4e", "#ff9f1c", "#ffe14d", "#2ec27e", "#3584e4", "#b07cff", "#ffffff", "#000000"]
-    function use(tool) { board.tool = tool; if (tool !== "crop") Keep.set("tool", tool); board.forceActiveFocus() }
+    function use(tool) { board.tool = tool; if (tool !== "crop" && tool !== "pick") Keep.set("tool", tool); board.forceActiveFocus() }
     function paint(c) { board.color = c; Keep.set("color", c); board.forceActiveFocus() }
 
     Instantiator {
@@ -56,6 +57,12 @@ Window {
     Shortcut { sequences: ["Ctrl+Z"]; enabled: win.free && !win.past; onActivated: board.undo() }
     Shortcut { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; enabled: win.free && !win.past; onActivated: board.redo() }
     Shortcut { sequences: ["Delete", "Backspace"]; enabled: win.free && !win.past; onActivated: board.remove() }
+    Shortcut { sequences: ["Ctrl+D"]; enabled: win.free && board.any; onActivated: board.twin() }
+    Shortcut { sequences: ["Ctrl+V"]; enabled: win.free; onActivated: win.paste() }
+    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; enabled: win.free && !win.past; onActivated: board.nearer(1.25) }
+    Shortcut { sequences: ["Ctrl+-"]; enabled: win.free && !win.past; onActivated: board.nearer(0.8) }
+    Shortcut { sequences: ["Ctrl+0"]; enabled: win.free && !win.past; onActivated: board.setZoom(0) }
+    Shortcut { sequences: ["Ctrl+1"]; enabled: win.free && !win.past; onActivated: board.setZoom(1) }
     Shortcut { sequences: ["Left"]; enabled: win.free && board.any; onActivated: board.nudge(-1, 0) }
     Shortcut { sequences: ["Right"]; enabled: win.free && board.any; onActivated: board.nudge(1, 0) }
     Shortcut { sequences: ["Up"]; enabled: win.free && board.any; onActivated: board.nudge(0, -1) }
@@ -75,10 +82,11 @@ Window {
                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                 spacing: 4
                 UiButton { icon: "\u{F0100}"; label: "New"; tooltip: "Drag an area or click a window (Ctrl+N)"; onClicked: win.take("region") }
-                Tool { id: more; icon: "\u{F0140}"; hint: "Other ways to take one"; onHit: menu.openAt(more.x, 44, [{ label: "An area or a window", icon: "\u{F019E}", keys: "Ctrl+N", run: () => win.take("region") }, { label: "The whole screen", icon: "\u{F0379}", run: () => win.take("screen") }, { line: true }, { label: "An area, in 3 seconds", icon: "\u{F051B}", run: () => win.take("region", 3) }, { label: "The whole screen, in 3 seconds", icon: "\u{F051B}", run: () => win.take("screen", 3) }, { label: "The whole screen, in 10 seconds", icon: "\u{F051B}", run: () => win.take("screen", 10) }]) }
+                Tool { id: more; icon: "\u{F0140}"; hint: "Other ways to take one"; onHit: menu.openAt(more.x, 44, [{ label: "An area or a window", icon: "\u{F019E}", keys: "Ctrl+N", run: () => win.take("region") }, { label: "The whole screen", icon: "\u{F0379}", run: () => win.take("screen") }, { line: true }, { label: "The picture that was copied", icon: "\u{F0192}", keys: "Ctrl+V", run: () => win.paste() }, { line: true }, { label: "An area, in 3 seconds", icon: "\u{F051B}", run: () => win.take("region", 3) }, { label: "The whole screen, in 3 seconds", icon: "\u{F051B}", run: () => win.take("screen", 3) }, { label: "The whole screen, in 10 seconds", icon: "\u{F051B}", run: () => win.take("screen", 10) }]) }
                 Tool { icon: "\u{F02DA}"; hint: "The ones before (Ctrl+H)"; on: win.past; onHit: win.showPast() }
                 Txt { Layout.leftMargin: 6; Layout.fillWidth: true; text: win.past ? shots.list.length + (shots.list.length === 1 ? " capture" : " captures") : win.name; font.bold: true; elide: Text.ElideMiddle }
                 Txt { visible: !win.past && board.ready; text: board.pictureSize.width + " × " + board.pictureSize.height; color: Ui.subtext; font.pixelSize: 12 }
+                UiButton { id: near; visible: !win.past && board.ready; small: true; label: Math.round(board.zoom * 100) + "%"; tooltip: "Ctrl+wheel goes nearer; the middle button drags"; onClicked: menu.openAt(near.x, 44, [{ label: "All of it", keys: "Ctrl+0", run: () => board.setZoom(0) }, { label: "Its own size", keys: "Ctrl+1", run: () => board.setZoom(1) }, { label: "Four times", run: () => board.setZoom(4) }, { line: true }, { label: "Nearer", keys: "Ctrl++", run: () => board.nearer(1.25) }, { label: "Farther", keys: "Ctrl+-", run: () => board.nearer(0.8) }]) }
                 RowLayout {
                     visible: !win.past
                     spacing: 4
@@ -103,6 +111,8 @@ Window {
                 focus: true
                 onTold: (text, bad) => win.say(text, bad)
                 onAskText: (x, y, height, text) => writing.start(x, y, height, text)
+                onGeometry: if (writing.visible) writing.end(true)
+                onPicked: c => { win.say(String(c).toUpperCase() + " copied", false); board.color = c }
                 onSaved: path => { shots.look(); if (path !== board.path) board.path = path }
             }
             DropArea { anchors.fill: parent; onDropped: d => { if (d.hasUrls) win.openFile(decodeURIComponent(String(d.urls[0]).replace(/^file:\/\//, ""))) } }
@@ -150,7 +160,7 @@ Window {
                         }
                     }
                     Item { width: 10; height: 1 }
-                    UiSlider { width: 110; anchors.verticalCenter: parent.verticalCenter; from: 1; to: 12; step: 1; value: board.stroke; onMoved: v => board.stroke = v; onReleased: v => { board.stroke = v; Keep.set("stroke", v); board.forceActiveFocus() } }
+                    UiSlider { width: 90; anchors.verticalCenter: parent.verticalCenter; from: 1; to: 12; step: 1; value: board.stroke; onMoved: v => board.stroke = v; onReleased: v => { board.stroke = v; Keep.set("stroke", v); board.forceActiveFocus() } }
                     UiButton { visible: board.crop.width > 0; anchors.verticalCenter: parent.verticalCenter; primary: true; label: "Crop to it"; onClicked: board.applyCrop() }
                 }
             }

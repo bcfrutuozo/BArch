@@ -18,20 +18,48 @@
 namespace shot {
 
 Board::Board(QQuickItem *parent) : QQuickPaintedItem(parent) {
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton);
     setAcceptHoverEvents(true);
     setAntialiasing(true);
     connect(this, &QObject::destroyed, this, [g = m_gone] { *g = true; });
 }
 
-// ---- where it is in the window: whole, and never larger than it is
+// ---- where it is in the window: whole and never larger than it is, or as near as was asked
+double Board::dpr() const { return window() ? window()->effectiveDevicePixelRatio() : 1; }
 double Board::scaled() const {
     if (!ready() || width() < 1) return 1;
-    const double dpr = window() ? window()->effectiveDevicePixelRatio() : 1;
-    return std::min({1 / dpr, (width() - 24) / m_now.base.width(), (height() - 24) / m_now.base.height()});
+    if (m_zoom > 0) return m_zoom / dpr();
+    return std::min({1 / dpr(), (width() - 24) / m_now.base.width(), (height() - 24) / m_now.base.height()});
 }
-QPointF Board::corner() const { const double s = scaled(); return {std::round((width() - m_now.base.width() * s) / 2), std::round((height() - m_now.base.height() * s) / 2)}; }
-void Board::geometryChange(const QRectF &now, const QRectF &before) { QQuickPaintedItem::geometryChange(now, before); m_cache = {}; emit geometry(); emit cropChanged(); }
+QPointF Board::corner() const { const double s = scaled(); return {std::round((width() - m_now.base.width() * s) / 2 + m_pan.x()), std::round((height() - m_now.base.height() * s) / 2 + m_pan.y())}; }
+void Board::hold() {
+    const double s = scaled(), x = std::max(0.0, (m_now.base.width() * s - width()) / 2 + 24), y = std::max(0.0, (m_now.base.height() * s - height()) / 2 + 24);
+    m_pan = m_zoom > 0 ? QPointF(std::clamp(m_pan.x(), -x, x), std::clamp(m_pan.y(), -y, y)) : QPointF();
+}
+void Board::nearerAt(QPointF at, double to) {
+    if (!ready()) return;
+    const QPointF there = toPicture(at);
+    m_zoom = 0;
+    const double whole = zoom();
+    m_zoom = to <= whole * 1.001 ? 0 : std::min(to, 16.0);
+    if (m_zoom > 0) { m_pan = {}; m_pan = at - (corner() + there * scaled()); }          // what is under the pointer stays there
+    hold();
+    stale();
+    emit geometry(); emit cropChanged();
+}
+void Board::nearer(double by) { nearerAt(contains(m_over) ? m_over : QPointF(width() / 2, height() / 2), zoom() * by); }
+void Board::setZoom(double z) { nearerAt(QPointF(width() / 2, height() / 2), z); }
+void Board::wheelEvent(QWheelEvent *e) {
+    if (e->modifiers() & Qt::ControlModifier) { nearerAt(e->position(), zoom() * std::pow(1.0015, e->angleDelta().y())); return; }
+    if (m_zoom <= 0) return;
+    QPointF d = e->pixelDelta().isNull() ? QPointF(e->angleDelta()) * 0.7 : QPointF(e->pixelDelta());
+    if (e->modifiers() & Qt::ShiftModifier) d = {d.y(), d.x()};
+    m_pan += d;
+    hold();
+    update();
+    emit geometry(); emit cropChanged();
+}
+void Board::geometryChange(const QRectF &now, const QRectF &before) { QQuickPaintedItem::geometryChange(now, before); hold(); m_cache = {}; emit geometry(); emit cropChanged(); }
 
 void Board::setPath(const QString &path) {
     if (m_path == path) return;
@@ -43,6 +71,8 @@ void Board::setPath(const QString &path) {
     m_drawing.reset();
     m_crop = {};
     m_failed = false;
+    m_zoom = 0;
+    m_pan = {};
     stale();
     emit pathChanged(); emit pictureChanged(); emit edited(); emit cropChanged();
     if (path.isEmpty()) return;
@@ -63,19 +93,31 @@ void Board::paint(QPainter *p) {
     if (!ready()) return;
     const double s = scaled(), dpr = p->device()->devicePixelRatioF();
     const QPointF c = corner();
-    const QSize size = (QSizeF(m_now.base.size()) * s * dpr).toSize();
+    const bool near = s * dpr > 1.001;          // its own pixels are seen then: no need to keep it larger than it is
+    const QSize size = near ? m_now.base.size() : (QSizeF(m_now.base.size()) * s * dpr).toSize();
+    const auto light = [](const Shape &o) { return o.kind == "light"; };
+    // the shade is one for every light: with one being drawn or moved, everything is painted again
+    const bool shade = m_drawing ? light(*m_drawing) : m_selected >= 0 && light(m_now.shapes[m_selected]);
+    if (shade != m_plain) { m_plain = shade; m_cache = {}; }
     if (m_cache.size() != size) {          // the picture and what is finished; the selected one moves over it
         m_cache = m_now.base.size() == size ? m_now.base.convertToFormat(QImage::Format_ARGB32_Premultiplied) : m_now.base.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
         QPainter q(&m_cache);
-        q.scale(s * dpr, s * dpr);
-        for (int i = 0; i < m_now.shapes.size(); ++i) if (i != m_selected && i != m_editing) shot::paint(q, m_now.base, m_now.shapes[i]);
+        q.scale(double(size.width()) / m_now.base.width(), double(size.height()) / m_now.base.height());
+        QList<Shape> l = m_now.shapes;
+        if (m_editing >= 0) l.removeAt(m_editing);
+        if (!shade) shot::paintAll(q, m_now.base, l, m_editing >= 0 ? -1 : m_selected);
     }
+    p->setRenderHint(QPainter::SmoothPixmapTransform, !near);
     p->drawImage(QRectF(c, QSizeF(m_now.base.size()) * s), m_cache);
     p->save();
     p->translate(c);
     p->scale(s, s);
-    if (m_selected >= 0 && m_selected != m_editing) shot::paint(*p, m_now.base, m_now.shapes[m_selected]);
-    if (m_drawing) shot::paint(*p, m_now.base, *m_drawing);
+    p->setClipRect(QRectF(m_now.base.rect()));          // as it goes out
+    if (shade) { QList<Shape> l = m_now.shapes; if (m_drawing) l << *m_drawing; shot::paintAll(*p, m_now.base, l); }
+    else {
+        if (m_selected >= 0 && m_selected != m_editing) shot::paint(*p, m_now.base, m_now.shapes[m_selected], m_now.shapes);
+        if (m_drawing) shot::paint(*p, m_now.base, *m_drawing, m_now.shapes);
+    }
     p->restore();
     if (m_selected >= 0) {
         p->setRenderHint(QPainter::Antialiasing);
@@ -97,6 +139,35 @@ void Board::paint(QPainter *p) {
         p->setBrush(Qt::NoBrush);
         p->drawRect(r);
     }
+    if (m_tool == "pick") loupe(p);
+}
+void Board::loupe(QPainter *p) const {          // the pixels around the pointer, and the color of the one under it
+    const QPointF in = toPicture(m_over);
+    const QPoint at(int(std::floor(in.x())), int(std::floor(in.y())));
+    if (!contains(m_over) || !m_now.base.rect().contains(at)) return;
+    constexpr int n = 7, cell = 10, side = (n * 2 + 1) * cell;
+    QPointF o = m_over + QPointF(22, 22);
+    if (o.x() + side > width()) o.setX(m_over.x() - 22 - side);
+    if (o.y() + side + 26 > height()) o.setY(m_over.y() - 48 - side);
+    QImage part(n * 2 + 1, n * 2 + 1, QImage::Format_RGB32);
+    part.fill(QColor("#202020"));
+    { QPainter q(&part); q.drawImage(QPoint(0, 0), m_now.base, QRect(at - QPoint(n, n), part.size())); }
+    p->setRenderHint(QPainter::SmoothPixmapTransform, false);
+    p->setRenderHint(QPainter::Antialiasing, false);
+    p->drawImage(QRectF(o, QSizeF(side, side)), part);
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(Qt::black, 3));
+    p->drawRect(QRectF(o + QPointF(n * cell, n * cell), QSizeF(cell, cell)));
+    p->setPen(QPen(Qt::white, 1));
+    p->drawRect(QRectF(o + QPointF(n * cell, n * cell), QSizeF(cell, cell)));
+    p->drawRect(QRectF(o, QSizeF(side, side + 26)));
+    const QColor c = m_now.base.pixelColor(at);
+    p->fillRect(QRectF(o + QPointF(1, side), QSizeF(side - 1, 25)), c);
+    QFont f("Monaspace Neon");
+    f.setPixelSize(13);
+    p->setFont(f);
+    p->setPen(c.lightnessF() > 0.55 ? Qt::black : Qt::white);
+    p->drawText(QRectF(o + QPointF(0, side), QSizeF(side, 26)), Qt::AlignCenter, c.name().toUpper());
 }
 QRectF Board::crop() const { return m_crop.isEmpty() ? QRectF() : QRectF(corner() + m_crop.topLeft() * scaled(), m_crop.size() * scaled()); }
 
@@ -105,7 +176,7 @@ QList<QPointF> Board::handles() const {
     if (m_selected < 0) return {};
     const Shape &s = m_now.shapes[m_selected];
     if (!two(s.kind) || s.points.size() < 2) return {};
-    if (s.kind == "arrow" || s.kind == "line") return s.points;
+    if (s.kind == "arrow" || s.kind == "line" || s.kind == "ruler" || s.kind == "lens") return s.points;
     return {s.points[0], s.points[1], {s.points[0].x(), s.points[1].y()}, {s.points[1].x(), s.points[0].y()}};
 }
 int Board::handleAt(QPointF at) const {
@@ -118,6 +189,8 @@ int Board::under(QPointF at) const {
     return -1;
 }
 void Board::hoverMoveEvent(QHoverEvent *e) {
+    m_over = e->position();
+    if (m_tool == "pick") update();
     const QPointF at = toPicture(e->position());
     setCursor(handleAt(at) >= 0 ? Qt::CrossCursor : m_tool.isEmpty() ? (under(at) >= 0 ? Qt::SizeAllCursor : Qt::ArrowCursor) : m_tool == "text" ? Qt::IBeamCursor : Qt::CrossCursor);
 }
@@ -132,7 +205,16 @@ void Board::remember() {
 void Board::mousePressEvent(QMouseEvent *e) {
     forceActiveFocus();
     if (!ready()) return;
+    if (e->button() == Qt::MiddleButton) { m_dragging = true; m_last = e->position(); setCursor(Qt::ClosedHandCursor); return; }
     const QPointF at = toPicture(e->position());
+    if (m_tool == "pick") {
+        const QPoint i(int(std::floor(at.x())), int(std::floor(at.y())));
+        if (!m_now.base.rect().contains(i)) return;
+        const QColor c = m_now.base.pixelColor(i);
+        QGuiApplication::clipboard()->setText(c.name().toUpper());
+        emit picked(c);
+        return;
+    }
     m_from = m_last = at;
     m_held = true;
     m_moved = false;
@@ -150,6 +232,7 @@ void Board::mousePressEvent(QMouseEvent *e) {
     update();
 }
 void Board::mouseMoveEvent(QMouseEvent *e) {
+    if (m_dragging) { m_pan += e->position() - m_last; m_last = e->position(); hold(); update(); emit geometry(); emit cropChanged(); return; }
     if (!m_held) return;
     QPointF at = toPicture(e->position());
     const bool shift = e->modifiers() & Qt::ShiftModifier;
@@ -175,6 +258,7 @@ void Board::mouseMoveEvent(QMouseEvent *e) {
     update();
 }
 void Board::mouseReleaseEvent(QMouseEvent *e) {
+    if (e->button() == Qt::MiddleButton) { m_dragging = false; setCursor(Qt::ArrowCursor); return; }
     if (!m_held) return;
     m_held = false;
     if (m_drawing) {
@@ -243,6 +327,18 @@ void Board::setFrame(bool on) { if (m_frame == on) return; m_frame = on; emit st
 void Board::undo() { if (m_undo.isEmpty()) return; cancel(); m_redo << m_now; m_now = m_undo.takeLast(); m_step = m_now.step; m_selected = -1; stale(); emit pictureChanged(); emit geometry(); emit edited(); }
 void Board::redo() { if (m_redo.isEmpty()) return; cancel(); m_undo << m_now; m_now = m_redo.takeLast(); m_step = m_now.step; m_selected = -1; stale(); emit pictureChanged(); emit geometry(); emit edited(); }
 void Board::remove() { if (m_selected < 0) return; remember(); m_now.shapes.removeAt(m_selected); m_selected = -1; stale(); emit edited(); }
+void Board::twin() {
+    if (m_selected < 0) return;
+    remember();
+    Shape s = m_now.shapes[m_selected];
+    const double by = 16 / scaled();
+    for (QPointF &p : s.points) p += QPointF(by, by);
+    if (s.kind == "step") for (const Shape &o : std::as_const(m_now.shapes)) if (o.kind == "step") s.number = std::max(s.number, o.number + 1);
+    m_now.shapes << s;
+    m_selected = int(m_now.shapes.size()) - 1;
+    stale();
+    emit edited();
+}
 void Board::nudge(int dx, int dy) { if (m_selected < 0) return; remember(); for (QPointF &p : m_now.shapes[m_selected].points) p += QPointF(dx, dy); update(); emit edited(); }
 void Board::cancel() {
     m_drawing.reset();
@@ -261,6 +357,8 @@ void Board::applyCrop() {
     m_now.base = m_now.base.copy(r);
     for (Shape &s : m_now.shapes) for (QPointF &p : s.points) p -= r.topLeft();
     m_selected = -1;
+    m_zoom = 0;
+    m_pan = {};
     stale();
     emit pictureChanged(); emit geometry(); emit edited();
     setTool("arrow");

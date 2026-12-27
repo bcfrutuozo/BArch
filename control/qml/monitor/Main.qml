@@ -9,23 +9,29 @@ import BArch.Kit
 Window {
     id: win
     property string where: ""
-    readonly property bool ready: (table.past.cpu || []).length > 1
+    readonly property bool ready: page === 0 ? (table.past.cpu || []).length > 1 : page === 3 ? parts.done : readings.count > 0          // something to see
     readonly property var m: table.machine
     property string chosen: ""
     readonly property var row: { table.count; m; return chosen === "" ? null : table.at(chosen) }
     readonly property bool some: !!row && row.name !== undefined
-    readonly property bool free: !finder.activeFocus && !sure.opened && !menu.opened
+    readonly property bool calm: !finder.activeFocus && !sensors.typing && !parts.typing && !sure.opened && !menu.opened
+    readonly property bool free: calm && page === 0          // the keys of the list
+    property int page: 0
+    readonly property var pages: ["processes", "performance", "sensors", "hardware"]
+    function go(to) { const i = pages.indexOf(to); if (i >= 0) { page = i; Keep.set("page", i) } else if (to) { page = 0; by(to) } }
     title: "BArch Monitor"
-    width: 1180; height: 820
+    width: 1280; height: 860
     minimumWidth: 720; minimumHeight: 460
     visible: true
     color: Ui.base
 
-    function summon(to) { if (visibility === Window.Minimized || !visible) showNormal(); raise(); requestActivate(); if (to) by(to) }
+    function summon(to) { if (visibility === Window.Minimized || !visible) showNormal(); raise(); requestActivate(); go(to) }
     function by(what) { if (table.sort === what) table.down = !table.down; else table.sort = what; Keep.set("sort", table.sort) }
-    Component.onCompleted: { table.flat = Keep.get("flat", false) === true; table.sort = ["cpu", "memory", "gpu", "disk", "net"].includes(where) ? where : Keep.get("sort", "cpu"); list.forceActiveFocus() }
+    Component.onCompleted: { table.flat = Keep.get("flat", false) === true; table.sort = ["cpu", "memory", "gpu", "disk", "net"].includes(where) ? where : Keep.get("sort", "cpu"); page = pages.includes(where) ? pages.indexOf(where) : where !== "" ? 0 : Keep.get("page", 0); list.forceActiveFocus() }
 
-    Table { id: table; running: win.visible && win.visibility !== Window.Minimized; held: rest.running }
+    Say { id: say_ }
+    Board { id: readings; running: win.visible; onCrossed: (name, kind, value, limit) => Sys.notify(name + ": " + say_.value(kind, value), "It stays above " + say_.value(kind, limit) + ", the limit you set.", "BArch Monitor") }
+    Table { id: table; running: win.page === 0 && win.visible && win.visibility !== Window.Minimized; held: rest.running }
     Timer { id: rest; interval: 2500 }          // the hand over the list: nothing changes place under it
 
     // ---- how things are said
@@ -65,7 +71,11 @@ Window {
     onChosenChanged: { facts = []; if (chosen !== "") table.details(chosen, l => win.facts = l) }
     function move(by) { const i = Math.max(0, Math.min(table.count - 1, table.indexOf(chosen) + by)); chosen = table.keyAt(i); list.positionViewAtIndex(i, ListView.Contain); rest.restart() }
 
-    Shortcut { sequences: ["Ctrl+F", "/"]; onActivated: { finder.forceActiveFocus(); finder.selectAll() } }
+    Shortcut { sequences: ["Ctrl+F", "/"]; enabled: win.calm; onActivated: if (win.page === 2) sensors.find(); else if (win.page === 3) parts.find(); else if (win.page === 0) { finder.forceActiveFocus(); finder.selectAll() } }
+    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: win.go(win.pages[(win.page + 1) % 4]) }
+    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.go(win.pages[(win.page + 3) % 4]) }
+    Shortcut { sequences: ["Escape"]; enabled: win.calm && win.page !== 0; onActivated: win.close() }
+    Instantiator { model: win.pages; delegate: Shortcut { required property string modelData; required property int index; sequences: ["Ctrl+" + (index + 1)]; onActivated: win.go(modelData) } }
     Shortcut { sequences: ["Delete"]; enabled: win.free; onActivated: win.act("end") }
     Shortcut { sequences: ["Shift+Delete"]; enabled: win.free; onActivated: win.act("kill") }
     Shortcut { sequences: ["P"]; enabled: win.free; onActivated: if (win.some) win.act(win.row.state === "T" ? "go" : "pause") }
@@ -74,8 +84,22 @@ Window {
     Shortcut { sequences: ["Escape"]; enabled: win.free; onActivated: if (table.filter !== "") finder.text = ""; else if (win.chosen !== "") win.chosen = ""; else win.close() }
     Instantiator { model: ["cpu", "memory", "gpu", "disk", "net"]; delegate: Shortcut { required property string modelData; required property int index; sequences: [String(index + 1)]; enabled: win.free; onActivated: win.by(modelData) } }
 
+    Row {
+        id: tabsBar
+        x: 14; y: 12
+        spacing: 6
+        Repeater {
+            model: [["Processes", "\u{F0279}"], ["Performance", "\u{F0128}"], ["Sensors", "\u{F050F}"], ["Hardware", "\u{F061A}"]]
+            UiButton { required property var modelData; required property int index; icon: modelData[1]; label: modelData[0]; primary: win.page === index; tooltip: "Ctrl+" + (index + 1); onClicked: win.go(win.pages[index]) }
+        }
+    }
+    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
+    Performance { visible: win.page === 1; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
+    Sensors { id: sensors; visible: win.page === 2; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; onTold: (t, bad) => toast.say(t, bad); onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
+    Parts { id: parts; visible: win.page === 3; anchors { fill: parent; margins: 14; topMargin: 56 } onTold: (t, bad) => toast.say(t, bad) }
     ColumnLayout {
-        anchors { fill: parent; margins: 14 }
+        visible: win.page === 0
+        anchors { fill: parent; margins: 14; topMargin: 56 }
         spacing: 12
         RowLayout {
             Layout.fillWidth: true

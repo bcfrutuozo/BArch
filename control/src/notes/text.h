@@ -16,6 +16,13 @@ bool found(const QString &folded, const QString &query);          // every word 
 
 struct Tasks { int done = 0, all = 0; };
 Tasks tasksOf(const QString &text);
+struct Task { int line = 0; QString text, due; };          // due: the first yyyy-mm-dd in it
+QList<Task> openTasks(const QString &text);
+QString ticked(const QString &text, int line, const QString &task);          // done, only if that line still is that task; otherwise nothing
+struct Heading { int level = 1, at = 0; QString text; };          // at: where its line starts
+QList<Heading> headings(const QString &text);
+QList<int> places(const QString &text, const QString &what);          // where it is, whatever the case and the accents
+QString rebase(const QString &text, const QString &from, const QString &to);          // links to files, for a note that goes from one folder to another
 
 // an edit of the editor's: what replaces from..to, and where the cursor stays
 struct Edit { int from = 0, to = 0; QString with; int cursor = 0; int end = -1; bool any = false; };

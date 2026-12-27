@@ -1,6 +1,15 @@
 #include "look.h"
+#include "text.h"
 
+#include <QAbstractTextDocumentLayout>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QImageReader>
+#include <QMimeData>
+#include <QPageSize>
+#include <QPainter>
+#include <QPalette>
+#include <QPdfWriter>
 #include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -71,12 +80,10 @@ void Look::highlightBlock(const QString &text) {
     each(url, [&](const QRegularExpressionMatch &m) { mix(int(m.capturedStart()), int(m.capturedLength()), [&](QTextCharFormat &c) { c.setForeground(m_accent); c.setFontUnderline(true); }); });
     each(tag, [&](const QRegularExpressionMatch &m) { mix(int(m.capturedStart()), int(m.capturedLength()), [&](QTextCharFormat &c) { c.setForeground(m_good); }); });
     each(tick, [&](const QRegularExpressionMatch &m) { setFormat(int(m.capturedStart()), int(m.capturedLength()), code); });
-    if (m_find.size() > 1) for (qsizetype at = text.indexOf(m_find, 0, Qt::CaseInsensitive); at >= 0; at = text.indexOf(m_find, at + m_find.size(), Qt::CaseInsensitive)) mix(int(at), int(m_find.size()), [](QTextCharFormat &c) { c.setBackground(QColor(255, 200, 0, 110)); });
+    if (m_find.size() > 1) for (int at : places(text, m_find)) mix(at, int(m_find.size()), [](QTextCharFormat &c) { c.setBackground(QColor(255, 200, 0, 110)); });
 }
 
-void Paper::write(QQuickTextDocument *to, const QString &markdown, const QUrl &base, const QVariantMap &colors, const QString &mono, int size) const {
-    QTextDocument *d = to ? to->textDocument() : nullptr;
-    if (!d) return;
+static void dress(QTextDocument *d, const QString &markdown, const QUrl &base, const QVariantMap &colors, const QString &mono, int size, int widest = 720) {
     const auto color = [&](const char *k) { return colors[k].value<QColor>(); };
     d->setUndoRedoEnabled(false);
     d->setBaseUrl(base);
@@ -106,7 +113,7 @@ void Paper::write(QQuickTextDocument *to, const QString &markdown, const QUrl &b
                 QTextImageFormat m = c.toImageFormat();
                 const QUrl u = base.resolved(QUrl(m.name()));
                 m.setName(u.toString());
-                if (const QSize is = QImageReader(u.toLocalFile()).size(); is.width() > 720) m.setWidth(720);
+                if (const QSize is = QImageReader(u.toLocalFile()).size(); is.width() > widest) m.setWidth(widest);
                 QTextCursor k(b);
                 k.setPosition(t.position());
                 k.setPosition(t.position() + t.length(), QTextCursor::KeepAnchor);
@@ -125,6 +132,53 @@ void Paper::write(QQuickTextDocument *to, const QString &markdown, const QUrl &b
     }
     const auto frames = d->rootFrame()->childFrames();
     for (QTextFrame *f : frames) if (auto *table = qobject_cast<QTextTable *>(f)) { QTextTableFormat t = table->format(); t.setCellPadding(7); t.setCellSpacing(0); t.setBorder(1); t.setBorderBrush(color("faint")); t.setBorderCollapse(true); t.setBottomMargin(size); table->setFormat(t); }
+}
+void Paper::write(QQuickTextDocument *to, const QString &markdown, const QUrl &base, const QVariantMap &colors, const QString &mono, int size) const {
+    if (to && to->textDocument()) dress(to->textDocument(), markdown, base, colors, mono, size);
+}
+static const QVariantMap onPaper{{"accent", QColor("#1a5fb4")}, {"faint", QColor("#666666")}, {"code", QColor("#7a3e00")}, {"under", QColor("#f3f3f3")}};
+QString Paper::print(const QString &markdown, const QUrl &base, const QString &to, const QString &title) const {
+    QTextDocument d;
+    QFont f("Noto Sans");
+    f.setPixelSize(14);
+    d.setDefaultFont(f);
+    dress(&d, markdown, base, onPaper, "Monaspace Neon", 14, 620);
+    QPdfWriter pdf(to);
+    pdf.setPageSize(QPageSize(QPageSize::A4));
+    pdf.setPageMargins(QMarginsF(18, 16, 18, 16), QPageLayout::Millimeter);
+    pdf.setResolution(300);
+    pdf.setTitle(title);
+    pdf.setCreator("BArch Notes");
+    QPainter p;
+    if (!p.begin(&pdf)) return "The file could not be written";
+    const double k = 300 / 96.0;          // the document is laid out as on the screen
+    const QRectF all(0, 0, pdf.width() / k, pdf.height() / k);
+    const double foot = 26;
+    d.setPageSize(QSizeF(all.width(), all.height() - foot));
+    d.setDocumentMargin(0);
+    const int pages = d.pageCount();
+    for (int i = 0; i < pages; ++i) {
+        if (i && !pdf.newPage()) return "The file could not be written";
+        p.save();
+        p.scale(k, k);
+        if (pages > 1) { QFont small = f; small.setPixelSize(11); p.setFont(small); p.setPen(QColor("#777777")); p.drawText(QRectF(0, all.height() - 16, all.width(), 16), Qt::AlignCenter, QString("%1 / %2").arg(i + 1).arg(pages)); }
+        p.translate(0, -i * d.pageSize().height());
+        QAbstractTextDocumentLayout::PaintContext c;
+        c.clip = QRectF(0, i * d.pageSize().height(), all.width(), d.pageSize().height());
+        c.palette.setColor(QPalette::Text, Qt::black);
+        p.setClipRect(c.clip);
+        d.documentLayout()->draw(&p, c);
+        p.restore();
+    }
+    return p.end() ? QString() : "The file could not be written";
+}
+void Paper::copy(const QString &markdown, const QUrl &base) const {
+    QTextDocument d;
+    dress(&d, markdown, base, onPaper, "monospace", 14);
+    auto *m = new QMimeData;
+    m->setHtml(d.toHtml());
+    m->setText(d.toPlainText());
+    QGuiApplication::clipboard()->setMimeData(m);
 }
 
 }  // namespace notes

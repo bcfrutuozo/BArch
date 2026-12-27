@@ -90,8 +90,8 @@ Around it, BArch Control, the few tools with their own window and services, each
 |---|---|
 | [docs/apps.md](docs/apps.md) | BArch Control, the one window for the system, Hyprland, the machine, packages, backup, the NAS and the media; Audio Mixer, Clip (video editor), World of Warcraft (fight plan, Armory), BArch Drop (files from the iPhone) |
 | [docs/files.md](docs/files.md) | BArch Files, the file manager (Super+E, Linux and Windows): its copy engine, archives, preview, search inside files, earlier versions of a file, the other programs' open and save dialogs, send to the iPhone |
-| [docs/view.md](docs/view.md), [docs/shot.md](docs/shot.md) | BArch View, pictures (HEIC, AVIF, camera raw) and PDFs; BArch Shot, a capture and what is drawn on it (Print) |
-| [docs/monitor.md](docs/monitor.md), [docs/disks.md](docs/disks.md) | BArch Monitor, who uses the machine; BArch Disks, partitions, health, speed, and writing an image on a stick |
+| [docs/view.md](docs/view.md), [docs/shot.md](docs/shot.md) | BArch View, pictures (HEIC, AVIF, camera raw) and PDFs, forms filled and signed; BArch Shot, a capture and what is drawn on it (Print) |
+| [docs/monitor.md](docs/monitor.md), [docs/disks.md](docs/disks.md) | BArch Monitor, who uses the machine, every sensor and what it is made of; BArch Disks, partitions (resize, another file system with the files kept), health, speed, and writing an image on a stick |
 | [docs/notes.md](docs/notes.md) | BArch Notes, Markdown in one folder, the bar's Quick Notes included (Super+Shift+N) |
 | [docs/network.md](docs/network.md) | systemd-networkd, iwd and systemd-resolved (no NetworkManager), NTP from the pfSense, the root helper of the VPN |
 | [docs/privacy.md](docs/privacy.md) | Anonymous Mode, the nftables firewall and kill switch, the PIA VPN |

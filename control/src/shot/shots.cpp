@@ -4,10 +4,12 @@
 #include "shapes.h"
 #include "sys.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -79,6 +81,18 @@ void Shots::take(const QString &mode, int delay, const QJSValue &done) {
     });
     connect(t, &QThread::finished, t, &QObject::deleteLater);
     t->start();
+}
+void Shots::paste(const QJSValue &done) {
+    const QImage i = QGuiApplication::clipboard()->image();
+    if (i.isNull()) { done.call({QString(), QString("No picture was copied")}); return; }
+    auto held = std::make_shared<QJSValue>(done);
+    files::pool()->start([this, gone = m_gone, i, held] {
+        QDir().mkpath(folder());
+        const QString to = kit::freeName(folder() + '/' + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss") + ".png");
+        QString error;
+        const bool ok = picture::save(i, to, &error);
+        QMetaObject::invokeMethod(qApp, [this, gone, held, ok, to, error] { const QJSValue f = std::exchange(*held, {}); if (*gone) return; f.call({ok ? to : QString(), error}); look(); }, Qt::QueuedConnection);
+    });
 }
 void Shots::throwAway(const QString &path) { const QString why = kit::toTrash({path}); emit told(why.isEmpty() ? "Moved to the trash" : why, !why.isEmpty()); look(); }
 QString Shots::when(const QString &path) const {

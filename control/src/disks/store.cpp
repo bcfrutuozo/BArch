@@ -1,5 +1,6 @@
 #include "store.h"
 #include "background.h"
+#include "probe.h"
 #include "raw.h"
 #include "speed.h"
 #include "sys.h"
@@ -30,89 +31,6 @@
 
 namespace disks {
 
-static const QString service = "org.freedesktop.UDisks2", root = "/org/freedesktop/UDisks2/";
-
-// ---- udisks. Each call waits: from a thread of its own. The time is generous, for a password may be asked in between
-static QString object(const QString &dev) { QString n = dev.section('/', -1); QString out; for (const QChar c : n) out += c.isLetterOrNumber() ? QString(c) : QString("_%1").arg(int(c.unicode()), 2, 16, QChar('0')); return root + "block_devices/" + out; }
-static QDBusMessage call(const QString &path, const QString &interface, const QString &method, const QVariantList &args, int seconds = 180) {
-    QDBusMessage m = QDBusMessage::createMethodCall(service, path, service + '.' + interface, method);
-    m.setArguments(args);
-    m.setInteractiveAuthorizationAllowed(true);
-    return QDBusConnection::systemBus().call(m, QDBus::Block, seconds * 1000);
-}
-static QString why(const QDBusMessage &r) {
-    if (r.type() != QDBusMessage::ErrorMessage) return {};
-    if (r.errorName().contains("NotAuthorized")) return "Not allowed: the password was not given";
-    if (r.errorName().endsWith("DeviceBusy")) return "Something is still using it";
-    QString s = r.errorMessage();
-    s.remove("GDBus.Error:");
-    return s.section('\n', 0, 0);
-}
-static QVariant prop(const QString &path, const QString &interface, const QString &name) {
-    QDBusMessage m = QDBusMessage::createMethodCall(service, path, "org.freedesktop.DBus.Properties", "Get");
-    m.setArguments({service + '.' + interface, name});
-    const QDBusMessage r = QDBusConnection::systemBus().call(m, QDBus::Block, 5000);
-    return r.arguments().isEmpty() ? QVariant() : r.arguments().first().value<QDBusVariant>().variant();
-}
-static QString quietly(const QString &dev) { const QVariantMap none; return why(call(object(dev), "Filesystem", "Unmount", {none})); }
-
-static QByteArray slurp(const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }
-QList<Disk> now(const QStringList &kept) {
-    QProcess p;
-    p.start("lsblk", columns());
-    p.waitForFinished(8000);
-    return read(p.readAllStandardOutput(), slurp("/etc/fstab"), kept);
-}
-
-// the last look, and everything on it let go
-static QString take(const Disk &chosen, const QStringList &kept, double needs, Disk *found) {
-    for (const Disk &d : now(kept)) if (d.path == chosen.path) *found = d;
-    if (const QString no = refuse(*found, chosen, needs); !no.isEmpty()) return no;
-    if (prop(object(chosen.path), "Block", "HintSystem").toBool() && !found->loop && found->bus != "usb") return "The system says this disk is its own.";
-    for (const Part &p : std::as_const(found->parts)) if (!p.mounts.isEmpty()) if (const QString e = quietly(p.path); !e.isEmpty()) return e;
-    return {};
-}
-static int opened(const QString &dev, const QString &mode, QString *error) {          // O_EXCL: the kernel itself refuses one that is in use
-    const QVariantMap options{{"flags", int(O_EXCL | O_CLOEXEC)}};
-    const QDBusMessage r = call(object(dev), "Block", "OpenDevice", {mode, options});
-    if (*error = why(r); !error->isEmpty()) return -1;
-    const auto fd = r.arguments().value(0).value<QDBusUnixFileDescriptor>();
-    const int mine = fd.isValid() ? ::fcntl(fd.fileDescriptor(), F_DUPFD_CLOEXEC, 3) : -1;
-    if (mine < 0) *error = "It could not be opened";
-    return mine;
-}
-static void settled(const QString &dev) { const QVariantMap none; call(object(dev), "Block", "Rescan", {none}, 30); QProcess::execute("udevadm", {"settle", "--timeout=10"}); }
-
-QString formatDisk(const Disk &chosen, const QStringList &kept, const QString &type, const QString &label, bool wipe) {
-    Disk d;
-    if (const QString e = take(chosen, kept, 0, &d); !e.isEmpty()) return e;
-    const bool fat = type == "vfat" || type == "exfat" || type == "ntfs";
-    QVariantMap whole;
-    if (wipe) whole["erase"] = "zero";
-    // sticks get the old table: TVs, cars and cameras know no other
-    if (const QString e = why(call(object(d.path), "Block", "Format", {fat && d.size < 2e12 ? "dos" : "gpt", whole}, wipe ? 24 * 3600 : 300)); !e.isEmpty()) return e;
-    settled(d.path);
-    QVariantMap how{{"take-ownership", !fat}, {"update-partition-type", true}};
-    if (!label.isEmpty()) how["label"] = label;
-    const QVariantMap none;
-    const qulonglong start = 1048576, size = 0;          // to the end
-    const QDBusMessage r = call(object(d.path), "PartitionTable", "CreatePartitionAndFormat", {start, size, QString(), QString(), none, type, how}, 1800);
-    const QString e = why(r);
-    settled(d.path);
-    return e;
-}
-QString writeDisk(const Disk &chosen, const QStringList &kept, const QString &image, const std::function<void(const QString &, double, double)> &told, const std::atomic<bool> &stop) {
-    Disk d;
-    if (const QString e = take(chosen, kept, plainSize(image), &d); !e.isEmpty()) return e;
-    QString error;
-    const int fd = opened(d.path, "rw", &error);
-    if (fd < 0) return error;
-    const Written w = writeImage(image, fd, d.size, told, stop);
-    ::close(fd);
-    settled(d.path);
-    return w.error;
-}
-
 // ---- the window's
 Store::Store(QObject *parent) : QObject(parent), m_timer(new QTimer(this)) {
     m_timer->setInterval(3000);
@@ -129,12 +47,12 @@ Store::Store(QObject *parent) : QObject(parent), m_timer(new QTimer(this)) {
 Store::~Store() { *m_gone = true; stop(); }
 
 void Store::look() {
-    files::pool()->start([this, gone = m_gone, kept = m_kept, first = m_formats.isEmpty()] {
+    files::pool()->start([this, gone = m_gone, r = rights(), first = m_formats.isEmpty()] {
         QVariantList l;
-        for (const Disk &d : now(kept)) l << map(d);
+        for (const Disk &d : now(r.kept, r.freed)) l << map(d);
         QStringList can;
         if (first) for (const QString &t : {"vfat", "exfat", "ntfs", "ext4", "btrfs", "xfs", "f2fs"}) {
-            const QDBusMessage r = call(root + "Manager", "Manager", "CanFormat", {t}, 10);
+            const QDBusMessage r = call(bus + "Manager", "Manager", "CanFormat", {t}, 10);
             if (r.type() != QDBusMessage::ReplyMessage || r.arguments().isEmpty()) continue;
             const QDBusArgument a = r.arguments().first().value<QDBusArgument>();
             bool ok = false;
@@ -159,12 +77,12 @@ void Store::ask(const std::function<QString()> &call_, const QString &good) {
     });
 }
 void Store::mount(const QString &path) { ask([path] { const QVariantMap none; return why(call(object(path), "Filesystem", "Mount", {none})); }, "Mounted"); }
-void Store::unmount(const QString &path) { ask([path] { return quietly(path); }, "Unmounted"); }
+void Store::unmount(const QString &path) { ask([path] { const QVariantMap none; return why(call(object(path), "Filesystem", "Unmount", {none})); }, "Unmounted"); }
 void Store::eject(const QString &path) {
-    ask([path, kept = m_kept] {
+    ask([path, r = rights()] {
         Disk d;
-        for (const Disk &x : now(kept)) if (x.path == path) d = x;
-        for (const Part &p : std::as_const(d.parts)) if (!p.mounts.isEmpty()) if (const QString e = quietly(p.path); !e.isEmpty()) return e;
+        for (const Disk &x : now(r.kept, r.freed)) if (x.path == path) d = x;
+        for (const Part &p : std::as_const(d.parts)) if (!p.free) if (const QString e = disks::letGo(p); !e.isEmpty()) return e;
         const QVariantMap none;
         if (d.loop) return why(call(object(path), "Loop", "Delete", {none}));
         const QString drive = prop(object(path), "Block", "Drive").value<QDBusObjectPath>().path();
@@ -208,20 +126,104 @@ void Store::begin(const QString &what, const QString &path, const QString &good,
     connect(t, &QThread::finished, t, &QObject::deleteLater);
     t->start();
 }
-void Store::format(const QVariantMap &disk, const QString &type, const QString &label, bool wipe) {
-    begin("format", disk["path"].toString(), "Formatted, and empty", [d = chosen(disk), kept = m_kept, type, label, wipe](std::atomic<bool> &, const auto &told) { told(wipe ? "erasing" : "formatting", 0, 0); return formatDisk(d, kept, type, label, wipe); });
+static Part part(const QVariantMap &m) { Part p; p.path = m["path"].toString(); p.dev = m["dev"].toString(); p.fs = m["fs"].toString(); p.label = m["label"].toString(); p.uuid = m["uuid"].toString(); p.size = m["size"].toDouble(); p.start = m["start"].toDouble(); p.used = m["used"].toDouble(); p.locked = m["locked"].toBool(); p.mounts = m["mounts"].toStringList(); return p; }
+static New fresh(const QVariantMap &m) { return {m["fs"].toString(), m["label"].toString(), m["pass"].toString(), m["wipe"].toBool()}; }
+void Store::letGo(const QString &id, bool on) { m_freed.removeAll(id); if (on) m_freed << id; look(); }
+void Store::format(const QVariantMap &disk, const QVariantMap &how) {
+    if (!how["pass"].toString().isEmpty()) letGo(disk["id"].toString(), true);          // the safe made here is not a stranger's
+    begin("format", disk["path"].toString(), "Formatted, and empty", [d = chosen(disk), r = rights(), n = fresh(how)](std::atomic<bool> &, const auto &told) { told(n.wipe ? "erasing" : "formatting", 0, 0); return formatDisk(d, r, n); });
+}
+void Store::table(const QVariantMap &disk, const QString &type) {
+    begin("table", disk["path"].toString(), "A new table, with nothing in it", [d = chosen(disk), r = rights(), type](std::atomic<bool> &, const auto &told) { told("making the table", 0, 0); return newTable(d, r, type); });
+}
+void Store::addPart(const QVariantMap &disk, double start, double size, const QVariantMap &how) {
+    if (!how["pass"].toString().isEmpty()) letGo(disk["id"].toString(), true);
+    begin("add", disk["path"].toString(), "The partition is ready", [=, d = chosen(disk), r = rights(), n = fresh(how)](std::atomic<bool> &, const auto &told) { told("making the partition", 0, 0); return disks::addPart(d, r, start, size, n); });
+}
+void Store::formatPart(const QVariantMap &disk, const QVariantMap &p, const QVariantMap &how) {
+    if (!how["pass"].toString().isEmpty()) letGo(disk["id"].toString(), true);
+    begin("format", disk["path"].toString(), "Formatted, and empty", [d = chosen(disk), r = rights(), p = part(p), n = fresh(how)](std::atomic<bool> &, const auto &told) { told(n.wipe ? "erasing" : "formatting", 0, 0); return disks::formatPart(d, r, p, n); });
+}
+void Store::removePart(const QVariantMap &disk, const QVariantMap &p) {
+    begin("remove", disk["path"].toString(), "Deleted: its room is free", [d = chosen(disk), r = rights(), p = part(p)](std::atomic<bool> &, const auto &told) { told("deleting the partition", 0, 0); return disks::removePart(d, r, p); });
+}
+void Store::resizePart(const QVariantMap &disk, const QVariantMap &p, double size) {
+    begin("resize", disk["path"].toString(), "It has its new size, with everything in it", [d = chosen(disk), r = rights(), p = part(p), size](std::atomic<bool> &, const auto &told) { return disks::resizePart(d, r, p, size, told); });
+}
+void Store::rebuildPart(const QVariantMap &disk, const QVariantMap &p, const QVariantMap &how, double size, const QString &by) {
+    if (!how["pass"].toString().isEmpty()) letGo(disk["id"].toString(), true);
+    begin("rebuild", disk["path"].toString(), "Done: every file is back, read again and equal", [d = chosen(disk), r = rights(), p = part(p), n = fresh(how), size, by](std::atomic<bool> &stop, const auto &told) { return disks::rebuildPart(d, r, p, n, size, by, told, stop); });
+}
+void Store::labelPart(const QVariantMap &disk, const QVariantMap &p, const QString &label) {
+    begin("label", disk["path"].toString(), "Renamed", [d = chosen(disk), r = rights(), p = part(p), label](std::atomic<bool> &, const auto &told) { told("changing its name", 0, 0); return disks::labelPart(d, r, p, label); });
+}
+void Store::repairPart(const QVariantMap &disk, const QVariantMap &p) {
+    begin("repair", disk["path"].toString(), "Looked over and in order", [d = chosen(disk), r = rights(), p = part(p)](std::atomic<bool> &, const auto &told) { told("repairing the file system", 0, 0); return disks::repairPart(d, r, p); });
+}
+void Store::typePart(const QVariantMap &disk, const QVariantMap &p, const QString &kind) {
+    begin("type", disk["path"].toString(), "Its type changed", [d = chosen(disk), r = rights(), p = part(p), kind](std::atomic<bool> &, const auto &told) { told("changing its type", 0, 0); return disks::typePart(d, r, p, kind); });
+}
+void Store::room(const QVariantMap &disk, const QVariantMap &m) {
+    files::pool()->start([this, gone = m_gone, d = chosen(disk), p = part(m), r = rights()] {
+        Disk is;
+        QString error = still(d, r, 0, &is);
+        double used = -1;
+        Room o;
+        if (error.isEmpty()) {
+            const Part *it = same(is, p);
+            if (!it) error = "The partition is not as it was: look again";
+            else if (o = disks::room(is, *it, -1); o.why.isEmpty()) { const Part mine = *it; used = usedIn(mine, &error); o = disks::room(is, mine, used); if (used < 0 && error.isEmpty()) error = "How full it is cannot be told"; }
+        }
+        const QVariantMap m2{{"least", o.least}, {"most", o.most}, {"rebuild", o.rebuild}, {"why", error.isEmpty() ? o.why : error}, {"used", used}};
+        QMetaObject::invokeMethod(qApp, [this, gone, path = p.path, m2] { if (!*gone) emit roomKnown(path, m2); }, Qt::QueuedConnection);
+    });
+}
+void Store::unlock(const QString &path, const QString &pass) { ask([path, pass] { return disks::unlock(path, pass); }, "Open"); }
+void Store::lock(const QVariantMap &p) { ask([p = part(p)] { return disks::lock(p); }, "Closed"); }
+void Store::attach(const QString &image, bool readOnly) {
+    files::pool()->start([this, gone = m_gone, image, readOnly] {
+        QString path;
+        const QString e = disks::attach(image, readOnly, &path);
+        QMetaObject::invokeMethod(qApp, [this, gone, e, path] { if (*gone) return; if (e.isEmpty()) emit attached(path); else emit told(e, true); look(); }, Qt::QueuedConnection);
+    });
+}
+void Store::surface(const QVariantMap &disk) {
+    begin("surface", disk["path"].toString(), "", [this, gone = m_gone, d = chosen(disk)](std::atomic<bool> &stop, const auto &said) {
+        QString error;
+        const int fd = opened(d.path, "r", &error, false);
+        if (fd < 0) return error;
+        const Surface s = readAll(of(fd), d.size, said, stop);
+        ::close(fd);
+        QMetaObject::invokeMethod(qApp, [this, gone, s] { if (!*gone) emit told(s.text, s.bad > 0); }, Qt::QueuedConnection);
+        return s.bad > 0 ? s.text : QString();
+    });
+}
+void Store::capacity(const QVariantMap &disk, bool whole) {
+    begin("capacity", disk["path"].toString(), "It is as big as it says, and gave back everything. It is empty now: format it to use it.", [d = chosen(disk), r = rights(), whole](std::atomic<bool> &stop, const auto &told) {
+        Disk is;
+        if (const QString e = take(d, r, 0, &is); !e.isEmpty()) return e;
+        QString error;
+        const int fd = opened(d.path, "rw", &error);
+        if (fd < 0) return error;
+        error = tryAll(of(fd), is.size, whole, told, stop);
+        ::close(fd);
+        const QVariantMap none;
+        call(object(d.path), "Block", "Format", {QString("empty"), none}, 300);          // no half table of before left there
+        settled(d.path);
+        return error;
+    });
 }
 void Store::write(const QVariantMap &disk, const QString &image) {
-    begin("write", disk["path"].toString(), "Written, read back and the same: “" + QFileInfo(image).fileName() + "” is in it", [d = chosen(disk), kept = m_kept, image](std::atomic<bool> &stop, const auto &told) { return writeDisk(d, kept, image, told, stop); });
+    begin("write", disk["path"].toString(), "Written, read back and the same: “" + QFileInfo(image).fileName() + "” is in it", [d = chosen(disk), r = rights(), image](std::atomic<bool> &stop, const auto &told) { return writeDisk(d, r, image, told, stop); });
 }
 void Store::saveTo(const QVariantMap &disk, const QString &image) {
     begin("save", disk["path"].toString(), "Saved in “" + QFileInfo(image).fileName() + "”", [d = chosen(disk), image](std::atomic<bool> &stop, const auto &told) {
         QString error;
-        const QVariantMap options{{"flags", int(O_CLOEXEC)}};          // only read: it may be in use
-        const QDBusMessage r = call(object(d.path), "Block", "OpenDevice", {QString("r"), options});
-        if (error = why(r); !error.isEmpty()) return error;
-        const auto fd = r.arguments().value(0).value<QDBusUnixFileDescriptor>();
-        return fd.isValid() ? saveImage(fd.fileDescriptor(), d.size, image, told, stop).error : QString("It could not be opened");
+        const int fd = opened(d.path, "r", &error, false);          // only read: it may be in use
+        if (fd < 0) return error;
+        const Written w = saveImage(fd, d.size, image, told, stop);
+        ::close(fd);
+        return w.error;
     });
 }
 void Store::measure(const QString &path, const QString &folder) {
@@ -244,7 +246,7 @@ QVariantMap Store::about(const QString &image) const {
     const QFileInfo f(image);
     return {{"name", f.fileName()}, {"path", image}, {"size", double(f.size())}, {"plain", plainSize(image)}, {"packed", packed(image)}, {"warn", kindOf(image)}, {"promised", !promised(image).isEmpty()}};
 }
-QString Store::room(const QStringList &mounts) const {
+QString Store::folder(const QStringList &mounts) const {
     const QString home = QDir::homePath();
     for (const QString &m : mounts) {
         if (m == "/" || m == "/home") { const QString c = home + "/.cache"; if (QFileInfo(c).isWritable()) return c; }

@@ -139,6 +139,25 @@ void Programs::read(const QStringList &dirs) {
         if (f.size() < 1 << 20 && file.open(QIODevice::ReadOnly)) add(f.completeBaseName(), file.readAll());
     }
 }
+QString acf(const QByteArray &text, const QString &key) {
+    static const QRegularExpression pair("^\\s*\"([^\"]+)\"\\s+\"((?:[^\"\\\\]|\\\\.)*)\"", QRegularExpression::MultilineOption);
+    for (const auto &m : pair.globalMatch(QString::fromUtf8(text))) if (m.captured(1) == key) return m.captured(2).replace("\\\\", "\\").replace("\\\"", "\"");
+    return {};
+}
+void Programs::games(const QString &steam) {
+    QStringList places{steam};
+    QFile libraries(steam + "/steamapps/libraryfolders.vdf");
+    if (libraries.open(QIODevice::ReadOnly)) for (const QByteArray &l : libraries.readAll().split('\n')) if (const QString p = acf(l, "path"); !p.isEmpty() && !places.contains(p)) places << p;
+    for (const QString &p : std::as_const(places)) for (const QFileInfo &f : QDir(p + "/steamapps").entryInfoList({"appmanifest_*.acf"}, QDir::Files)) {
+        QFile file(f.filePath());
+        if (!file.open(QIODevice::ReadOnly)) continue;
+        const QByteArray text = file.read(1 << 16);
+        const QString id = acf(text, "appid"), name = acf(text, "name");
+        if (id.isEmpty() || name.isEmpty()) continue;
+        const QString own = "steam_icon_" + id;
+        m_all["steam-app" + id] = {name, picture(own).isEmpty() ? QString("steam") : own};
+    }
+}
 Program Programs::of(const QString &id) const { return m_all.contains(id) ? m_all[id] : m_runs.value(id); }
 QString Programs::picture(const QString &icon) {
     if (icon.isEmpty()) return {};
