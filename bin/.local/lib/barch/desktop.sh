@@ -32,12 +32,13 @@ cmd_notify() {
 }
 
 cmd_theme() {
-  local text='"appearance: \(.appearance) (now \(.mode), palette \(.flavor); dark \(.dark), light \(.light))"'
+  local text='"appearance: \(.appearance) (now \(.mode), palette \(.flavor); dark \(.dark), light \(.light))\(if .room.level then "; room \(.room.mode), light \(.room.level)" elif .room.reason then "; \(.room.reason)" else "" end)"'
   case ${1:-} in
     dark | light)
       if [[ -n ${2:-} ]]; then ipc theme flavor "$1" "$2"; ipc theme status
       else ipc theme mode "$1"; ipc theme status; fi ;;
-    auto) ipc theme mode "$1"; ipc theme status ;;
+    auto | room) ipc theme mode "$1"; ipc theme status ;;
+    look) ipc theme look; show "$OUT" 'if .reading then "reading the room" else "not on Room Light" end'; return ;;
     status) ipc theme status ;;
     palettes)
       ipc theme palettes
@@ -52,7 +53,7 @@ cmd_theme() {
     export)
       [[ -n ${2:-} ]] || usage_error "theme export <palette>"
       ipc theme get "$2"; show "$OUT" '.palette'; return ;;
-    *) usage_error "theme light|dark|auto|status | theme dark|light <palette> | theme palettes | theme edit [<palette>] | theme from-image <image> | theme delete|export <palette>" ;;
+    *) usage_error "theme light|dark|auto|room|look|status | theme dark|light <palette> | theme palettes | theme edit [<palette>] | theme from-image <image> | theme delete|export <palette>" ;;
   esac
   show "$OUT" "$text"
 }
@@ -198,7 +199,16 @@ cmd_gamepad() {
   show "$OUT" "$text"
 }
 
-# iphone status|reconnect|open: the iPhone through BlueFerry (the bar's phone icon)
+# spotify status|connect <client id>|seek <s>: its Web API, for the media panel's cover and seeking (agent/spotify.py)
+cmd_spotify() {
+  case ${1:-status} in
+    status | connect | seek) python3 "$REPO/agent/spotify.py" "${@:-status}" ;;
+    *) usage_error "spotify [status]|connect <client id>|seek <seconds>" ;;
+  esac
+}
+
+# iphone status|reconnect|sound|open: the iPhone through BlueFerry (the bar's phone icon)
+# phone info|see|trust: what the phone connected here tells, iPhone or Android (agent/phone.py; BArch Control's System > Phone)
 cmd_iphone() {
   local text='if (.connected or .usb) | not then "iPhone not connected" + (if .service then "" else " (BlueFerry is not running)" end)
               else "battery\t\(if .battery < 0 then "?" else "\(.battery)%" end)\(if .charging then ", charging" else "" end)",
@@ -208,8 +218,18 @@ cmd_iphone() {
   case ${1:-status} in
     status) ipc iphone status ;;
     reconnect) ipc iphone reconnect ;;
+    sound) ipc iphone sound "${2:-toggle}" ;;
+    see) control_open system/phone; return ;;
+    info)
+      # the numbers only with --show: a terminal keeps what it wrote
+      OUT=$(python3 "$REPO/agent/phone.py" info) || die 1 "the phone could not be read"
+      show "$OUT" "$([[ ${2:-} == --show ]] && echo true || echo false)"' as $all |
+        if .phones == [] then "no phone connected" else .phones[] | "\(.name)", (.rows[] | "  \(.label)\t\(if .value == null then "(\(.why))"
+           elif .private and ($all | not) then "hidden (--show)" else .value end)") end'
+      return ;;
+    trust) OUT=$(python3 "$REPO/agent/phone.py" trust) || true; show "$OUT" '.text'; return ;;
     open) need blueferry-quickshell; uwsm app -- blueferry-quickshell >/dev/null 2>&1 & return 0 ;;
-    *) usage_error "iphone [status]|reconnect|open" ;;
+    *) usage_error "iphone [status]|reconnect|sound [pc|phone|toggle]|open | phone info [--show]|see|trust" ;;
   esac
   show "$OUT" "$text"
 }

@@ -10,8 +10,9 @@ Desktop (through the bar):
   notify <title> [body] [--critical|--low] [--app NAME] [--action LABEL=COMMAND]...
                               notification through the bar's own server; each --action is a
                               button that runs COMMAND (sh -c)
-  theme light|dark|auto|status
-                              appearance (Auto follows the theme-auto schedule)
+  theme light|dark|auto|room|status
+                              appearance (auto follows the theme-auto schedule, room the light the webcam sees)
+  theme look                  on room: read the light now instead of at the next five minutes
   theme dark <palette>, theme light <palette>, theme palettes
                               the palette pinned to each mode (everything generated follows it)
   theme edit [<palette>]      the palette editor (quickshell/palette): ten tones with live
@@ -101,9 +102,12 @@ Desktop (through the bar):
   gamepad [status]|rumble [addr]|disconnect [addr]
                               Bluetooth gamepads (the bar's controller icon): battery, vibrate one
                               to tell which it is, disconnect it
-  iphone [status]|reconnect|open
+  iphone [status]|reconnect|sound [pc|phone|toggle]|open
+  spotify [status]|connect <client id>|seek <seconds>
                               the iPhone through BlueFerry (the bar's phone icon): battery, what is
                               connected, where its sound plays; open: the messages window
+  phone info [--show]|see|trust   what the phone here tells, iPhone or Android (serial, IMEI, storage, battery health... on the
+                              cable); see: its page in BArch Control; trust: the iPhone asks about this PC
   health [--refresh]          system health summary (.pacnew, failed services, TPM, cleanup)
   health dismiss check|backup|cleanup   hide that alert until it happens again (cleanup: skip this month)
   tray [list] | order <key>... | reset | arrange [on|off]   the right island's icons (tray apps and widgets) in
@@ -310,6 +314,7 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
   drop setup                  the page link (QR code) and the share sheet Shortcut, with the URL and token
   drop open                   the folder they land in
   whatsapp [show]             WhatsApp in a Brave Origin window, resident in the tray (barch-whatsapp.service)
+  whatsapp <link>             open the conversation of a wa.me, api.whatsapp.com or whatsapp:// link there
   whatsapp hide|toggle|status|quit   quit = close it until the next login or \`barch whatsapp\`
 
 Agent:

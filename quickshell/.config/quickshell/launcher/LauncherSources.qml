@@ -273,6 +273,7 @@ Scope {
         { title: "Light Mode", glyph: 0xF05A8, keywords: "theme appearance",   cmd: ["qs", "ipc", "call", "theme", "mode", "light"] },
         { title: "Dark Mode",  glyph: 0xF0594, keywords: "theme appearance",   cmd: ["qs", "ipc", "call", "theme", "mode", "dark"] },
         { title: "Auto Theme", glyph: 0xF050E, keywords: "schedule appearance light dark mode", cmd: ["qs", "ipc", "call", "theme", "mode", "auto"] },
+        { title: "Room Light Theme", glyph: 0xF05A0, keywords: "webcam camera auto appearance light dark mode", cmd: ["qs", "ipc", "call", "theme", "mode", "room"] },
         { title: "Palette Editor", alias: "palette", sub: "New palettes, from an image, live preview", glyph: 0xF03D8, keywords: "theme colors palette editor create", cmd: ["barch", "theme", "edit"] },
         { title: "Hyprland Settings", alias: "hypr", sub: "Every option, monitors, binds, rules, animations", glyph: 0xF1B9A, keywords: "hyprland settings config options monitors binds rules animations", cmd: ["barch", "hypr"] },
         { title: "BArch Control", alias: "control", sub: "Everything in one window: system, Hyprland, machine, look, packages, backup, NAS, torrents, music, video, books", glyph: 0xF0493, keywords: "barch control lights rgb luzes cores fans dashboard godlike screen tela mouse binds botões keyboard teclado psu theme wallpaper", cmd: ["barch", "control"] },

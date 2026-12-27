@@ -10,7 +10,8 @@ marked with its system) and **Windows × Linux** (one game's sessions put togeth
 - **What it ran on:** Windows' build or Linux's kernel (`uname -r`), NVIDIA driver, Proton, the game's version, the window's size,
   refresh rate, HDR.
 - **Each second:** frames and the longest one; the game's processor use (in cores) and memory; the whole processor and its busiest
-  core; the graphics card's use, clock, power, temperature and memory.
+  core; the graphics card's use, clock, power, temperature and memory. On Linux the recorder reads only the game's own side: the
+  machine's is what `barch-sensors` tells everyone ([monitor.md](monitor.md#one-reader-for-all)), kept from the start of the session to its end.
 - **Each minute:** how many frames took how long, in bins 1% wide. The averages and the 1% and 0.1% lows come from them, over one
   session or over many. The frames themselves are not kept.
 

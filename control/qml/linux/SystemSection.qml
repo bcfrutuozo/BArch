@@ -31,13 +31,14 @@ ColumnLayout {
         Loader {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: section.page === "gpu" ? gpuC : section.page === "ups" ? upsC : section.page === "services" ? servicesC : section.page === "timers" ? timersC : section.page === "failures" ? failuresC : section.page === "agent" ? agentC : section.page === "automation" ? automationC : section.page === "history" ? historyC : section.page === "snapshots" ? snapshotsC : section.page === "journal" ? journalC : overviewC
+            sourceComponent: section.page === "gpu" ? gpuC : section.page === "ups" ? upsC : section.page === "phone" ? phoneC : section.page === "services" ? servicesC : section.page === "timers" ? timersC : section.page === "failures" ? failuresC : section.page === "agent" ? agentC : section.page === "automation" ? automationC : section.page === "history" ? historyC : section.page === "snapshots" ? snapshotsC : section.page === "journal" ? journalC : overviewC
         }
         LogPanel { Layout.rightMargin: 12; Layout.bottomMargin: 12 }
     }
     Component { id: overviewC; OverviewPage { onGo: p => section.navigate(p) } }
     Component { id: gpuC; GpuPage {} }
     Component { id: upsC; UpsPage {} }
+    Component { id: phoneC; PhonePage {} }
     Component { id: servicesC; ServicesPage {} }
     Component { id: timersC; TimersPage {} }
     Component { id: failuresC; FailuresPage {} }

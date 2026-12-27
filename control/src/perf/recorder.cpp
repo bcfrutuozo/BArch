@@ -80,6 +80,7 @@ void Recorder::look() {
     m_about = {};
     Load first;
     m_game->read(first);          // the use is counted from here
+    if (m_card) m_card(first);          // it begins to listen
     m_timer->start();
 }
 

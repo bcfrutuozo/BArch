@@ -132,6 +132,8 @@ int main(int argc, char **argv) {
     check("told and heard", heard.size() == 4 && fill(&heard, now(four, 5, "")) && heard[2].value == 8e9 && heard[2].high == 64e9 && std::isnan(heard[0].high) && heard[1].metric == "cpu.temp" && !fill(&heard, now({four[0]}, 5, "")));
     const QJsonObject few = basic(four, "", 5);
     check("the bar's few", few["cpu"].toDouble() == 10 && few["cpu_temp"].toDouble() == 50 && few["mem_all"].toDouble() == 64e9 && few["rx"].toDouble() == 100 && few["link"].toDouble() == 1000 && !few.contains("gpu"));
+    const QJsonObject busiest = basic({{"Processor", "All of it", "load", 10, NAN, "cpu.pct"}, {"Processor", "Busiest thread", "load", 90, NAN, {}}}, "", 5);
+    check("the busiest is not the whole", busiest["cpu"].toDouble() == 10 && busiest["cpu_top"].toDouble() == 90);
     Past past;
     for (int i = 0; i < 100; ++i) remember(&past, four, i, 50, 5);
     check("kept, five seconds apart and no older than asked", past.size() == 4 && past["Processor/All of it/load"].size() == 20);

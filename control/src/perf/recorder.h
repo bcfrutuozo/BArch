@@ -22,7 +22,7 @@ bool wanted(const QString &exe, const QString &path, bool looksLikeGame);
 class Recorder : public QObject {
     Q_OBJECT
 public:
-    // card: the graphics card's use from whoever reads it already (barch-sensors); false, and it is asked here
+    // card: the use of the whole machine from whoever reads it already (barch-sensors); false, and the graphics card is asked here
     explicit Recorder(std::function<std::unique_ptr<Machine>(std::function<void()>)> machine = Machine::make, std::function<bool(Load &)> card = {}) : m_make(std::move(machine)), m_card(std::move(card)) {}
     ~Recorder() override;
 

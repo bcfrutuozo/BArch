@@ -2,4 +2,5 @@ singleton Theme Theme.qml
 singleton Popups Popups.qml
 PanelAnim 1.0 PanelAnim.qml
 BatteryIcon 1.0 BatteryIcon.qml
+PhoneIcon 1.0 PhoneIcon.qml
 singleton AppIcons AppIcons.qml

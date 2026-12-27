@@ -3,6 +3,7 @@ acpica
 adw-gtk-theme
 alsa-utils
 amd-ucode
+android-tools
 apcupsd
 archiso
 aspnet-runtime

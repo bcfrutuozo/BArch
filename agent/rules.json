@@ -734,6 +734,17 @@
         "barch notify 'WoW: the week ends soon' {text} --app 'BArch Armory' --action 'Open=barch armory raid/mine'"
       ],
       "cooldown": "1d"
+    },
+    {
+      "id": "room-light",
+      "description": "Room Light: look at the room again after an unlock",
+      "when": {
+        "event": "session.unlocked"
+      },
+      "do": [
+        "barch theme look"
+      ],
+      "cooldown": "30s"
     }
   ],
   "calendar_before_s": 600,

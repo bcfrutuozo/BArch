@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """barch-whatsapp: WhatsApp Web in a Brave Origin app window, resident in the tray like the Windows app.
 
-The window belongs to Brave (the normal profile, so links open in the browser and the login is backed up
-with it). This daemon only looks after it: a StatusNotifierItem in the bar (click shows or hides, right
+The window belongs to a Brave Origin of its own (whatsapp_page.py: another data folder, so the browser never brings it
+back with its session; the pictures it kept are thrown away at each start; links go to the browser). This daemon
+looks after it: a StatusNotifierItem in the bar (click shows or hides, right
 click has the menu, another icon with new messages), hiding = Hyprland's special:minimized workspace,
 and a window closed for real is opened again, hidden, because a closed page receives no messages.
 New messages come from the notification server (notifications/Notifs.qml calls Message): logged in, the
@@ -15,15 +16,18 @@ which Super+C (conf/binds.lua) and the bar's minimized list (minimize/Minimized.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
 
 import gi
 gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib  # noqa: E402
+from gi.repository import Gio, GLib, GLibUnix  # noqa: E402
 
-URL = "https://web.whatsapp.com/"
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))        # python -I leaves the script's folder out
+import whatsapp_page  # noqa: E402
+
 CLASS = re.compile(r"web\.whatsapp\.com")
 HIDDEN = "special:minimized"
 TAG = "whatsapp"
@@ -68,6 +72,7 @@ XML = f"""<node>
  </interface>
  <interface name="{NAME}">
   <method name="Show"/><method name="Hide"/><method name="Toggle"/><method name="Quit"/><method name="Message"/>
+  <method name="Open"><arg type="s" direction="in"/></method>
   <method name="Status"><arg type="s" direction="out"/></method>
  </interface>
 </node>"""
@@ -101,6 +106,11 @@ def dispatch(lua):
         log(f"dispatch {lua}: {out}")
 
 
+def open_link(url):
+    subprocess.Popen(["uwsm", "app", "--", "xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 class App:
     def __init__(self, bus, loop):
         self.bus, self.loop = bus, loop
@@ -113,6 +123,8 @@ class App:
         self.retry = 0              # quick deaths in a row
         self.quitting = False
         self.exit = 0
+        self.page = whatsapp_page.Page(log, self.link)
+        self.waited = 0             # seconds waiting for the last instance to end
 
     # ---------- window ----------
     def window(self):
@@ -128,14 +140,33 @@ class App:
     def launch(self):
         self.launching = 0
         # one request at a time: a second window logs the first one out (WhatsApp allows a single page)
-        if not self.addr and time.monotonic() - self.asked >= LAUNCH_WAIT:
-            self.asked = time.monotonic()
-            log("opening the window")
-            # its own scope, not this service: stopping the daemon must not take the browser with it
-            subprocess.Popen(["uwsm", "app", "-a", "brave-origin", "--", "brave-origin", f"--app={URL}"],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
+        if self.addr or time.monotonic() - self.asked < LAUNCH_WAIT:
+            return GLib.SOURCE_REMOVE
+        self.page.close()
+        pid = whatsapp_page.running()
+        if pid:                                 # still closing: a start now would only hand over to it
+            self.waited += 1
+            if self.waited == 10:
+                log(f"the last instance ({pid}) did not end by itself")
+                os.kill(pid, signal.SIGTERM)
+            self.launch_in(1)
+            return GLib.SOURCE_REMOVE
+        self.waited = 0
+        self.asked = time.monotonic()
+        log("opening the window")
+        self.page.start()
         return GLib.SOURCE_REMOVE
+
+    def ours(self, addr):
+        """Whether a WhatsApp window is of our instance. One of the normal browser (its session from before the split)
+        is closed: WhatsApp allows a single page."""
+        w = next((c for c in hypr_json("clients") or [] if c["address"] == addr), None)
+        if w and whatsapp_page.owner(w["pid"]):
+            return True
+        if w:
+            log("closing a WhatsApp window of the normal browser")
+            dispatch(f'hl.dsp.window.close({{ window = "address:{addr}" }})')
+        return False
 
     def launch_in(self, seconds):
         if self.launching:
@@ -153,6 +184,22 @@ class App:
             ws = (hypr_json("activeworkspace") or {}).get("name", "1")
             dispatch(f'hl.dsp.window.move({{ workspace = "{ws}", window = "address:{addr}" }})')
         dispatch(f'hl.dsp.focus({{ window = "address:{addr}" }})')
+
+    def link(self, url):
+        """A link clicked in a conversation: another conversation stays here, the rest is for the browser."""
+        inside = whatsapp_page.into(url)
+        if inside:
+            self.page.goto(inside)
+        else:
+            open_link(url)
+
+    def open(self, url):
+        inside = whatsapp_page.into(url)
+        if inside:
+            self.page.goto(inside)
+        else:
+            log("not a conversation or an invitation: only shown")
+        self.show()
 
     def hide(self):
         if self.addr:
@@ -194,7 +241,7 @@ class App:
         name, _, data = line.partition(">>")
         if name == "openwindow":
             addr, _, cls = (data.split(",", 3) + ["", ""])[:3]
-            if not CLASS.search(cls):
+            if not CLASS.search(cls) or not self.ours("0x" + addr):
                 return
             if self.addr:                       # a second one (a call): the rule hid it too
                 self.show("0x" + addr)
@@ -215,13 +262,12 @@ class App:
         elif name == "closewindow" and "0x" + data == self.addr:
             self.addr = None
             self.set_unread(0)
+            self.page.close()
             if self.quitting:
                 self.loop.quit()
                 return
             self.retry = self.retry + 1 if time.monotonic() - self.opened < 30 else 0
-            # with Brave gone too it may be restarting (its update button): let it restore its windows first
-            brave = subprocess.run(["pgrep", "-f", "^/opt/brave-origin-bin/"], stdout=subprocess.DEVNULL).returncode == 0
-            self.launch_in(min(300, (1 if brave or self.want_show else 20) * 2 ** self.retry))
+            self.launch_in(min(300, 2 ** self.retry))
 
     # ---------- tray ----------
     def set_unread(self, n):
@@ -273,6 +319,8 @@ class App:
                 reply = GLib.Variant("(aiai)", ([], []))
         elif method == "Status":
             reply = GLib.Variant("(s)", (json.dumps(self.status()),))
+        elif method == "Open":
+            GLib.idle_add(lambda: (self.open(a[0]), GLib.SOURCE_REMOVE)[1])
         else:
             {"Activate": self.toggle, "Toggle": self.toggle, "Show": self.show, "Hide": self.hide,
              "Quit": self.quit, "Message": self.message}.get(method, lambda: None)()
@@ -312,11 +360,9 @@ class App:
         # the bar is the watcher: registered again each time it restarts
         Gio.bus_watch_name_on_connection(self.bus, WATCHER, Gio.BusNameWatcherFlags.NONE, self.register, None)
         for c in hypr_json("clients") or []:
-            if CLASS.search(c["class"]):        # the daemon restarted, the window stayed
-                self.adopt(c["address"])
-                break
-        else:
-            self.launch_in(0)
+            if CLASS.search(c["class"]):        # ours, from a daemon that died, is ending: launch() waits for it
+                self.ours(c["address"])
+        self.launch_in(0)
 
 
 def main():
@@ -326,7 +372,9 @@ def main():
     # the name last: whoever waits for it (barch whatsapp) finds everything answering
     Gio.bus_own_name_on_connection(app.bus, NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None,
                                    lambda *_: app.lost("already running"))
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     loop.run()
+    app.page.close()
     sys.exit(app.exit)
 
 

@@ -23,6 +23,8 @@
 .config/Nextcloud
 .config/obs-studio/basic
 .config/BraveSoftware
+# WhatsApp's own Brave (the login; its cache is excluded)
+.local/share/barch/whatsapp
 .mullvad
 .parsec
 .local/share/Steam/userdata

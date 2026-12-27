@@ -1,0 +1,9 @@
+[Unit]
+Description=BArch: the iPhone's sound on this machine's output (started by the bar's iPhone button)
+After=pipewire.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.config/quickshell/iphone/sound.sh
+Restart=on-failure
+RestartSec=2

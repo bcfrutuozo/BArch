@@ -374,7 +374,7 @@ Item {
                     font.bold: true
                 }
 
-                // --- aparência: Light / Dark / Auto ---
+                // --- aparência: Light / Dark / Auto / Room Light ---
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
@@ -384,7 +384,8 @@ Item {
                             { key: "light", icon: 0xF0599, label: "Light", sub: Theme.flavorLabel(Theme.lightFlavor) },   // weather_sunny
                             { key: "dark",  icon: 0xF0F65, label: "Dark",  sub: Theme.flavorLabel(Theme.darkFlavor) },     // moon_waning_crescent
                             { key: "auto",  icon: 0xF1A78, label: "Auto",                                         // sun_clock_outline
-                              sub: root.pad(Theme.dayStart) + " – " + root.pad(Theme.nightStart) }
+                              sub: root.pad(Theme.dayStart) + " – " + root.pad(Theme.nightStart) },
+                            { key: "room",  icon: 0xF05A0, label: "Room Light", sub: Theme.roomText }                      // webcam
                         ]
 
                         Rectangle {
@@ -394,7 +395,7 @@ Item {
                                 || (Theme.appearance === "" && modelData.key === Theme.currentMode)
 
                             Layout.fillWidth: true
-                            Layout.preferredWidth: 1          // as três com a mesma largura
+                            Layout.preferredWidth: 1          // as quatro com a mesma largura
                             implicitHeight: 64
                             radius: Theme.cardRadius
                             color: segMouse.containsMouse ? Theme.hover : "transparent"

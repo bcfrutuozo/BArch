@@ -10,14 +10,22 @@ Row {
     id: root
 
     property string glyph: ""
+    property string phone: ""               // "ios" or "android": the phone with that mark, instead of a glyph
     property int level: -1                  // -1 = not known: the bar's plain color
     property bool charging: false
     property color tint: Theme.batteryColor(level)
 
     spacing: 1
 
+    PhoneIcon {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.phone !== ""
+        os: root.phone
+        tint: root.tint
+    }
     Text {
         anchors.verticalCenter: parent.verticalCenter
+        visible: root.phone === ""
         text: root.glyph
         color: root.tint
         font.family: Theme.font

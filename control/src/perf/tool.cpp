@@ -3,6 +3,9 @@
 //     barch-perf [seconds [pid program.exe]]
 // On Windows it needs an Administrator's terminal, and barch-lightsd not recording meanwhile.
 #include "recorder.h"
+#ifdef __linux__
+#include "listen_linux.h"
+#endif
 
 #include <QCoreApplication>
 #include <QTimer>
@@ -24,12 +27,16 @@ private:
 };
 
 int main(int argc, char *argv[]) {
+    std::function<bool(perf::Load &)> card;
+#ifdef __linux__
+    card = perf::listen();
+#endif
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     perf::Recorder r([&](std::function<void()> changed) -> std::unique_ptr<perf::Machine> {
         if (args.size() > 3) return std::make_unique<Pinned>(std::move(changed), args[2].toLongLong(), args[3]);
         return perf::Machine::make(std::move(changed));
-    });
+    }, card);
     QObject::connect(&r, &perf::Recorder::recording, [](const QString &file) { std::printf("%s\n", qPrintable(file)); std::fflush(stdout); });
     r.start();
     std::printf("recording to %s\n", qPrintable(perf::folder()));

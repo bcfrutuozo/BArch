@@ -122,6 +122,7 @@ case $cmd in
   vpn) cmd_vpn "$@" ;;
   gamepad | pad) cmd_gamepad "$@" ;;
   iphone | phone) cmd_iphone "$@" ;;
+  spotify) cmd_spotify "$@" ;;
   music) cmd_music "$@" ;;
   player) cmd_player "$@" ;;
   books) cmd_books "$@" ;;

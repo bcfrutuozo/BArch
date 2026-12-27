@@ -52,6 +52,8 @@ signals:
 
 private:
     void paintMachine(const effect::Look &look, bool full);
+    void heard(bool answered);          // the keyboard, to a frame
+    int m_silent = 0;                   // frames in a row it did not answer
     bool m_gpuWarned = false, m_dimmsWarned = false;          // said once: the buses do not change
     mousestate::State m_mouseState;                           // the last written to mouse.json
     std::unique_ptr<SysLoad> m_load;                          // made in this thread, on the first feed

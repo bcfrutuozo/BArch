@@ -10,13 +10,20 @@ static int failures = 0;
 
 struct Fake : hid::Device {
     std::vector<nzxt::Report> sent;
-    int drained = 0;
+    int drained = 0, reads = 0;
+    std::vector<std::vector<uint8_t>> says;          // what it answers, in turn
     void write(std::span<const uint8_t, hid::kReport> r) override {
         nzxt::Report c;
         std::copy(r.begin(), r.end(), c.begin());
         sent.push_back(c);
     }
-    std::optional<std::vector<uint8_t>> read(int) override { return std::nullopt; }
+    std::optional<std::vector<uint8_t>> read(int) override {
+        reads++;
+        if (says.empty()) return std::nullopt;
+        auto a = says.front();
+        says.erase(says.begin());
+        return a;
+    }
     void drain() override { drained++; }
     std::vector<uint8_t> feature(std::span<const uint8_t, hid::kReport>) override { return {}; }
 };
@@ -45,12 +52,17 @@ int main() {
     }
     {   // every key in one color: the frame the keyboard took
         Fake f;
-        nzxt::paint(f, {1, 2, 3});
+        CHECK(!nzxt::paint(f, {1, 2, 3}));          // it says nothing: stuck
         CHECK(f.sent.size() == 1 && f.drained == 1);
         const auto &r = f.sent[0];
         CHECK(r[0] == 0x43 && r[1] == 0x97 && r[2] == 0 && r[3] == 0x10 && r[4] == 0x01);
         for (int i = 5; i < 23; i++) CHECK(r[i] == 0xFF);
         CHECK(r[23] == 1 && r[24] == 2 && r[25] == 3 && r[26] == 0 && r[63] == 0);
+    }
+    {   // the echo and the "done" are both taken, and nothing is waited for after them
+        Fake f;
+        f.says = {{0x43, 0xE5, 0, 0x10, 1}, {0x43, 0x81, 0, 1, 1}, {0x43, 0, 0, 0}};
+        CHECK(nzxt::paint(f, {1, 2, 3}) && f.reads == 2);
     }
     std::printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;

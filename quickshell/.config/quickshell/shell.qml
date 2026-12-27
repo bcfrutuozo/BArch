@@ -399,6 +399,7 @@ ShellRoot {
         // its title takes only the room between the left islands and the right one
         MediaWidget {
           id: media
+          iphone: iphoneItem
           maxTitleWidth: Math.max(0, Math.min(260, rightIsland.x - Theme.gap - (leftRow.x + bar.leftMinWidth + Theme.gap)
                                                    - bar.clockFixedWidth))
         }
@@ -463,7 +464,9 @@ ShellRoot {
           // the Corsair Scimitar's battery (agent/mouse.py): only while the mouse answers
           MouseWidget { objectName: "mouse" }
           // the iPhone (BlueFerry): battery and what is connected, only while it is around
-          IPhoneWidget { objectName: "iphone" }
+          IPhoneWidget { id: iphoneItem; objectName: "iphone"; others: phonesItem }
+          // any other phone, an icon each, and which one plays on this PC
+          OtherPhones { id: phonesItem; objectName: "phones"; iphone: iphoneItem }
           // the UPS (agent/ups.py): charge, on mains or on battery, asks for a new battery
           UpsWidget { objectName: "ups" }
 

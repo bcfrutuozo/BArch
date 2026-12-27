@@ -1,4 +1,4 @@
-// Pairing an iPhone from the Bluetooth panel. A phone needs more than BlueZ's own pairing (two keys, classic and LE, the
+// Pairing an iPhone (never an Android: BlueFerry would leave the iPhone for it) from the Bluetooth panel. A phone needs more than BlueZ's own pairing (two keys, classic and LE, the
 // messages' and the notifications' services, BlueFerry's daemon told which phone it is), so the click on it runs
 // BlueFerry's helper, without its window: `blueferry pairing-complete`, one JSON event a line, answered on stdin.
 // It is the part of the panel that shows the code to confirm and what to turn on on the phone.
@@ -13,6 +13,7 @@ ColumnLayout {
     id: root
 
     property string phoneName: ""
+    property string address: ""              // the phone it is about
     property string code: ""                 // waiting for "is it the same on the phone?"
     property string message: ""
     property bool failed: false
@@ -25,6 +26,7 @@ ColumnLayout {
     function pair(device, adapterName) {
         if (busy) return
         phoneName = device.name
+        address = device.address
         code = ""
         failed = false
         message = "Pairing with " + device.name + "… keep it unlocked, on its Bluetooth settings."

@@ -29,6 +29,9 @@ bool allowed(const Report &r);
 void send(hid::Device &dev, const Report &r);
 
 std::unique_ptr<hid::Device> open();      // nullptr: not plugged in
-void paint(hid::Device &dev, Rgb c);      // every key; it answers, unasked for, and nothing waits for it
+// every key. It answers each frame with an echo and then a "done", in about 2 ms (up to 40 when frames pile up), and both are
+// taken before the device is closed. false: it said nothing, which is its lights stuck (2026-12-27: the keys worked, every
+// frame was accepted and none shown) until it is unplugged
+bool paint(hid::Device &dev, Rgb c);
 
 }  // namespace nzxt

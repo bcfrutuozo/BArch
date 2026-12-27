@@ -3,9 +3,12 @@
 // On a USB cable to this PC the phone tells its battery and whether it charges (libimobiledevice, once trusted), Bluetooth or not.
 // Click: the panel (battery, what is connected, the messages window, reconnect). The notifications
 // themselves reach the bar's own server, which shows them under the app's name (notifications/Notifs.qml).
-// The phone's sound stays on the phone: BlueFerry puts it back only once everything is connected, so
-// this does it when the stream opens here without having been asked for (`blueferry audio pc` asks).
-// IPC "iphone" (barch iphone): status, reconnect.
+// The phone's sound stays on the phone until asked for (setSound(): here, in the media panel, `barch iphone sound pc`), and
+// again once it leaves or this session ends: nothing brings it here by itself, whatever BlueFerry remembers.
+// While it is here barch-iphone-sound.service (sound.sh) plays it on the default output.
+// Any other phone has an icon of its own (OtherPhones.qml).
+// See phone: BArch Control's page of everything the phone tells (center/PhonePage.qml).
+// IPC "iphone" (barch iphone): status, reconnect, sound.
 
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -29,6 +32,10 @@ Item {
     property var info: ({})                 // BlueFerry's GetStatus ({} = the service is not there)
     readonly property bool connected: info.bredr === true || info.le === true
     property var usb: null                  // { level, charging, full } while it is on a cable to this PC
+    readonly property bool iphone: connected || usb !== null
+    property var others: null               // OtherPhones: knows this one's name and address, and holds the choice of the sound
+    readonly property string address: others && others.ferry ? others.ferry.address : ""
+    readonly property string phoneName: others && others.ferry ? others.ferry.name : usb && usb.name ? usb.name : "iPhone"
     readonly property int level: usb ? usb.level
         : connected && typeof info.phone_battery_level === "number" ? info.phone_battery_level : -1
     readonly property bool low: level >= 0 && level <= lowLevel
@@ -38,7 +45,7 @@ Item {
 
     implicitWidth: pill.implicitWidth
     implicitHeight: pill.implicitHeight
-    visible: connected || usb !== null
+    visible: iphone
 
     function status() {
         return { ok: true, service: info.daemon === true, connected: connected, battery: level, charging: charging, usb: usb !== null, messages: messages,
@@ -81,7 +88,7 @@ Item {
         id: usbAsk
         running: true
         // validate first: a phone this PC was never trusted by would be asked for trust again and again
-        command: ["sh", "-c", 'idevicepair validate >/dev/null 2>&1 && exec ideviceinfo -q com.apple.mobile.battery']
+        command: ["sh", "-c", 'idevicepair validate >/dev/null 2>&1 && { echo "DeviceName: $(ideviceinfo -k DeviceName)"; exec ideviceinfo -q com.apple.mobile.battery; }']
         stdout: StdioCollector {
             onStreamFinished: {
                 const v = {}
@@ -89,7 +96,7 @@ Item {
                 const level = parseInt(v.BatteryCurrentCapacity)
                 const before = root.usb
                 root.usb = isNaN(level) || v.ExternalConnected !== "true" ? null
-                    : { level: level, charging: v.BatteryIsCharging === "true", full: v.FullyCharged === "true" }
+                    : { level: level, charging: v.BatteryIsCharging === "true", full: v.FullyCharged === "true", name: v.DeviceName || "" }
                 if (!root.usb || root.usb.charging || root.usb.full) usbGuess.stop()
                 else if (!before) usbGuess.restart()
                 root.checkBattery()
@@ -102,6 +109,7 @@ Item {
         command: ["udevadm", "monitor", "--udev", "--subsystem-match=usb/usb_device"]
         stdout: SplitParser {
             onRead: line => {
+                if (root.others) root.others.soon()
                 if (line.includes(" remove ")) usbAsk.running = true
                 if (line.includes(" add ") || line.includes(" bind ")) { usbSoon.tries = 60; usbSoon.restart() }
             }
@@ -135,14 +143,44 @@ Item {
         if (root.lastLevel >= 0 && root.level !== root.lastLevel) root.rising = root.level > root.lastLevel
         root.lastLevel = root.level
         if (root.low && !root.charging && !root.warned)
-            Quickshell.execDetached(["barch", "notify", "iPhone battery at " + root.level + "%", "Time to charge it.", "--app", "iPhone"])
+            Quickshell.execDetached(["barch", "notify", root.phoneName + " battery at " + root.level + "%", "Time to charge it.", "--app", "iPhone"])
         root.warned = root.low || (root.warned && root.level < root.lowLevel + 10)
     }
 
     // ---- sound: at most once every 10 s, asked again after that while it stays here ----
     property real soundMoved: 0
+    readonly property bool chosen: others !== null && address !== "" && others.chosen === address
+    onConnectedChanged: if (!connected && chosen) others.release(address)
+    readonly property bool soundMoving: soundMove.running
+    function setSound(here) {
+        if (soundMove.running || !connected) return false
+        if (here && (!others || address === "")) return false
+        // before the phone moves, so that nothing of the song is lost; the phone that was here takes its own back
+        if (here) others.choose(address, phoneName)
+        else if (others) others.release(address)
+        soundMove.command = ["timeout", "20", "sh", "-c", soundMove.move, "sh", here ? "pc" : "phone"]
+        soundMove.running = true
+        return true
+    }
+    Process {
+        id: soundMove
+        // iOS pauses what plays when the output it plays on goes away: a song that was playing goes on
+        readonly property string move: `playing() { blueferry media status --json 2>/dev/null | grep -q '"state": "playing"'; }
+            playing && was=1
+            blueferry audio "$1" || exit 1
+            [ -n "$was" ] || exit 0
+            for i in 1 2 3 4; do sleep 0.7; playing || { blueferry media play; break; }; done; true`
+        onExited: (code, status) => {
+            if (code !== 0) {
+                Quickshell.execDetached(["barch", "notify", root.phoneName + ": the sound did not move", "It may be asleep or out of reach. Try again.", "--app", "iPhone"])
+                if (root.chosen) root.others.release(root.address)
+            }
+            ask.running = true
+        }
+    }
+
     function checkSound() {
-        if (!root.soundHere || root.info.phone_audio_preference !== "phone" || root.info.phone_audio_pending) return
+        if (!root.soundHere || root.chosen || soundMove.running || !root.others || !root.others.known || root.info.phone_audio_pending) return
         if (Date.now() - root.soundMoved < 10000) { soundAgain.restart(); return }
         root.soundMoved = Date.now()
         Quickshell.execDetached(["blueferry", "audio", "phone"])
@@ -158,6 +196,12 @@ Item {
             root.reconnect()
             return JSON.stringify(root.status())
         }
+        function sound(where: string): string {
+            const to = where === "toggle" ? (root.soundHere ? "phone" : "pc") : where
+            if (to !== "pc" && to !== "phone") return JSON.stringify({ ok: false, error: "pc, phone or toggle" })
+            if (!root.setSound(to === "pc")) return JSON.stringify({ ok: false, error: root.connected ? "it is moving already" : "the iPhone is not connected" })
+            return JSON.stringify(Object.assign(root.status(), { sound: to }))
+        }
     }
 
     component Label: Text {
@@ -169,7 +213,7 @@ Item {
     // ---- bar item ----
     BatteryIcon {
         id: pill
-        glyph: String.fromCodePoint(0xF011C)          // md-cellphone
+        phone: "ios"
         level: root.level
         charging: root.charging
     }
@@ -254,12 +298,8 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Label {
-                        text: String.fromCodePoint(0xF011C)
-                        font.pixelSize: Theme.fontSize + 8
-                        color: Theme.batteryColor(root.level)
-                    }
-                    Label { text: "iPhone"; font.bold: true; Layout.fillWidth: true }
+                    PhoneIcon { os: "ios"; size: Theme.fontSize + 13; tint: Theme.batteryColor(root.level) }
+                    Label { text: root.phoneName; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                     Label {
                         visible: root.level >= 0
                         text: root.level + "%"
@@ -283,11 +323,19 @@ Item {
                 Fact { label: "Messages"; good: root.messages; value: root.messages ? "Connected" : "Not connected" }
                 Fact { label: "App notifications"; good: root.appNotifications; value: root.appNotifications ? "Connected" : "Not connected" }
                 Fact { label: "Battery"; good: root.level >= 0; value: root.level < 0 ? "Unknown" : root.usb && root.usb.full ? "Full, on the cable" : root.charging ? "Charging" : root.usb ? "On the cable, not charging" : "On battery" }
-                Fact { label: "Sound"; good: true; value: root.soundHere ? "On this PC" : "On the iPhone" }
+                Fact { label: "Sound"; good: true; value: root.soundHere ? "On this PC" : "On the phone" }
 
+                Entry {
+                    label: "See phone"
+                    onActivated: { Popups.hide(popup); Quickshell.execDetached(["barch", "phone", "see"]) }
+                }
                 Entry {
                     label: "Open messages"
                     onActivated: { Popups.hide(popup); Quickshell.execDetached(["uwsm", "app", "--", "blueferry-quickshell"]) }
+                }
+                Entry {
+                    label: root.soundMoving ? "Moving the sound…" : root.soundHere ? "Give the sound back to the phone" : "Play its sound on this PC"
+                    onActivated: root.setSound(!root.soundHere)
                 }
                 Entry { label: "Reconnect"; tone: Theme.dim; onActivated: root.reconnect() }
             }

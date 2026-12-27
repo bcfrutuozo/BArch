@@ -3,6 +3,7 @@
 // played from here costs CPU all the time (the memory's SMBus alone took a sixth of a core at five frames a second),
 // and the devices' own versions run on clocks of their own and drift apart. rgb.json's effect, color, speed, brightness.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -45,6 +46,16 @@ inline Rgb toned(Rgb c, int pct) {
     if (!top) return {};
     const int p = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     const auto f = [&](uint8_t v) { return static_cast<uint8_t>((v * 255 * p + top * 50) / (top * 100)); };
+    return {f(c.r), f(c.g), f(c.b)};
+}
+
+// a screen's color as an LED must be told it. A screen shows #ff5555 as red because its gamma leaves 9 % of the green and
+// the blue; an LED takes the numbers as they are, lights a third of both and looks pink. Only the tone is corrected: the
+// strongest of the three stays, so the brightness set, and a dim color (#000011), are what they were
+inline Rgb lit(Rgb c) {
+    const int top = c.r > c.g ? (c.r > c.b ? c.r : c.b) : (c.g > c.b ? c.g : c.b);
+    if (!top) return {};
+    const auto f = [&](uint8_t v) { return static_cast<uint8_t>(std::lround(top * std::pow(static_cast<double>(v) / top, 2.2))); };
     return {f(c.r), f(c.g), f(c.b)};
 }
 

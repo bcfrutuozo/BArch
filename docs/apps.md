@@ -149,16 +149,29 @@ firewall opens TCP 8350 to this LAN only (`100.100.0.0/24`), and the service che
 ## WhatsApp
 
 **WhatsApp** (`barch-whatsapp.service`, `bin/.local/lib/barch/whatsapp.py`, `barch whatsapp`, "WhatsApp" in the
-launcher): WhatsApp Web in an app window of Brave Origin (`--app`, no tabs or address bar), kept like the Windows
+launcher): WhatsApp Web in an app window of a Brave Origin of its own (`--app`, no tabs or address bar), kept like the Windows
 app. It starts hidden at login, once the lock screen has opened the keyring, and stays in the bar's tray: click
 shows it in the current workspace or hides it, right click has Show / Hide, Reload and Quit, and the icon (the
 app's own green one) gets a red dot with new messages until the window gets the focus (counted from Brave's notifications as they reach the bar, since
-WhatsApp leaves its title empty: without the permission below there is no count). **Super+C hides it** instead of closing; a window
-closed another way (Ctrl+W, Brave quitting) is opened again, hidden, because a closed page receives nothing. Quit
+WhatsApp leaves its title empty). **Super+C hides it** instead of closing; a window
+closed another way (Ctrl+W) is opened again, hidden, because a closed page receives nothing. Quit
 closes it until the next login or `barch whatsapp`.
 
-It uses Brave's normal profile, so links open in the browser and the login (the QR code, once) is in the backup with
-it. Notifications are Brave's: allow them when WhatsApp asks; the bar shows them
+That Brave is a separate instance (`whatsapp_page.py`, data in `~/.local/share/barch/whatsapp`, in the backup with the login: the QR
+code, once), since 2026-12-27: in the normal profile the browser brought the window back with its own session, a second page
+that logs the first one out. Closing or restarting the browser does not touch it, and a link in a conversation opens in the
+browser. The daemon holds it by Chromium's debugging pipe (no port), so it ends with the daemon.
+
+**Every time it starts, the pictures it kept are thrown away** (login, Quit and open, the menu's Reload; not Super+C, which only hides
+it): the browser's cache, WhatsApp's media cache and its table of profile photos, so all of them come again from the server
+and who blocked you has no photo any more. The login and the conversations stay. A photo or video that is no longer on WhatsApp's servers
+is asked of the phone. `journalctl --user -u barch-whatsapp` says what was thrown away.
+
+**Links to WhatsApp open here**: the pages of `wa.me`, `api.whatsapp.com` and `chat.whatsapp.com` ask the system for `whatsapp://`, which is
+this app (`barch whatsapp <link>` does the same). The conversation opens with the text written and not sent; an invitation shows its
+group. The browser asks once for each of those sites: tick "Always allow". Opening one loads the page again, a few seconds.
+
+Notifications are Brave's, already allowed there; the bar shows them
 as WhatsApp's (its name and icon, the contact's photo when there is one, no site address; `webApps` in
 `notifications/Notifs.qml`), and a click opens the WhatsApp window. Hidden means Hyprland's `special:minimized` workspace
 (the window rule `whatsapp-tray` opens it there); the bar's minimized list and the session restore leave it out.

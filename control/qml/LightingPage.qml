@@ -12,11 +12,34 @@ ColumnLayout {
     property string title: ""
     readonly property var tones: ["accent", "green", "yellow", "red", "text", "subtext", "overlay", "surface"]
     readonly property bool custom: Lights.color.startsWith("#")
+    // colors that stay the same whatever the theme, by hue, then the whites and black
+    readonly property var ready: [
+        { name: "Red", hex: "#ff0000" }, { name: "Orange", hex: "#ff6a00" }, { name: "Amber", hex: "#ffa500" },
+        { name: "Yellow", hex: "#ffe600" }, { name: "Lime", hex: "#a6ff00" }, { name: "Green", hex: "#00ff00" },
+        { name: "Mint", hex: "#00ff95" }, { name: "Turquoise", hex: "#00e5cc" }, { name: "Cyan", hex: "#00ffff" },
+        { name: "Sky blue", hex: "#00a2ff" }, { name: "Blue", hex: "#0000ff" }, { name: "Indigo", hex: "#5500ff" },
+        { name: "Purple", hex: "#9d00ff" }, { name: "Magenta", hex: "#ff00ff" }, { name: "Pink", hex: "#ff4fb0" },
+        { name: "Warm white", hex: "#ffd9a8" }, { name: "White", hex: "#ffffff" }, { name: "Black", hex: "#000000", tip: "Black: the lights go dark" }
+    ]
     readonly property var effects: [
         { id: "static", label: "Static", hint: "every device in the color" },
         { id: "rainbow", label: "Rainbow", hint: "the board, the fan hub, the graphics card and the memory run it themselves (nothing for this PC to do); the mouse holds the color. The keyboard has its own: press Fn + F1 on it when it comes from a color" }
     ]
     spacing: 0
+
+    component Swatch: Rectangle {
+        id: swatch
+        property color tint
+        property string value: ""          // what rgb.json gets: a tone's name or #rrggbb
+        property string tip: ""
+        readonly property bool current: Lights.color === value
+        implicitWidth: 28; implicitHeight: 28; radius: 14
+        color: tint
+        border.width: current ? 3 : 1
+        border.color: current ? Ui.text : Ui.surface
+        MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Lights.setColor(swatch.value) }
+        Tip { text: swatch.tip; when: over.containsMouse }
+    }
 
     component Line: RowLayout {
         id: line
@@ -72,7 +95,7 @@ ColumnLayout {
             Card {
                 Layout.margins: 12; Layout.topMargin: 0
                 title: "Color"
-                subtitle: page.custom ? "a color of your own" : "the theme's " + Lights.color + ", and follows it"
+                subtitle: page.custom ? (page.ready.filter(c => c.hex === Lights.color)[0] || { name: "a color of your own" }).name : "the theme's " + Lights.color + ", and follows it"
                 enabled: Lights.control
                 opacity: enabled ? 1 : 0.45
                 Line {
@@ -114,22 +137,35 @@ ColumnLayout {
                     label: "Tone of the theme"
                     Repeater {
                         model: page.tones
-                        Rectangle {
-                            id: tone
+                        Swatch {
                             required property string modelData
-                            readonly property bool current: Lights.color === modelData
-                            implicitWidth: 28; implicitHeight: 28; radius: 14
-                            color: Ui[modelData]
-                            border.width: current ? 3 : 1
-                            border.color: current ? Ui.text : Ui.surface
-                            MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Lights.setColor(tone.modelData) }
-                            Tip { text: tone.modelData; when: tm.containsMouse }
+                            tint: Ui[modelData]
+                            value: modelData
+                            tip: modelData
+                        }
+                    }
+                }
+                Line {
+                    label: "Ready colors"
+                    hint: "the same whatever the theme"
+                    GridLayout {
+                        columns: 9
+                        rowSpacing: 8; columnSpacing: 8
+                        Repeater {
+                            model: page.ready
+                            Swatch {
+                                required property var modelData
+                                tint: modelData.hex
+                                value: modelData.hex
+                                tip: modelData.tip || modelData.name
+                            }
                         }
                     }
                 }
                 Line {
                     label: "Color of your own"
                     ColorButton {
+                        alpha: false
                         value: page.custom ? "#ff" + Lights.color.slice(1) : "#ff" + String(Ui.accent).slice(-6)
                         onPreviewed: q => Lights.setColor("#" + q.slice(-6))
                         onPicked: q => Lights.setColor("#" + q.slice(-6))

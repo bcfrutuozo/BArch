@@ -144,7 +144,10 @@ static int test(const std::string &what, const std::string &hex, int seconds) {
             std::fputs("not found\n", stderr);
             return 1;
         }
-        nzxt::paint(*dev, {r, g, b});
+        if (!nzxt::paint(*dev, {r, g, b})) {
+            std::fputs("the keyboard does not answer: its lights are stuck, unplug it and plug it in again\n", stderr);
+            return 1;
+        }
         std::printf("keyboard painted %s (it keeps it)\n", hex.c_str());
         return 0;
     }

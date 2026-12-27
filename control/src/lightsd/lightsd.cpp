@@ -14,6 +14,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
+#include <QProcess>
 
 #include <chrono>
 #include <thread>
@@ -42,7 +43,7 @@ void Painter::paint(quint64 job, effect::Look look, bool full) {
     if (job != wanted) return;
     const uint8_t r = look.hand.r, g = look.hand.g, b = look.hand.b;
     try {
-        if (const auto keyboard = look.kind == effect::Kind::Rainbow ? nullptr : nzxt::open()) nzxt::paint(*keyboard, {r, g, b});
+        if (const auto keyboard = look.kind == effect::Kind::Rainbow ? nullptr : nzxt::open()) heard(nzxt::paint(*keyboard, {r, g, b}));
     } catch (const std::exception &e) {
         qWarning() << "lights: keyboard:" << e.what();
         emit failed();
@@ -59,6 +60,20 @@ void Painter::paint(quint64 job, effect::Look look, bool full) {
     }
     if (job != wanted) return;
     paintMachine(look, full);
+}
+
+void Painter::heard(bool answered) {
+    if (answered) {
+        if (std::exchange(m_silent, 0) > 1) qInfo() << "lights: the keyboard answers again";
+        return;
+    }
+    if (++m_silent == 1) emit failed();          // it may be waking up: once more in a moment
+    if (m_silent != 2) return;                   // said once
+    qWarning() << "lights: the keyboard takes the color but does not answer: its lights are stuck until it is unplugged";
+#ifndef Q_OS_WIN
+    QProcess::startDetached(QDir::homePath() + "/.local/bin/barch", {"notify", "--app", "Lighting", "--", "The keyboard's lights are stuck",
+                            "It no longer answers. Unplug it, wait five seconds and plug it in again: the color comes back by itself."});
+#endif
 }
 
 // the board (and the cooler and fans on its headers), the fan hub, the graphics card, the memory
@@ -402,7 +417,7 @@ void LightsService::flash(const QJsonObject &o) {
     m_flashed = at;
     uint rgb = 0;
     if (!parse(o["color"].toString(), rgb)) return;
-    const effect::Rgb c{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
+    const effect::Rgb c = effect::lit({static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)});
     const bool keys = target().kind != effect::Kind::Rainbow;          // a frame would end the keyboard's own
     QMetaObject::invokeMethod(m_painter, [p = m_painter, c, keys, times = qBound(1, o["times"].toInt(3), 20)] { p->flash(c, times, keys); });
     apply(false);
@@ -441,7 +456,7 @@ void LightsService::apply(bool full) {
 
 // rgb.json: the color (a tone of the theme or #rrggbb), the effect (effect.h: static or the rainbow; anything else is
 // static), the rainbow's speed 1..5 and the brightness, which scales the color; peripherals, the keyboard's and the
-// mouse's brightness of the same tone (effect::toned)
+// mouse's brightness of the same tone (effect::toned). The color is a screen's: effect::lit makes it the LEDs'
 effect::Look LightsService::target() const {
     const QJsonObject o = lightsettings::read();
     if (!o["enabled"].toBool(true)) return {};
@@ -450,7 +465,7 @@ effect::Look LightsService::target() const {
     uint rgb = 0xFFFFFF;
     if (const QString color = o["color"].toString("accent"); !parse(color, rgb) && !parse(theme[color].toString(), rgb))
         parse(o["base"].toString(), rgb);
-    const effect::Rgb full{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)};
+    const effect::Rgb full = effect::lit({static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)});
     const auto dim = [pct](uint8_t v) { return static_cast<uint8_t>(v * pct / 100); };
     effect::Look look;
     look.a = {dim(full.r), dim(full.g), dim(full.b)};

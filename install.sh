@@ -100,6 +100,7 @@ fi
 if command -v xdg-mime >/dev/null; then          # pictures and PDFs are BArch View's
   # shellcheck disable=SC2046          # one type per word
   xdg-mime default barch-view.desktop $(sed -n 's/^MimeType=//p' "$REPO/apps/.local/share/applications/barch-view.desktop" | tr ';' ' ')
+  xdg-mime default barch-whatsapp.desktop x-scheme-handler/whatsapp
   xdg-mime default org.neovim.nvim.desktop text/markdown          # BArch Notes only in "Open with": a README is not a note
   # shellcheck disable=SC2046
   xdg-mime default barch-files.desktop $(sed -n 's/^MimeType=//p' "$REPO/apps/.local/share/applications/barch-files.desktop" | tr ';' ' ')

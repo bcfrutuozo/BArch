@@ -7,7 +7,7 @@ IPC, so it does exactly what the Control Center does; the bar has to be running.
 
 ```bash
 barch notify "Backup" "Finished in 4 min" [--critical|--low] [--app NAME] [--action "Label=command"]
-barch theme light|dark|auto|status   barch theme dark|light <palette>   barch theme palettes
+barch theme light|dark|auto|room|look|status   barch theme dark|light <palette>   barch theme palettes
 barch theme edit [<palette>]       # the palette editor (own window), live preview on the whole desktop
 barch theme from-image <image> [--id ID] [--label NAME] [--dark|--light]   # a palette from a picture → editor
 barch theme delete|export <palette>
@@ -50,7 +50,9 @@ barch peek on|off|status           # the bar in front of everything, a fullscree
 barch anon on [region]|off|toggle|status   # Anonymous Mode: VPN + kill switch + Mullvad Browser as default + hostname out of DHCP
 barch vpn on [region]|off|toggle|status|regions|region <id>|auto
 barch gamepad [status]|rumble [address]|disconnect [address]   # Bluetooth gamepads: battery, vibrate (which one is it), disconnect
-barch iphone [status]|reconnect|open   # the iPhone (BlueFerry): battery, what is connected, where its sound plays; its messages window
+barch iphone [status]|reconnect|sound [pc|phone|toggle]|open   # the iPhone (BlueFerry): battery, what is connected, its sound here or on it; its messages window
+barch spotify [status]|connect <client id>|seek <s>   # Spotify's Web API: the cover and the seeking of what the iPhone plays in it (bar.md)
+barch phone info [--show]|see|trust   # everything the phone connected here tells, iPhone or Android; see: its page in BArch Control (see bar.md)
 barch health [--refresh]           # .pacnew, failed services, TPM, backup, cleanup
 barch health dismiss check|backup|cleanup   # hide that alert until it happens again (cleanup: skip this month)
 barch tray [list] | order <key>... | reset | arrange [on|off]   # the right island's icons (tray apps and widgets) in the order kept; arrange: drag them
@@ -59,7 +61,7 @@ barch claude [--refresh]           # the Claude plan's usage: 5-hour session, we
 barch control [page] | build | sync       # BArch Control on a section or page (machine/lighting, system/gpu, house/nas, books...); one window, brought to the front
 barch rgb [status]|apply|on|off|control on|off|color <tone|#hex>|brightness <0-100>|effect static|rainbow|flash [tone] [n]   # the machine's lights (see theme.md)
 barch drop [status]|setup|open     # BArch Drop: files and links from the iPhone (see apps.md); setup = QR + Shortcut
-barch whatsapp [show]|hide|toggle|status|quit   # WhatsApp in a Brave window, resident in the tray (see apps.md)
+barch whatsapp [show]|<link>|hide|toggle|status|quit   # WhatsApp in a Brave window, resident in the tray (see apps.md)
 barch voice on|off|toggle|status   # the voice service (see voice.md)
 barch voice command [start|stop|toggle|cancel]   # a voice command (Super+B) · confirm yes|no: the confirmation window
 barch voice match "abre o terminal"  # which command a sentence hits, running nothing · test "..." runs it

@@ -115,6 +115,10 @@ int main() {
         for (const auto &x : w) CHECK(msi::hubAllowed(x));
     }
     {   // the keyboard's and the mouse's tone: a dim blue as bright as it goes, scaled; black stays black
+        CHECK((effect::lit({255, 0x55, 0x55}) == effect::Rgb{255, 23, 23}));          // the theme's red, not pink
+        CHECK((effect::lit({0, 0, 0x11}) == effect::Rgb{0, 0, 0x11}));
+        CHECK((effect::lit({120, 120, 120}) == effect::Rgb{120, 120, 120}));
+        CHECK((effect::lit({}) == effect::Rgb{}));
         CHECK((effect::toned({0, 0, 0x11}, 100) == effect::Rgb{0, 0, 255}));
         CHECK((effect::toned({0x11, 0, 0x22}, 50) == effect::Rgb{64, 0, 128}));
         CHECK((effect::toned({0, 0, 0}, 100) == effect::Rgb{}));

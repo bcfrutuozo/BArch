@@ -15,6 +15,7 @@ LogPanel 1.0 LogPanel.qml
 MetricChart 1.0 MetricChart.qml
 NasPage 1.0 NasPage.qml
 OverviewPage 1.0 OverviewPage.qml
+PhonePage 1.0 PhonePage.qml
 ServicesPage 1.0 ServicesPage.qml
 SnapshotsPage 1.0 SnapshotsPage.qml
 TimersPage 1.0 TimersPage.qml

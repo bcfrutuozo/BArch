@@ -27,14 +27,22 @@ std::unique_ptr<hid::Device> open() {
     return found ? hid::open(found->path, true) : nullptr;
 }
 
-void paint(hid::Device &dev, Rgb c) {
+bool paint(hid::Device &dev, Rgb c) {
     Report r{kReportId, kLength, 0, kFrame, kGroup};
     std::fill_n(r.begin() + 5, kMask, 0xFF);
     r[5 + kMask] = c.r;
     r[6 + kMask] = c.g;
     r[7 + kMask] = c.b;
-    dev.drain();          // its answers to the frames before: nobody reads them
+    dev.drain();          // what it said that nobody read
     send(dev, r);
+    bool heard = false;
+    for (int i = 0; i < 4; i++) {
+        const auto a = dev.read(150);
+        if (!a) break;
+        heard = true;
+        if (a->size() > 3 && (*a)[1] == 0x81 && (*a)[3] == 0x01) break;          // done: nothing comes after it
+    }
+    return heard;
 }
 
 }  // namespace nzxt

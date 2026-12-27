@@ -90,12 +90,13 @@ cmd_clip() {
   esac
 }
 
-# whatsapp [show|hide|toggle|status|quit]: WhatsApp Web in the tray (barch-whatsapp.service, whatsapp.py)
+# whatsapp [show|hide|toggle|status|quit|<link>]: WhatsApp Web in the tray (barch-whatsapp.service, whatsapp.py)
 cmd_whatsapp() {
-  local sub=${1:-show} name=org.barch.WhatsApp out i
+  local sub=${1:-show} name=org.barch.WhatsApp out i url=""
   case $sub in
     show | hide | toggle | status | quit) ;;
-    *) usage_error "whatsapp [show|hide|toggle|status|quit]" ;;
+    whatsapp:* | https://*) url=$sub ;;
+    *) usage_error "whatsapp [show|hide|toggle|status|quit|<link to a conversation>]" ;;
   esac
   if ! busctl --user status "$name" >/dev/null 2>&1; then
     case $sub in
@@ -109,6 +110,10 @@ cmd_whatsapp() {
       sleep 0.1
     done
     sub=show
+  fi
+  if [[ $url ]]; then
+    busctl --user call "$name" /StatusNotifierItem "$name" Open s "$url" >/dev/null || die 1 "barch-whatsapp did not answer: journalctl --user -u barch-whatsapp"
+    return
   fi
   out=$(busctl --user --json=short call "$name" /StatusNotifierItem "$name" "${sub^}") \
     || die 1 "barch-whatsapp did not answer: journalctl --user -u barch-whatsapp"

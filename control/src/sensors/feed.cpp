@@ -59,7 +59,7 @@ QJsonObject basic(const QList<Reading> &l, const QString &card, double at) {
     QJsonArray cards;
     for (const Reading &r : l) {
         const auto put = [&](const char *name, const char *high = nullptr) { o[QLatin1String(name)] = brief(r.value); if (high && !std::isnan(r.high)) o[QLatin1String(high)] = brief(r.high); };
-        if (r.device == "Processor") { if (r.kind == "load") put("cpu"); else if (r.metric == "cpu.temp") put("cpu_temp"); }
+        if (r.device == "Processor") { if (r.name == "All of it") put("cpu"); else if (r.name == "Busiest thread") put("cpu_top"); else if (r.metric == "cpu.temp") put("cpu_temp"); }
         else if (r.device == "Memory") { if (r.name == "Used") put("mem", "mem_all"); else if (r.name == "Swap used") put("swap", "swap_all"); }
         else if (r.device == card) {
             if (r.metric == "gpu.util") put("gpu"); else if (r.metric == "gpu.temp") put("gpu_temp"); else if (r.metric == "gpu.power") put("gpu_watts", "gpu_limit");

@@ -244,6 +244,9 @@ void Sources::look(QList<Reading> *out, bool whole) {
     const QList<Cpu> cpu = parseCpu(stat);
     const auto busy = [&](int i) { const quint64 all = cpu[i].all - m_cpu.value(i).all; return m_cpu.size() == cpu.size() && all ? 100.0 * double(cpu[i].busy - m_cpu[i].busy) / double(all) : 0.0; };
     if (!cpu.isEmpty()) say("Processor", "All of it", "load", busy(0));
+    double top = 0;
+    for (int i = 1; i < cpu.size(); ++i) top = std::max(top, busy(i));
+    if (cpu.size() > 1) say("Processor", "Busiest thread", "load", top);
     chips([&](const Chip &c) { return c.device == "Processor" && (whole || c.name.startsWith("Tctl")); });
     if (whole) {
         s = slow;

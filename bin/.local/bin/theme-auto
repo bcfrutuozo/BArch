@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 # Usage: theme-auto [dark|light]
+# With no mode (login, theme-auto.timer) it follows the appearance chosen in the Control Center: the hours only on Auto
 DAY_START=8
 NIGHT_START=18
 
 mode="${1:-}"
+if [[ -z "$mode" ]]; then
+    chosen=$(cat "$HOME/.local/state/quickshell/appearance" 2>/dev/null)
+    case $chosen in
+        light | dark) mode=$chosen ;;
+        room)       # the webcam decides (agent/ambient.py, asked by the bar): until it does, what it was
+            case $(gsettings get org.gnome.desktop.interface color-scheme) in
+                *light*) mode=light ;;
+                *dark*) mode=dark ;;
+            esac ;;
+    esac
+fi
 if [[ -z "$mode" ]]; then
     h=$((10#$(date +%H)))
     if (( h >= DAY_START && h < NIGHT_START )); then mode=light; else mode=dark; fi

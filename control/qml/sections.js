@@ -9,6 +9,7 @@ var all = [
         { id: "overview", label: "Overview", words: "health failed units reports next timers saude resumo visao geral", icon: "󰋼" },
         { id: "gpu", label: "GPU", words: "graphics card nvidia rtx vram clocks fan temperature overclock tuning nvenc 12v-2x6 cable placa de video ventoinha temperatura", icon: "󰢮" },
         { id: "ups", label: "UPS", words: "power cut outage battery mains voltage load ragtech nobreak no-break queda de energia luz bateria carga", icon: "\u{F06A5}" },
+        { id: "phone", label: "Phone", words: "iphone android mobile cell imei iccid serial battery health storage operator signal celular telefone bateria armazenamento operadora sinal chip", icon: "\u{F011C}" },
         { id: "services", label: "Services", words: "systemd units daemon start stop restart servicos", icon: "󰒓" },
         { id: "timers", label: "Timers", words: "systemd schedule cron agendamentos temporizadores", icon: "󰔛" },
         { id: "failures", label: "Failures", words: "crash errors investigate ignored units falhas erros", icon: "󰀦" },

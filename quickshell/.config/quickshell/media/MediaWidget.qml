@@ -1,5 +1,5 @@
 // MediaWidget.qml — player de mídia (MPRIS) para a ilha do relógio
-// Na barra: aparece ao lado da data só quando algo está tocando ou pausado,
+// Na barra: aparece ao lado da data só quando algo está tocando ou pausado (em qualquer player),
 // e a ilha do relógio cresce para acomodá-lo (como uma "ilha dinâmica").
 //   Clique: painel com capa, progresso e controles · Clique do meio: tocar/pausar
 // Funciona com Spotify, navegadores, mpv e qualquer app que fale MPRIS.
@@ -8,6 +8,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import Quickshell.Hyprland
 import Quickshell.Services.Mpris
@@ -34,29 +35,113 @@ Item {
     property string fontFamily: Theme.font
     property string iconFont: Theme.iconFont
     property int fontSize: Theme.fontSize
+    property var iphone: null           // IPhoneWidget: where the phone's sound plays, and moving it
     property int maxTitleWidth: 260     // largura máxima do título na barra
     // what the widget takes besides the title (divider, note, spacing): shell.qml gives the title the rest
     readonly property real chromeWidth: 1 + barRow.spacing * 2 + note.implicitWidth
 
     // ---------- escolha do player ----------
-    readonly property var players: Mpris.players.values
+    // playerctld is no player: it repeats the last active one under the same name (any playerctl-like call may start it)
+    readonly property var players: Mpris.players.values.filter(p => !/playerctld$/.test(p.dbusName || ""))
     property var lastPlaying: null      // o último que estava tocando
     property var pinned: null           // escolhido à mão no painel
 
     readonly property var player: {
         if (pinned && players.includes(pinned)) return pinned
-        const playing = players.find(p => p.isPlaying)
+        const playing = players.find(p => p.isPlaying && titled(p))
         if (playing) return playing
-        if (lastPlaying && players.includes(lastPlaying)) return lastPlaying
-        return players.length > 0 ? players[0] : null
+        if (lastPlaying && players.includes(lastPlaying) && titled(lastPlaying)) return lastPlaying
+        return players.find(titled) || players[0] || null
     }
-    readonly property bool hasTrack: player !== null && (player.trackTitle || "") !== ""
+    function titled(p) { return (p.trackTitle || "") !== "" }
+    readonly property bool hasTrack: player !== null && titled(player)
+    // stays while any player has something, not only the chosen one: with an idle one chosen by hand (the iPhone), the
+    // buttons to go back to the others are in this panel
+    readonly property bool shown: players.some(titled)
     readonly property bool playing: hasTrack && player.isPlaying
 
-    // Se o player fecha com o painel aberto, o widget some da barra e o painel
-    // ficaria órfão (sem âncora e sem ícone para fechá-lo). Fecha junto.
-    onHasTrackChanged: if (!hasTrack) Popups.hide(popup)
+    // Nothing left in any player: the widget leaves the bar, and the panel (which would be orphaned) and the choice go with it
+    onShownChanged: if (!shown) { Popups.hide(popup); pinned = null }
     onPlayersChanged: if (pinned && !players.includes(pinned)) pinned = null
+
+    // ---------- names ----------
+    // WhatsApp's window is a Brave with a profile of its own (bin/.local/lib/barch/whatsapp_page.py), so it says "Brave
+    // Origin" like the browser: told apart by its process, whose id is in the name on the bus
+    property var whatsapp: []           // process ids
+    readonly property string pids: players.map(p => (/\.instance(\d+)$/.exec(p.dbusName || "") || [])[1]).filter(x => x).join(" ")
+    onPidsChanged: { whatsappCheck.running = false; if (pids) whatsappCheck.running = true; else whatsapp = [] }
+    Process {
+        id: whatsappCheck
+        command: ["sh", "-c", 'for p in $1; do tr "\\0" "\\n" < "/proc/$p/cmdline" 2>/dev/null | grep -q -- "^--user-data-dir=.*/barch/whatsapp$" && echo "$p"; done; true', "sh", root.pids]
+        stdout: StdioCollector { onStreamFinished: root.whatsapp = text.trim().split("\n") }
+    }
+    function nameOf(p) {
+        if (!p) return ""
+        const pid = (/\.instance(\d+)$/.exec(p.dbusName || "") || [])[1]
+        if (pid && whatsapp.includes(pid)) return "WhatsApp"
+        return /blueferry/.test(p.dbusName || "") ? (iphone ? iphone.phoneName : "iPhone") : p.identity || "Player"
+    }
+
+    // this computer's own first, then what comes from outside
+    function outside(p) { return /\.(blueferry|barch_phone)_/.test(p.dbusName || "") }
+    readonly property var ordered: players.filter(p => !outside(p)).concat(players.filter(outside))
+
+    // ---------- the other phones (iphone/OtherPhones.qml) ----------
+    readonly property var others: iphone && iphone.others ? iphone.others : null
+    // the address of the phone the chosen player is, "" for anything else (agent/phone_player.py names them)
+    readonly property string droid: others && player ? ((/\.barch_phone_([0-9A-F_]{17})$/.exec(player.dbusName || "") || [])[1] || "").replace(/_/g, ":") : ""
+
+    // ---------- the iPhone ----------
+    // Apple's media service sends no cover and takes no position, only "skip forward/back" (how far is the app's choice: Plexamp 30 s and 10 s)
+    readonly property bool phone: player !== null && /blueferry/.test(player.dbusName || "")
+    property var phoneCommands: []
+    function askPhone() { if (phone && popup.visible) phoneStatus.running = true }
+    onPhoneChanged: askPhone()
+    readonly property string phoneTrack: phone ? player.trackTitle || "" : ""
+    onPhoneTrackChanged: askPhone()          // another app may be what plays now
+    Process {
+        id: phoneStatus
+        command: ["sh", "-c", 'exec timeout 8 python3 "$(readlink -f "$1")/../../../agent/phone_seek.py" can', "sh", Quickshell.shellDir]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let d = {}
+                try { d = JSON.parse(text) } catch (e) {}
+                root.phoneCommands = d.commands || []
+                root.phoneSeeks = d.seek === true
+            }
+        }
+    }
+    // dragging its bar (agent/phone_seek.py): to the second in Spotify, once connected (agent/spotify.py), else as near as
+    // the app's skips go; the bar is held at the place asked for meanwhile
+    property bool phoneSeeks: false
+    readonly property bool canSeek: hasTrack && (player.canSeek || (phone && phoneSeeks))
+    property real seekingTo: -1          // 0..1, -1: nowhere
+    function seekTo(at) {
+        if (!canSeek) return
+        if (player.canSeek) { player.position = at * player.length; return }
+        phoneSeek.running = false
+        seekingTo = at
+        phoneSeek.command = phoneSeek.line.concat(String(at * player.length))
+        phoneSeek.running = true
+    }
+    Process {
+        id: phoneSeek
+        readonly property var line: ["sh", "-c", 'exec timeout 30 python3 "$(readlink -f "$1")/../../../agent/phone_seek.py" "$2"', "sh", Quickshell.shellDir]
+        onRunningChanged: if (!running) { root.seekingTo = -1; if (root.player) root.player.positionChanged() }
+    }
+    function skip(way) { Quickshell.execDetached(["blueferry", "media", "skip-" + way]) }
+
+    // a player with no cover of its own: from the NAS's library, else a public catalog (agent/track_cover.py)
+    readonly property string artWanted: hasTrack && !player.trackArtUrl && player.trackArtist && player.trackAlbum
+        ? [player.trackArtist, player.trackAlbum, player.trackTitle].join("\n") : ""
+    property string artFound: ""
+    onArtWantedChanged: { artFound = ""; artFind.running = false; if (artWanted) artStart.restart() }
+    Timer { id: artStart; interval: 300; onTriggered: if (root.artWanted) { artFind.command = artFind.line.concat(root.artWanted.split("\n")); artFind.running = true } }
+    Process {
+        id: artFind
+        readonly property var line: ["sh", "-c", 'd=$(readlink -f "$1"); shift; exec timeout 20 python3 "$d/../../../agent/track_cover.py" "$@"', "sh", Quickshell.shellDir]
+        stdout: StdioCollector { onStreamFinished: { const f = text.trim(); if (f && root.artWanted === artFind.command.slice(-3).join("\n")) root.artFound = "file://" + f } }
+    }
 
     // lembra quem tocou por último, para continuar mostrando ao pausar
     Timer {
@@ -86,12 +171,12 @@ Item {
         return (h > 0 ? h + ":" : "") + mm + ":" + String(r).padStart(2, "0")
     }
     function barText() {
-        if (!hasTrack) return ""
+        if (!hasTrack) return nameOf(player)
         const a = player.trackArtist || ""
         return a ? player.trackTitle + "  ·  " + a : player.trackTitle
     }
 
-    visible: hasTrack
+    visible: shown
     implicitWidth: barRow.implicitWidth
     implicitHeight: barRow.implicitHeight
 
@@ -165,11 +250,11 @@ Item {
         anchor.rect.height: 1
         anchor.edges: Edges.Top
         anchor.gravity: Edges.Bottom
-        implicitWidth: 360
+        implicitWidth: Math.max(360, chips.visible ? chips.implicitWidth + 28 : 0)       // wider with more players to choose from
         implicitHeight: panel.implicitHeight + 28
         color: "transparent"
 
-        onVisibleChanged: if (visible && root.player) root.player.positionChanged()
+        onVisibleChanged: if (visible && root.player) { root.player.positionChanged(); root.askPhone() }
 
         HyprlandFocusGrab {
             windows: [popup]
@@ -204,7 +289,7 @@ Item {
                         Image {
                             id: art
                             anchors.fill: parent
-                            source: root.hasTrack ? (root.player.trackArtUrl || "") : ""
+                            source: root.hasTrack ? (root.player.trackArtUrl || root.artFound) : ""
                             sourceSize.width: 168
                             sourceSize.height: 168
                             fillMode: Image.PreserveAspectCrop
@@ -227,7 +312,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: root.hasTrack ? root.player.trackTitle : ""
+                            text: root.hasTrack ? root.player.trackTitle : root.droid ? "Its sound is on the phone" : "Nothing playing"
                             color: root.fg
                             font.family: root.fontFamily
                             font.pixelSize: root.fontSize + 1
@@ -256,7 +341,7 @@ Item {
                         }
                         Text {
                             Layout.topMargin: 2
-                            text: root.player ? (root.player.identity || "") : ""
+                            text: root.nameOf(root.player)
                             color: root.dim
                             font.family: root.fontFamily
                             font.pixelSize: root.fontSize - 3
@@ -264,14 +349,14 @@ Item {
                     }
                 }
 
-                // --- progresso (clique para pular, quando o app permite) ---
+                // --- progresso (clique ou arraste, quando o app permite) ---
                 ColumnLayout {
                     id: progress
                     visible: root.hasTrack && root.player.lengthSupported && root.player.length > 0
                     Layout.fillWidth: true
                     spacing: 4
 
-                    readonly property real frac: root.hasTrack && root.player.length > 0
+                    readonly property real frac: seek.pressed ? seek.at : root.seekingTo >= 0 ? root.seekingTo : root.hasTrack && root.player.length > 0
                         ? Math.max(0, Math.min(1, root.player.position / root.player.length)) : 0
 
                     Item {
@@ -291,17 +376,30 @@ Item {
                                 height: parent.height
                                 radius: 2
                                 color: root.accent
-                                Behavior on width { NumberAnimation { duration: 900 } }
+                                Behavior on width { enabled: !seek.pressed; NumberAnimation { duration: 900 } }
                             }
                         }
 
+                        Rectangle {
+                            visible: seek.enabled && (seek.containsMouse || seek.pressed)
+                            x: seekTrack.width * progress.frac - width / 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 12; height: 12; radius: 6
+                            color: root.accent
+                        }
                         MouseArea {
+                            id: seek
+                            property real at: 0          // where it is being dragged to, 0..1: sent once, when let go
+                            function follow(x) { at = Math.max(0, Math.min(1, x / width)) }
                             anchors.fill: parent
-                            enabled: root.hasTrack && root.player.canSeek
+                            anchors.topMargin: -4; anchors.bottomMargin: -4
+                            hoverEnabled: true
+                            preventStealing: true
+                            enabled: root.canSeek
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: mouse => {
-                                root.player.position = (mouse.x / width) * root.player.length
-                            }
+                            onPressed: mouse => follow(mouse.x)
+                            onPositionChanged: mouse => { if (pressed) follow(mouse.x) }
+                            onReleased: root.seekTo(at)
                         }
                     }
 
@@ -309,7 +407,7 @@ Item {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
-                            text: root.hasTrack ? root.time(root.player.position) : ""
+                            text: root.hasTrack ? root.time(seek.pressed || root.seekingTo >= 0 ? progress.frac * root.player.length : root.player.position) : ""
                             color: root.dim
                             font.family: root.fontFamily
                             font.pixelSize: root.fontSize - 3
@@ -347,6 +445,24 @@ Item {
                         }
                     }
 
+                    // the iPhone's skips: rewind and fast forward
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.phone && root.phoneCommands.includes("skip-backward")
+                        text: root.glyph(0xF045F)
+                        color: backwardMouse.containsMouse ? root.accent : root.fg
+                        font.family: root.iconFont
+                        font.pixelSize: 20
+                        MouseArea {
+                            id: backwardMouse
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.skip("backward")
+                        }
+                    }
+
                     // tocar / pausar (círculo em contorno)
                     Rectangle {
                         width: 46
@@ -372,6 +488,23 @@ Item {
                         }
                     }
 
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.phone && root.phoneCommands.includes("skip-forward")
+                        text: root.glyph(0xF0211)
+                        color: forwardMouse.containsMouse ? root.accent : root.fg
+                        font.family: root.iconFont
+                        font.pixelSize: 20
+                        MouseArea {
+                            id: forwardMouse
+                            anchors.fill: parent
+                            anchors.margins: -6
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.skip("forward")
+                        }
+                    }
+
                     // próxima
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -392,14 +525,58 @@ Item {
                     }
                 }
 
+                // --- the phone's sound: on the phone (off) or on this machine's output (on) ---
+                Rectangle {
+                    id: soundHere
+                    readonly property bool on: root.droid ? root.others.chosen === root.droid : root.iphone !== null && root.iphone.soundHere
+                    readonly property bool moving: root.droid ? root.others.moving === root.droid : root.iphone !== null && root.iphone.soundMoving
+                    visible: root.droid !== "" || (root.phone && root.iphone !== null && root.iphone.connected)
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: soundRow.implicitWidth + 28
+                    implicitHeight: 30
+                    radius: 15
+                    color: on ? Qt.alpha(root.accent, 0.18) : soundMouse.containsMouse ? root.hover : "transparent"
+                    border.width: 1
+                    border.color: on ? root.accent : root.border
+                    opacity: moving ? 0.6 : 1
+                    Row {
+                        id: soundRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.glyph(soundHere.on ? 0xF04C3 : 0xF011C)          // speaker / cellphone
+                            color: soundHere.on ? root.accent : root.dim
+                            font.family: root.iconFont
+                            font.pixelSize: root.fontSize + 2
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: soundHere.moving ? "Moving the sound…" : soundHere.on ? "Playing on this PC" : "Play on this PC"
+                            color: soundHere.on ? root.accent : root.fg
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize - 2
+                        }
+                    }
+                    MouseArea {
+                        id: soundMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: !soundHere.moving
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.droid ? root.others.setSound(root.droid, !soundHere.on) : root.iphone.setSound(!soundHere.on)
+                    }
+                }
+
                 // --- outros players (só aparece com mais de um) ---
-                Flow {
+                Row {
+                    id: chips
                     visible: root.players.length > 1
-                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignHCenter
                     spacing: 6
 
                     Repeater {
-                        model: root.players
+                        model: root.ordered
 
                         Rectangle {
                             id: chip
@@ -415,7 +592,7 @@ Item {
                             Text {
                                 id: chipText
                                 anchors.centerIn: parent
-                                text: chip.modelData.identity || "Player"
+                                text: root.nameOf(chip.modelData)
                                 color: chip.current ? root.accent : root.dim
                                 font.family: root.fontFamily
                                 font.pixelSize: root.fontSize - 3

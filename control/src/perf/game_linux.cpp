@@ -11,14 +11,12 @@
 #include <QLocalSocket>
 #include <QRegularExpression>
 
-#include <array>
 #include <csignal>
 #include <cstdio>
 #include <ctime>
 #include <fcntl.h>
 #include <fstream>
 #include <map>
-#include <sstream>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -97,30 +95,7 @@ public:
             m_used = used;
             l.ram = f[21].toDouble() * static_cast<double>(::sysconf(_SC_PAGESIZE)) / 1048576;
         }
-        m_at = now;
-
-        std::ifstream stat("/proc/stat");
-        std::vector<std::pair<uint64_t, uint64_t>> cores;          // busy, all; the first is the whole processor
-        for (std::string line; std::getline(stat, line) && line.rfind("cpu", 0) == 0;) {
-            std::istringstream in(line);
-            std::string name;
-            std::array<uint64_t, 8> t{};          // user nice system idle iowait irq softirq steal
-            in >> name;
-            uint64_t all = 0;
-            for (uint64_t &v : t) {
-                in >> v;
-                all += v;
-            }
-            cores.emplace_back(all - t[3] - t[4], all);
-        }
-        if (cores.size() == m_cores.size()) {
-            const auto busy = [&](size_t i) {
-                const auto all = static_cast<double>(cores[i].second - m_cores[i].second);
-                return all > 0 ? std::clamp(100 * (static_cast<double>(cores[i].first) - static_cast<double>(m_cores[i].first)) / all, 0., 100.) : 0.;
-            };
-            for (size_t i = 0; i < cores.size(); i++) (i ? l.core : l.all) = i ? std::max(l.core, busy(i)) : busy(i);
-        }
-        m_cores = std::move(cores);
+        m_at = now;          // the whole processor and the graphics card come from barch-sensors (shared.h)
     }
 
     QJsonObject about() override {
@@ -167,7 +142,6 @@ private:
     const barch_ring *m_ring;
     uint64_t m_began, m_read, m_last = 0, m_at = 0;
     double m_used = 0;
-    std::vector<std::pair<uint64_t, uint64_t>> m_cores;
 };
 
 class LinuxMachine : public Machine {

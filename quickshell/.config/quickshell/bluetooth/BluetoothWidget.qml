@@ -1,15 +1,16 @@
 // BluetoothWidget.qml — Bluetooth na barra do Quickshell (suporte nativo, sem programas extras)
 // Na barra: símbolo do Bluetooth (apagado quando desligado, azul com algo conectado;
 // some se não houver adaptador).
-// Clique: painel com liga/desliga, busca, "My Devices" (pareados: clique conecta/desconecta,
-// × esquece) e "Other Devices" (encontrados na busca: clique pareia e conecta;
-// um celular pareia pelo BlueFerry, sem a janela dele: PhonePairing.qml). Um dispositivo
+// Clique: painel com liga/desliga, busca, "My Devices" (pareados: clique conecta; Disconnect
+// e Forget são botões, e Forget pergunta antes de apagar o pareamento) e "Other Devices" (encontrados na busca: clique pareia e conecta;
+// um iPhone pareia pelo BlueFerry, sem a janela dele: PhonePairing.qml; um Android, como qualquer outro). Um dispositivo
 // conectado mostra bateria e o codec de áudio negociado (AAC, SBC-XQ, SBC), lido do nó do PipeWire.
 
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import Quickshell.Hyprland
 import Quickshell.Bluetooth
@@ -58,17 +59,49 @@ Item {
         else d.connect()
     }
 
+    property string forgetting: ""          // the address of the device whose pairing is about to be erased, waiting for a yes
+
     function isPhone(d) { return d.icon === "phone" }
+    // an iPhone pairs through BlueFerry, which looks after one phone only; any other phone, as every device. Not every
+    // phone says whose it is before pairing: then it is asked (asking)
+    property var asking: null
     function pairAndConnect(d) {
-        if (isPhone(d)) {
-            statusText = ""
-            if (root.adapter) root.adapter.discovering = false     // a busca atrapalha a conexão LE do iPhone
-            phone.pair(d, root.adapter ? root.adapter.adapterId : "")
-            return
-        }
+        if (!isPhone(d)) { pairPlain(d); return }
+        if (phone.busy || kind.running) return
+        asking = null
+        statusText = ""
+        kind.device = d
+        kind.command = kind.line.concat(d.address)
+        kind.running = true
+    }
+    function pairPlain(d) {
+        asking = null
+        phone.address = ""
         statusText = "Pairing with " + d.name + "…"
         d.trusted = true      // reconecta sozinho no futuro
         d.pair()
+    }
+    function pairIPhone(d) {
+        asking = null
+        statusText = ""
+        if (root.adapter) root.adapter.discovering = false     // a busca atrapalha a conexão LE do iPhone
+        phone.pair(d, root.adapter ? root.adapter.adapterId : "")
+    }
+    Process {
+        id: kind
+        property var device: null
+        readonly property var line: ["sh", "-c", 'exec timeout 5 python3 "$(readlink -f "$1")/../../../agent/phone.py" maker "$2"', "sh", Quickshell.shellDir]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const d = kind.device
+                kind.device = null
+                if (!d) return
+                const who = text.trim()
+                if (who === "apple") root.pairIPhone(d)
+                else if (who === "other") root.pairPlain(d)
+                else root.asking = d
+            }
+        }
     }
 
     // ---------- na barra ----------
@@ -123,6 +156,8 @@ Item {
         // a busca por dispositivos gasta bateria dos aparelhos próximos: só com o painel aberto
         onVisibleChanged: {
             root.statusText = ""
+            root.asking = null
+            root.forgetting = ""
             if (visible) phone.clear()
             if (root.adapter) root.adapter.discovering = visible && root.btOn && !phone.busy
         }
@@ -219,9 +254,9 @@ Item {
                     Rectangle {
                         id: dev
                         required property var modelData
-                        readonly property bool busy: modelData.pairing === true
+                        readonly property bool asked: root.forgetting !== "" && root.forgetting === modelData.address
                         Layout.fillWidth: true
-                        implicitHeight: 40
+                        implicitHeight: asked ? 40 + question.implicitHeight + 10 : 40
                         radius: Theme.buttonRadius
                         color: devMouse.containsMouse ? Theme.hover : "transparent"
                         border.width: dev.modelData.connected ? 1 : 0
@@ -231,12 +266,15 @@ Item {
                             id: devMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggle(dev.modelData)
+                            cursorShape: dev.modelData.connected ? Qt.ArrowCursor : Qt.PointingHandCursor
+                            onClicked: if (!dev.modelData.connected) root.toggle(dev.modelData)       // leaving has its own button
                         }
 
                         RowLayout {
-                            anchors.fill: parent
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 40
                             anchors.leftMargin: 10
                             anchors.rightMargin: 10
                             spacing: 10
@@ -277,23 +315,47 @@ Item {
                                 }
                             }
 
-                            // esquecer (aparece ao passar o mouse)
+                            DeviceButton {
+                                label: dev.modelData.connected ? "Disconnect" : "Connect"
+                                onActivated: root.toggle(dev.modelData)
+                            }
+                            // never at once: pairing again is work, on both sides
+                            DeviceButton {
+                                label: "Forget"
+                                danger: true
+                                onActivated: root.forgetting = dev.asked ? "" : dev.modelData.address
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: question
+                            visible: dev.asked
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 10
+                            spacing: 8
                             Text {
-                                visible: devMouse.containsMouse || forgetMouse.containsMouse
-                                text: "×"
-                                color: forgetMouse.containsMouse ? Theme.crit : Theme.dim
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: "Forget " + dev.modelData.name + "? This erases its pairing: to use it again it has to be paired from the start"
+                                    + (root.isPhone(dev.modelData) ? ", here and on the phone." : ".")
+                                color: Theme.fg
                                 font.family: Theme.font
-                                font.pixelSize: Theme.fontSize + 4
-                                MouseArea {
-                                    id: forgetMouse
-                                    anchors.fill: parent
-                                    anchors.margins: -6
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
+                                font.pixelSize: Theme.fontSize - 2
+                            }
+                            RowLayout {
+                                Layout.alignment: Qt.AlignRight
+                                spacing: 8
+                                DeviceButton { label: "Cancel"; onActivated: root.forgetting = "" }
+                                DeviceButton {
+                                    label: "Yes, forget it"
+                                    danger: true
+                                    onActivated: {
+                                        root.forgetting = ""
                                         // uma chave que sobra só de um lado derruba a conexão LE
                                         if (root.isPhone(dev.modelData))
-                                            root.statusText = "Forget this PC on the iPhone too (Settings > Bluetooth > ⓘ) before pairing again."
+                                            root.statusText = "Forget this PC on the phone too, in its Bluetooth settings, before pairing again."
                                         dev.modelData.forget()
                                     }
                                 }
@@ -327,7 +389,7 @@ Item {
                         Connections {
                             target: other.modelData
                             function onPairedChanged() {
-                                if (other.modelData.paired && !root.isPhone(other.modelData)) {
+                                if (other.modelData.paired && phone.address !== other.modelData.address) {
                                     root.statusText = ""
                                     other.modelData.connect()
                                 }
@@ -372,6 +434,49 @@ Item {
                 }
 
                 PhonePairing { id: phone }
+
+                // --- whose phone is it? ---
+                RowLayout {
+                    visible: root.asking !== null
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.asking ? root.asking.name + " is…" : ""
+                        elide: Text.ElideRight
+                        color: Theme.fg
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSize - 1
+                    }
+                    Repeater {
+                        model: [{ label: "An iPhone", ios: true }, { label: "Another phone", ios: false }]
+                        Rectangle {
+                            id: whose
+                            required property var modelData
+                            implicitWidth: whoseText.implicitWidth + 20
+                            implicitHeight: 30
+                            radius: Theme.buttonRadius
+                            color: whoseMouse.containsMouse ? Theme.hover : "transparent"
+                            border.width: 1
+                            border.color: Theme.border
+                            Text {
+                                id: whoseText
+                                anchors.centerIn: parent
+                                text: whose.modelData.label
+                                color: Theme.fg
+                                font.family: Theme.font
+                                font.pixelSize: Theme.fontSize - 1
+                            }
+                            MouseArea {
+                                id: whoseMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: whose.modelData.ios ? root.pairIPhone(root.asking) : root.pairPlain(root.asking)
+                            }
+                        }
+                    }
+                }
 
                 // --- status ---
                 Text {

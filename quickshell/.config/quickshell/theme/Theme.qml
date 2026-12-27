@@ -7,7 +7,8 @@ pragma Singleton
 //
 // Comandos:
 //   qs ipc call theme toggle       alterna o modo do SISTEMA inteiro (barra + apps)
-//   qs ipc call theme mode light   Light / Dark / Auto da central de controle (light | dark | auto; JSON)
+//   qs ipc call theme mode light   Light / Dark / Auto / Room Light da central de controle (light | dark | auto | room; JSON)
+//   qs ipc call theme look         Room Light: lê a luz da sala agora (webcam)
 //   qs ipc call theme set nord     só a barra, para testar uma paleta (até reiniciar)
 //   qs ipc call theme auto         volta a seguir o sistema
 //   qs ipc call theme list         paletas disponíveis
@@ -694,7 +695,8 @@ Singleton {
                                      mode === "light" ? "prefer-light" : "prefer-dark"])
     }
 
-    // ================= aparência: Light / Dark / Auto (central de controle) =================
+    // ================= aparência: Light / Dark / Auto / Room Light (central de controle) =================
+    // Room Light segue a luz da sala, lida pela webcam a cada cinco minutos (agent/ambient.py, que decide).
     // Light e Dark fixam o modo. Auto troca sozinho nos horários do theme-auto
     // (DAY_START e NIGHT_START, lidos do próprio script). No Auto, um toggle manual
     // (atalho ou "qs ipc call theme toggle") vale até a próxima virada de horário.
@@ -703,7 +705,7 @@ Singleton {
     property bool hasThemeScript: false
     property int dayStart: 8
     property int nightStart: 18
-    property string appearance: ""              // light | dark | auto ("" = nunca escolhido)
+    property string appearance: ""              // light | dark | auto | room ("" = nunca escolhido)
     readonly property string currentMode: isDark ? "dark" : "light"
     property string lastAuto: ""
 
@@ -726,8 +728,53 @@ Singleton {
         path: root.appearancePath
         onLoaded: {
             const a = text().trim()
-            if (a === "light" || a === "dark" || a === "auto") root.appearance = a
+            if (root.appearances.includes(a)) root.appearance = a
         }
+    }
+
+    readonly property var appearances: ["light", "dark", "auto", "room"]
+
+    // a última resposta de agent/ambient.py: { source: room | schedule | hold, mode, level, changed, reason }
+    property var roomLight: ({})
+    property bool roomForce: false              // aplicar a resposta mesmo sem a sala ter mudado
+    readonly property string roomText: roomProc.running ? "reading…"
+        : roomLight.source === "room" ? (roomLight.mode === "light" ? "bright" : "dim")
+        : roomLight.source === "schedule" ? "by the hour"
+        : roomLight.source === "hold" ? (roomLight.reason === "locked" ? "locked" : "cam in use") : "webcam"
+
+    function lookRoom(now, force) {
+        if (appearance !== "room") return
+        if (force) roomForce = true
+        if (roomProc.running) return
+        roomProc.command = ["sh", "-c", 'r=$(readlink -f "$1") && shift && exec python3 "$r/../../../agent/ambient.py" "$@"',
+                            "sh", Quickshell.shellDir, "look"].concat(now ? ["--now"] : [])
+        roomProc.running = true
+    }
+    function applyRoom(d) {
+        const force = roomForce
+        roomForce = false
+        roomLight = d
+        if (appearance !== "room" || d.source === "hold") return
+        // sem câmera vale o horário, e como no Auto só na virada
+        const go = d.source === "schedule" ? d.mode !== lastAuto : d.changed
+        lastAuto = d.source === "schedule" ? d.mode : ""
+        if ((go || force) && d.mode !== currentMode) { forcedFlavor = ""; setSystemMode(d.mode) }
+    }
+    Process {
+        id: roomProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let d = null
+                try { d = JSON.parse(text) } catch (e) { console.warn("ambient.py:", text) }
+                if (d && d.ok) root.applyRoom(d)
+            }
+        }
+    }
+    Timer {
+        interval: 5 * 60000
+        running: root.appearance === "room"
+        repeat: true
+        onTriggered: root.lookRoom(false, false)
     }
 
     function scheduledMode() {
@@ -745,11 +792,12 @@ Singleton {
     }
 
     function chooseAppearance(a) {
-        if (a !== "light" && a !== "dark" && a !== "auto") return
+        if (!appearances.includes(a)) return
         appearance = a
         writeFile(appearancePath, a)
         forcedFlavor = ""
         if (a === "auto") applyAuto(true)
+        else if (a === "room") lookRoom(true, true)
         else setSystemMode(a)
     }
 
@@ -759,6 +807,7 @@ Singleton {
         running: true
         onTriggered: {
             if (root.appearance === "auto") root.applyAuto(true)
+            else if (root.appearance === "room") root.lookRoom(true, true)
             else if (root.appearance !== "" && root.appearance !== root.currentMode) root.setSystemMode(root.appearance)
         }
     }
@@ -796,20 +845,31 @@ Singleton {
                 root.setSystemMode(next)
                 return "mode: " + next + " (auto resumes at the next switch)"
             }
+            if (root.appearance === "room") {           // vale até a luz da sala mudar
+                root.forcedFlavor = ""
+                root.setSystemMode(next)
+                return "mode: " + next + " (until the room's light changes)"
+            }
             root.chooseAppearance(next)
             return "mode: " + next
         }
-        // Light / Dark / Auto, como na central de controle (JSON, usado pelo barch)
+        // Light / Dark / Auto / Room Light, como na central de controle (JSON, usado pelo barch)
         function mode(m: string): string {
-            if (m !== "light" && m !== "dark" && m !== "auto")
-                return JSON.stringify({ ok: false, error: "use: light | dark | auto" })
+            if (!root.appearances.includes(m))
+                return JSON.stringify({ ok: false, error: "use: " + root.appearances.join(" | ") })
             root.chooseAppearance(m)
             return JSON.stringify({ ok: true, appearance: m })
+        }
+        // uma leitura agora; nas outras aparências não faz nada (a regra room-light chama ao desbloquear)
+        function look(): string {
+            root.lookRoom(true, false)
+            return JSON.stringify({ ok: true, reading: root.appearance === "room" })
         }
         function status(): string {
             return JSON.stringify({ ok: true, appearance: root.appearance || "unset", mode: root.currentMode,
                                     flavor: root.flavor, dark: root.darkFlavor, light: root.lightFlavor,
-                                    dayStart: root.dayStart, nightStart: root.nightStart })
+                                    dayStart: root.dayStart, nightStart: root.nightStart,
+                                    room: root.appearance === "room" ? root.roomLight : null })
         }
         function set(name: string): string {
             if (!root.palettes[name]) return "unknown theme: " + name

@@ -8,6 +8,7 @@ Item {
     id: cb
     property string value: "#ffffffff"      // Qt form: #AARRGGBB (what hyprctl prints, with a #)
     property bool enabledCb: true
+    property bool alpha: true               // false: it has no translucency to choose (lights)
     signal picked(string qt)                // committed
     signal previewed(string qt)             // while a slider moves
 
@@ -70,6 +71,7 @@ Item {
             const hx = v => Math.round(v * 255).toString(16).padStart(2, "0")
             return "#" + hx(q.a) + hx(q.r) + hx(q.g) + hx(q.b)
         }
+        Timer { id: settle; interval: 250; onTriggered: pop.done() }          // the wheel has no release
         function live() { cb.previewed(qt()) }
         function done() { cb.picked(qt()) }
 
@@ -77,18 +79,14 @@ Item {
             spacing: 8
             Rectangle { Layout.fillWidth: true; height: 28; radius: 6; color: Qt.hsla(pop.h, pop.s, pop.l, pop.a); border.width: 1; border.color: Ui.overlay }
             Repeater {
-                model: {
-                    const seven = f => [0, 1, 2, 3, 4, 5, 6].map(i => f(i / 6))
-                    return [
-                        { name: "Hue",        key: "h", stops: seven(x => Qt.hsla(x, 1, 0.5, 1)) },
-                        { name: "Saturation", key: "s", stops: seven(x => Qt.hsla(pop.h, x, pop.l, 1)) },
-                        { name: "Lightness",  key: "l", stops: seven(x => Qt.hsla(pop.h, pop.s, x, 1)) },
-                        { name: "Alpha",      key: "a", stops: seven(x => Qt.hsla(pop.h, pop.s, pop.l, x)) }
-                    ]
-                }
+                // fixed: a model that followed the color would make the bars again at each step, the one being dragged too
+                model: [{ name: "Hue", key: "h" }, { name: "Saturation", key: "s" }, { name: "Lightness", key: "l" }].concat(cb.alpha ? [{ name: "Alpha", key: "a" }] : [])
                 ColumnLayout {
                     id: sl
                     required property var modelData
+                    readonly property string key: modelData.key
+                    function stop(x) { return key === "h" ? Qt.hsla(x, 1, 0.5, 1) : Qt.hsla(pop.h, key === "s" ? x : pop.s, key === "l" ? x : pop.l, key === "a" ? x : 1) }
+                    function put(v) { pop[key] = Math.max(0, Math.min(1, v)); pop.live() }
                     Layout.fillWidth: true
                     spacing: 2
                     RowLayout {
@@ -104,28 +102,34 @@ Item {
                             border.width: 1; border.color: Ui.surface
                             gradient: Gradient {
                                 orientation: Gradient.Horizontal
-                                GradientStop { position: 0.00; color: sl.modelData.stops[0] }
-                                GradientStop { position: 0.17; color: sl.modelData.stops[1] }
-                                GradientStop { position: 0.33; color: sl.modelData.stops[2] }
-                                GradientStop { position: 0.50; color: sl.modelData.stops[3] }
-                                GradientStop { position: 0.67; color: sl.modelData.stops[4] }
-                                GradientStop { position: 0.83; color: sl.modelData.stops[5] }
-                                GradientStop { position: 1.00; color: sl.modelData.stops[6] }
+                                GradientStop { position: 0.00; color: sl.stop(0) }
+                                GradientStop { position: 0.17; color: sl.stop(1 / 6) }
+                                GradientStop { position: 0.33; color: sl.stop(2 / 6) }
+                                GradientStop { position: 0.50; color: sl.stop(3 / 6) }
+                                GradientStop { position: 0.67; color: sl.stop(4 / 6) }
+                                GradientStop { position: 0.83; color: sl.stop(5 / 6) }
+                                GradientStop { position: 1.00; color: sl.stop(1) }
                             }
                         }
                         Rectangle {
                             width: 14; height: 14; radius: 7
+                            scale: area.pressed || area.containsMouse ? 1.15 : 1
                             x: parent.width * pop[sl.modelData.key] - 7
                             anchors.verticalCenter: parent.verticalCenter
                             color: Qt.hsla(pop.h, pop.s, pop.l, 1)
                             border.width: 2; border.color: Ui.text
                         }
                         MouseArea {
+                            id: area
                             anchors.fill: parent
-                            function at(mx) { return Math.max(0, Math.min(1, mx / width)) }
-                            onPressed: mouse => { pop[sl.modelData.key] = at(mouse.x); pop.live() }
-                            onPositionChanged: mouse => { if (pressed) { pop[sl.modelData.key] = at(mouse.x); pop.live() } }
+                            anchors.topMargin: -4; anchors.bottomMargin: -4
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: mouse => sl.put(mouse.x / width)
+                            onPositionChanged: mouse => { if (pressed) sl.put(mouse.x / width) }
                             onReleased: pop.done()
+                            onWheel: wheel => { sl.put(pop[sl.key] + (wheel.angleDelta.y > 0 ? 1 : -1) / (sl.key === "h" ? 360 / 5 : 100)); settle.restart() }
                         }
                     }
                 }

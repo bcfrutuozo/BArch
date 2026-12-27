@@ -45,7 +45,8 @@ GTK 4/libadwaita, qt6ct, fontconfig and MangoHud. The keyboard (NZXT Function 2,
 Scimitar Elite Wireless SE, through its Slipstream receiver or its cable) follow it too. On Windows `barch-lightsd`
 (`control/`) paints them over USB, without NZXT CAM or iCUE: again when the theme or the settings change, when a device
 is plugged in, after a resume and when the mouse wakes up (it goes back to its own profile while asleep, and is asked
-every ten seconds whether it still is in software mode). The keyboard has no known way back to its own lighting from the PC:
+every ten seconds whether it still is in software mode). The keyboard answers every color: when it stops, its lights are
+stuck (the keys still work) and a notification says to unplug it. The keyboard has no known way back to its own lighting from the PC:
 turning the control off leaves it in the last color until it is unplugged or its own lighting keys are used (Fn + F1 is its rainbow).
 The rest of the machine follows the same color from the same service, without MSI Center or Armoury Crate: the
 board (MEG X870E GODLIKE) with what hangs on its headers (the Arctic Liquid Freeze III and the bottom fans), the MSI
@@ -55,7 +56,8 @@ Trident Z5 RGB sticks, in the color or (Lighting, Effect) the rainbow each of th
 drifting from it; the mouse holds the color, and the keyboard is sent nothing, so it stays in the rainbow it powers
 up in: after a color, Fn + F1 on it (or a replug) goes back to it, and `flash` leaves it out). The keyboard and the mouse have a
 brightness of their own (Keyboard and mouse): the color's tone as bright as they go, scaled, so a dim color for the
-machine (#000011) still shows on them. No effect is played from this PC: a synced breathing
+machine (#000011) still shows on them. The page offers the theme's tones, eighteen ready colors and one of your own. A color is chosen as the screen shows it and corrected for the LEDs (`effect::lit`,
+gamma 2.2 on the tone, the brightness untouched): sent as it is, the theme's `#ff5555` came out pink. No effect is played from this PC: a synced breathing
 or wave cost up to a sixth of a core, the memory's SMBus most of it. Nothing is saved to any of them: powered off, they show their own profile until the service
 paints them again. The memory is reached through PawnIO, which needs Administrator, so the service runs as the
 elevated task "BArch Lights" (`control/README.md`). On Linux it is the user service `barch-lightsd.service`,
@@ -84,6 +86,23 @@ from pip, `primary.png` on landscape monitors and `secondary.png` on portrait on
 Control's **Look** section picks them: **Theme** pins a palette on its side, **Wallpaper** each mode's photo (the
 same `flavors.json` and `wallpaper.json`; on Linux it goes through `barch theme` and `barch wallpaper`). Explorer,
 menus and classic windows keep Windows' own light or dark: recoloring them would take patched system themes.
+
+## Room Light
+
+The fourth appearance of the Control Center (`barch theme room`) follows the light in the room instead of the hour: a rainy
+afternoon or a closed window turns the desktop dark, the lamp lit at 21:00 turns it light. Linux only.
+
+There is no light sensor, so `agent/ambient.py` uses the webcam: every five minutes (and when it is chosen, when the bar starts and
+after an unlock) it holds the camera's exposure still for a second and a half, takes the average brightness of a 160x120 frame and
+gives the camera back. The frame stays in memory; only the number is kept (`~/.local/state/barch/ambient.json`, the last 300).
+The camera's light blinks at each reading, and there are none while the session is locked.
+
+- Two readings in a row must agree, so a change takes five to ten minutes. `barch theme look` reads now, and that one decides.
+- The hours of `theme-auto` say how much light counts as bright: more at night (`DAY` and `NIGHT` at the top of `ambient.py`, each a
+  line to go dark and a higher one to go light). `agent/ambient.py read` gives one reading, to calibrate them.
+- A mode picked by hand (the shortcut, `theme toggle`) stays until the room changes.
+- Camera in use by another program: it is left alone and the mode stays. No camera, or its cover closed: the hours decide
+  (a black picture within eight hours of a dark room is still that dark room).
 
 ## Wallpapers
 
