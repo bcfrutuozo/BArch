@@ -37,6 +37,7 @@
 644 /etc/plymouth/plymouthd.conf
 644 /etc/polkit-1/rules.d/50-barch-agent-snapshot.rules
 644 /etc/polkit-1/rules.d/50-barch-bootstick-sign.rules
+644 /etc/polkit-1/rules.d/50-barch-games-repair.rules
 644 /etc/polkit-1/rules.d/50-barch-gpu-saver.rules
 644 /etc/polkit-1/rules.d/50-barch-killswitch.rules
 644 /etc/polkit-1/rules.d/50-barch-net.rules
@@ -57,6 +58,7 @@
 644 /etc/systemd/system/barch-disk-health.timer
 644 /etc/systemd/system/barch-failure@.service
 644 /etc/systemd/system/barch-failure@.service.d/zz-no-onfailure.conf
+644 /etc/systemd/system/barch-games-repair.service
 644 /etc/systemd/system/barch-gpu-saver@.service
 644 /etc/systemd/system/barch-gpu.service
 644 /etc/systemd/system/barch-killswitch@.service
@@ -89,6 +91,7 @@
 755 /usr/local/bin/barch-bt-le
 755 /usr/local/bin/barch-disk-health
 755 /usr/local/bin/barch-failure-relay
+755 /usr/local/bin/barch-games-repair
 755 /usr/local/bin/barch-gpu-saver
 755 /usr/local/bin/barch-killswitch
 755 /usr/local/bin/barch-net

@@ -100,13 +100,29 @@ cmd_nas() {
 }
 
 # disk status: agent/disk.py parses what barch-disk-health (root, hourly) dumped
+# disk repair: /games repaired and mounted by barch-games-repair.service (root's, no password); the result is a notification
+# too, since a notification's button is what usually calls it
+disk_repair() {
+  local unit=barch-games-repair.service said ok=true title="/games is mounted" level=()
+  if [[ ! -x /usr/local/bin/barch-games-repair ]]; then
+    echo "barch: /usr/local/bin/barch-games-repair is not installed (scripts/apply-system.sh)" >&2; return 1
+  fi
+  systemctl start --no-ask-password "$unit" || { ok=false title="/games could not be repaired" level=(--critical); }
+  said=$(journalctl -q -u "$unit" -n 1 -o cat --no-pager _COMM=barch-games-rep 2>/dev/null)
+  [[ $ok == true ]] || said="${said:-It did not work}. Windows can repair it: chkdsk /f on the Games disk."
+  if [[ $JSON == 1 ]]; then jq -nc --argjson ok "$ok" --arg t "$said" '{ok: $ok, text: $t}'; else echo "$said"; fi
+  cmd_notify "${level[@]}" --app Disks -- "$title" "$said" >/dev/null 2>&1 || true
+  [[ $ok == true ]]
+}
+
 cmd_disk() {
   local sub=${1:-status}
   (($#)) && shift
   need python3
   case $sub in
     status) if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/disk.py" status --json; else python3 -I "$REPO/agent/disk.py" status; fi ;;
-    *) usage_error "disk status" ;;
+    repair) disk_repair ;;
+    *) usage_error "disk status|repair" ;;
   esac
 }
 

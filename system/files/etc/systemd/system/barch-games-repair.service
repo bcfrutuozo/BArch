@@ -1,0 +1,9 @@
+# /games repaired and mounted: /usr/local/bin/barch-games-repair. Started by `barch disk repair`; polkit lets wheel users start
+# it without a password (50-barch-games-repair.rules).
+[Unit]
+Description=BArch: repair and mount /games
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/barch-games-repair
+TimeoutStartSec=300

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# /usr/local/bin/barch-games-repair: /games mounted again, repaired first when NTFS refuses to open.
+#
+# Run as root by barch-games-repair.service, which wheel users may start without a password (polkit:
+# 50-barch-games-repair.rules); the caller is `barch disk repair`, the button of the notification that says /games is not
+# mounted. It takes no argument: the disk is the one fstab has for /games, and nothing is done to it while it is mounted.
+# A volume left open by a power cut is marked dirty and ntfs3 refuses it. ntfsfix repairs the basics and takes the mark away,
+# and with the mark goes Windows' own check at its next start: BArch/needs-chkdsk is left for agent/disk_win.py to ask for it.
+set -euo pipefail
+
+mount=/games
+mounted() { findmnt -n --mountpoint "$mount" >/dev/null; }
+
+if mounted; then echo "$mount is already mounted"; exit 0; fi
+type=$(findmnt -n --fstab -o FSTYPE --target "$mount")
+source=$(findmnt -n --fstab --evaluate -o SOURCE --target "$mount")
+[[ $type == ntfs* && $(findmnt -n --fstab -o TARGET --target "$mount") == "$mount" ]] || { echo "fstab has no NTFS $mount" >&2; exit 1; }
+[[ -b $source ]] || { echo "the disk of $mount is not there ($source)" >&2; exit 1; }
+
+# it may only have been late
+if systemctl start games.mount 2>/dev/null && mounted; then echo "$mount is mounted, nothing to repair"; exit 0; fi
+
+if findmnt -n --source "$source" >/dev/null; then echo "$source is mounted somewhere else" >&2; exit 1; fi
+ntfsfix -d "$source"
+systemctl start games.mount
+mounted
+if [[ -d $mount/BArch ]]; then date +%s > "$mount/BArch/needs-chkdsk"; fi
+echo "$mount is repaired and mounted"

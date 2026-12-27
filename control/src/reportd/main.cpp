@@ -3,6 +3,7 @@
 // temperature, the driver's errors), sent as one average a minute with its minimum and maximum; what is wrong
 // with it (a 12V-2x6 wire overloaded or uneven, its own protection, heat, its silence) is said at once, as on Linux.
 // It also runs agent/ups.py, which reads the UPS (barch-ups.service on Linux): its metrics go in the same minutes, a power cut is said at once.
+// And agent/disk_win.py, which reads the disks' errors in the System log and misses the games' disk (agent/diskwatch.py on Linux).
 // Nothing is written to the disk; while the NAS does not answer the minutes wait in memory, a day of them at most.
 // The collector's events (the NAS, the firewalls) come back as Windows notifications, and so does its silence: it runs on
 // the NAS, so nobody else can say the NAS is gone. Only what was already said is kept (notices.json, on a new event).
@@ -38,7 +39,7 @@ namespace {
 constexpr int kEveryMs = 5000;
 constexpr int kGpuEveryMs = 1000;          // a clock spike before a crash lasts little
 constexpr int kAbsentMs = 60000;         // no PSU there: asked less
-constexpr int kUpsAgainMs = 10000;
+constexpr int kAgainMs = 10000;
 constexpr size_t kKeep = 1440;
 constexpr size_t kBatch = 200;
 constexpr int64_t kRefusedS = 600;       // a refused token is not tried every minute
@@ -62,40 +63,51 @@ public:
             m_minute.add(m_gpu.sample());
         });
         loadSeen();
-        connect(&m_ups, &QProcess::readyReadStandardOutput, this, &Reporter::ups);
-        connect(&m_ups, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
-            if (e == QProcess::FailedToStart) QTimer::singleShot(kAbsentMs, this, &Reporter::startUps);
-        });
-        connect(&m_ups, &QProcess::finished, this, [this] { QTimer::singleShot(kUpsAgainMs, this, &Reporter::startUps); });
-        startUps();
+        for (Helper *h : {&m_ups, &m_disk}) {
+            connect(&h->process, &QProcess::readyReadStandardOutput, this, [this, h] { heard(h->process); });
+            connect(&h->process, &QProcess::errorOccurred, this, [this, h](QProcess::ProcessError e) {
+                if (e == QProcess::FailedToStart) QTimer::singleShot(kAbsentMs, this, [this, h] { start(*h); });
+            });
+            connect(&h->process, &QProcess::finished, this, [this, h] { QTimer::singleShot(kAgainMs, this, [this, h] { start(*h); }); });
+            start(*h);
+        }
         m_timer.start(kEveryMs);
         m_gpuTimer.start(kGpuEveryMs);
         tick();
     }
 
-    ~Reporter() override {          // its input closed, it ends by itself
-        m_ups.disconnect(this);
-        m_ups.closeWriteChannel();
-        if (m_ups.state() != QProcess::NotRunning && !m_ups.waitForFinished(4000)) m_ups.kill();
+    ~Reporter() override {          // their input closed, they end by themselves
+        for (Helper *h : {&m_ups, &m_disk}) {
+            h->process.disconnect(this);
+            h->process.closeWriteChannel();
+        }
+        for (Helper *h : {&m_ups, &m_disk})
+            if (h->process.state() != QProcess::NotRunning && !h->process.waitForFinished(4000)) h->process.kill();
     }
 
 private:
-    void startUps() {
+    // a reader of agent/ kept running: a line of JSON on its output is an event, or metrics
+    struct Helper {
+        explicit Helper(const char *path) : script(path) {}
+        QString script;
+        QProcess process;
+    };
+
+    void start(Helper &h) {
         QDir d(QCoreApplication::applicationDirPath());
         for (int i = 0; i < 5; ++i) {
-            if (d.exists("agent/ups.py")) {
-                m_ups.setStandardErrorFile(QProcess::nullDevice());
-                m_ups.start("python", {"-X", "utf8", "-I", d.absoluteFilePath("agent/ups.py"), "serve"});
+            if (d.exists(h.script)) {
+                h.process.setStandardErrorFile(QProcess::nullDevice());
+                h.process.start("python", {"-X", "utf8", "-I", d.absoluteFilePath(h.script), "serve"});
                 return;
             }
             if (!d.cdUp()) return;
         }
     }
 
-    // a line for each event, and one with the metrics every ten seconds
-    void ups() {
-        while (m_ups.canReadLine()) {
-            const QJsonObject o = QJsonDocument::fromJson(m_ups.readLine()).object();
+    void heard(QProcess &p) {
+        while (p.canReadLine()) {
+            const QJsonObject o = QJsonDocument::fromJson(p.readLine()).object();
             if (o.contains("event")) toast::show(o["title"].toString().toStdString(), o["text"].toString().toStdString(), o["urgent"].toBool());
             std::vector<std::pair<std::string, double>> readings;
             const QJsonObject metrics = o["metrics"].toObject();
@@ -226,7 +238,8 @@ private:
     GpuSample m_gpu;
     report::Minute m_minute;
     psu::Watch m_psu;
-    QProcess m_ups;
+    Helper m_ups{"agent/ups.py"};
+    Helper m_disk{"agent/disk_win.py"};
     std::deque<report::Minute> m_queue;
     int64_t m_next = 0;
     bool m_sending = false;

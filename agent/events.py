@@ -28,6 +28,7 @@ import glob
 import json
 import os
 import re
+import select
 import shlex
 import signal
 import socket
@@ -58,6 +59,7 @@ import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
 import psu  # noqa: E402  agent/psu.py
 import ups  # noqa: E402  agent/ups.py
+import diskwatch  # noqa: E402  agent/diskwatch.py
 import repo  # noqa: E402  agent/repo.py
 import wow_collection  # noqa: E402  agent/wow_collection.py
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
@@ -621,6 +623,7 @@ class Daemon:
         self.fw_fails: dict[str, int] = {}
         self.disk_mtime = 0.0                     # health.json as last parsed (agent/disk.py)
         self.disk_rows: list[tuple[str, float]] = []
+        self.mounts: dict[str, list] = {}         # what is not mounted as fstab says (agent/diskwatch.py)
         self.psu_fails = -1                       # -1: never answered since the start, so not missed
         self.last_prune = 0.0
         self.flags: dict[str, object] = {}        # last known state of the things that transition
@@ -1192,6 +1195,72 @@ class Daemon:
         st["oom_cursor"] = entries[-1].get("__CURSOR", st.get("oom_cursor"))
         self.rules.save_state()
 
+    # -- the kernel's disk errors and the mounts (agent/diskwatch.py)
+    def watch_kernel(self):
+        """`disk.kernel` the moment the kernel logs a disk error, in its own thread. Lines of the same kind and disk within
+        three seconds are one event, and the same one is said again only after an hour. Every round first reads what came
+        after the journal cursor (before the session, or right before a crash: `-f` alone sees only the current boot), then
+        follows."""
+        st = self.rules.state
+        base = ["journalctl", "-q", "--no-pager", "-o", "json", "--output-fields=MESSAGE", "_TRANSPORT=kernel"]
+        st.setdefault("kernel_since", int(time.time()))          # the first start: only what happens from now on
+        while not self.stop.is_set():
+            for follow in ([], ["-f", "--no-tail"]):
+                at = ["--after-cursor", st["kernel_cursor"]] if st.get("kernel_cursor") else ["--since", f"@{int(st['kernel_since'])}"]
+                try:
+                    child = subprocess.Popen(base + follow + at, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                    try:
+                        self.read_kernel(child.stdout.fileno(), st)
+                    finally:
+                        child.kill()
+                        child.wait()
+                        child.stdout.close()
+                except Exception as e:  # noqa: BLE001
+                    log("watch_kernel:", e)
+            self.stop.wait(10)
+
+    def read_kernel(self, fd: int, st: dict):
+        """One journalctl, until it ends. The cursor never goes past an error that was not said yet."""
+        said = st.setdefault("kernel_said", {})
+        found: dict[tuple[str, str], list] = {}          # (kind, disk) → [count, line], waiting to be said
+        buf, cursor, saved, first, open_ = b"", "", time.time(), 0.0, True
+        while open_ and not self.stop.is_set():
+            if select.select([fd], [], [], 1 if found else 30)[0]:
+                data = os.read(fd, 65536)
+                open_ = bool(data)
+                *lines, buf = (buf + data).split(b"\n")
+                for line in lines:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    cursor, msg = e.get("__CURSOR") or cursor, e.get("MESSAGE")
+                    hit = diskwatch.classify(msg) if isinstance(msg, str) else None
+                    if hit and not diskwatch.usb(hit[1]):
+                        first = first if found else time.time()
+                        found.setdefault((hit[0], diskwatch.whole(hit[1])), [0, msg])[0] += 1
+            now = time.time()
+            if found and (now - first >= 3 or not open_):
+                for (kind, dev), (count, msg) in found.items():
+                    key = f"{kind}:{dev}"
+                    if now - said.get(key, 0) >= 3600:
+                        said[key] = int(now)
+                        self.emit("disk.kernel", diskwatch.message(kind, diskwatch.name(dev), count, msg))
+                found, saved = {}, 0.0
+            if cursor and not found:
+                st["kernel_cursor"] = cursor
+                if now - saved > 600 or not open_:
+                    saved = now
+                    self.rules.save_state()
+
+    def watch_mounts(self):
+        """`mount.missing`, `mount.readonly`, `mount.back`: every sample, said at the second look in a row."""
+        want, bad = diskwatch.look()
+        for name, mount in diskwatch.changes(bad, self.mounts):
+            w = next((w for w in want if w["mount"] == mount), None)
+            if w:
+                self.emit(name, diskwatch.describe(name, w))
+
     # -- files that grow: failure logs, the Claude cost log, agent reports
     def watch_files(self, first=False):
         st = self.rules.state
@@ -1357,6 +1426,7 @@ class Daemon:
         threading.Thread(target=self.watch_repo, daemon=True).start()
         threading.Thread(target=self.watch_calendar, daemon=True).start()
         threading.Thread(target=self.watch_ups, daemon=True).start()
+        threading.Thread(target=self.watch_kernel, daemon=True).start()
         self.watch_files(first=True)
         self.emit("startup", {"boot_age_s": int(float(open('/proc/uptime').readline().split()[0]))})
         while not self.stop.is_set():
@@ -1380,6 +1450,7 @@ class Daemon:
                         self.rules.on_sample(m, v)
                 self.watch_files()
                 self.watch_oom()
+                self.watch_mounts()
                 self.boot_once()
                 if time.time() - self.last_prune > 6 * 3600:
                     self.last_prune = time.time()

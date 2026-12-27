@@ -289,6 +289,9 @@ def main(argv: list[str]) -> int:
     sub = argv[0] if argv else "status"
     as_json = "--json" in argv
     s = summarize(load())
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import diskwatch          # not in summarize(), which stays pure
+    s["problems"] = diskwatch.problems() + s["problems"]
     if sub == "status":
         print(json.dumps(s, ensure_ascii=False, indent=2) if as_json else text(s))
         return 0 if not s["problems"] else 1

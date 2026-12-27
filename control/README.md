@@ -83,6 +83,7 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
   minimum and maximum) to the collector. History draws them under "GPU clock", "GPU clock, peaks" and "GPU driver errors". The collector's events come back as Windows
   notifications (`notices.h`), and so does its silence: three minutes without an answer is the NAS gone.
   It also runs `agent/ups.py serve`, the UPS (`docs/bar.md`, UPS), and says its events; the page is `quickshell/center/UpsPage.qml`, in House here.
+  And `agent/disk_win.py serve`: disk and NTFS errors of the System log, and the games' disk when it is missing (`docs/agent.md`, Automation).
 - `src/saver/`, `qml/saver/` (`barch-saver`, Windows): the Linux lock screen (`quickshell/lock/LockScreen.qml`, its shaders and all) as the
   screensaver (`docs/bar.md`, Lock screen). `Main.qml` is its `ctl`, what `Lock.qml` is on Linux: a property `LockScreen.qml` starts to use goes in both.
   It only draws: it never asks for a password. `barch-saver --on` makes it Windows' screensaver (once; `--off` undoes it), `--lock` starts it,

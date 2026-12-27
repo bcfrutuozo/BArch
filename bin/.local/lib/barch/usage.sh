@@ -260,6 +260,7 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
                               errors, self-test), the btrfs error counters and the last scrub, from the hourly
                               dump of barch-disk-health (root, system/); barch-events samples the same
                               (smart.* and btrfs.* metrics, disk.* and btrfs.* rules); exit 1 with problems
+  disk repair                 /games when it did not mount: repaired (ntfsfix) if NTFS refuses it, then mounted
   mouse status                the Scimitar's battery over USB (agent/mouse.py, Linux, read only): receiver, cable
                               (charging), asleep or none; writes ~/.local/state/barch/mouse.json for BArch Control
   psu status                  the power supply over USB (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS, read only): power

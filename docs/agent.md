@@ -83,6 +83,16 @@ without any AI:
   a critical warning, media errors, spare under 50 %, wear over 90 %, 70 °C, a failed self-test, btrfs
   errors counted, a scrub with errors, aborted, overdue by 45 days or never run, or the dump itself
   missing or older than three hours).
+  Those counters are an hour late and know nothing of a disk that did not mount, so `agent/diskwatch.py` watches both: the
+  kernel's disk errors as they are logged (`disk.kernel`: IO_PAGE_FAULT of an NVMe, a controller reset, failed reads and
+  writes, btrfs and NTFS errors; the same one is said once an hour, USB sticks are left out, and what was logged right
+  before a crash is said at the next login), and every local filesystem of `/etc/fstab` that is missing or turned read-only
+  (`mount.missing`, `mount.readonly`, `mount.back`, also in the Disk Health card). When it is `/games`, the notification has
+  a **Repair and mount** button (`barch disk repair`): `/usr/local/bin/barch-games-repair`, a unit polkit lets wheel users
+  start, tries the mount again, then `ntfsfix -d` and the mount. That takes away the mark that makes Windows check the
+  disk, so it leaves `BArch/needs-chkdsk` there and Windows asks for a `chkdsk`. On **Windows** `barch-reportd` runs
+  `agent/disk_win.py`: the disk, NVMe and NTFS errors of the System log, once a minute, and the games' disk when it is
+  not there. Windows cannot see btrfs, but it shares the SSD with it: a disk error there counts for both.
   The **power supply** too (`agent/psu.py`, `barch psu status|watch`): the MSI MPG Ai1300TS over its USB
   cable (JUSB1), read only. `psu.out_w|in_w|eff|temp|fan`, the rails (`psu.12v.v|a`...) and, for each
   12V-2x6 connector carrying current, `psu.c<n>.p1..p6` (amps per wire), `max`, `spread`, `avg` and `watts`;

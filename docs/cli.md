@@ -62,6 +62,7 @@ barch rules list|test <event> [k=v..]|fire <id>|enable|disable <id>|lint|edit   
 barch events status|log [n] [--filter x] [--since 7d]   # the daemon and what happened (windows, VPN, boots, costs…)
 barch metrics list|series <metric> [--since 24h]|summary   # metrics.db: temperatures, load, boots, failures, Claude cost
 barch nas status [--no-certs]|setup   # the NAS now, through Unraid's API: array, disks, pools, containers, Unraid's warnings, certificates
+barch disk repair                  # /games when it did not mount: repaired (ntfsfix) if NTFS refuses it, then mounted
 barch disk status                  # the local disks: SMART (temperature, wear, spare, media errors, self-test), btrfs counters, last scrub
 barch mouse status                 # the Scimitar's battery over USB (through barch-lightsd while it runs): receiver, cable, asleep
 barch ups status | battery YYYY-MM  # the UPS over USB: battery, mains, load, power cuts (see bar.md); the month its battery was put in
