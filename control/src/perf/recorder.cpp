@@ -95,7 +95,7 @@ void Recorder::tick() {
     if (now == m_second) return;          // the timer came a little early
     Load l;
     m_game->read(l);
-    m_nvml->read(l);
+    if (!m_card || !m_card(l)) m_nvml->read(l);
     l.front = m_machine->front() == m_found;
     // a timer that came late once: the reading stands for the seconds it covers, unless the machine slept
     for (int64_t s = now - m_second <= 3 ? m_second : now - 1; s < now; s++) m_session->load(s, l);
@@ -156,7 +156,7 @@ void Recorder::finish() {
     m_found = {};
 }
 
-Background::Background() : m_recorder(new Recorder) {
+Background::Background(std::function<bool(Load &)> card) : m_recorder(new Recorder(Machine::make, std::move(card))) {
     m_recorder->moveToThread(&m_thread);
     QObject::connect(&m_thread, &QThread::started, m_recorder, &Recorder::start);
     QObject::connect(&m_thread, &QThread::finished, m_recorder, &QObject::deleteLater);

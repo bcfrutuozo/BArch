@@ -62,7 +62,7 @@ warnings, the days left on each certificate, and the `nas.*` metrics over 24 h, 
 **Firewalls** (House too, `barch center firewalls`; what the collector knows about omni and chaos, asked every
 minute: WAN latency and loss, interfaces, the IPsec tunnel, the DNSBL check, clients online, what each firewall
 blocked by interface, the DHCP leases by network with a filter, and the `fw.*` metrics over time), **GPU**
-(`barch center gpu`: the card live from one `nvidia-smi` that runs only while the page is open, every second:
+(`barch center gpu`: the card live from `barch-sensors` ([monitor.md](monitor.md#one-reader-for-all)), every second while the page is open:
 load, temperature and its distance to the slowdown point, power against the limit, core and memory clocks, VRAM,
 fan, the PCIe link, NVENC/NVDEC; what is holding the clock back right now (power limit, thermal, power brake),
 the last two minutes charted, VRAM per program, the offsets `barch-gpu` applied, and the `gpu.*` metrics with the

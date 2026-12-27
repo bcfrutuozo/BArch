@@ -167,16 +167,10 @@ static void push(QVariantMap &past, const QString &name, double v, int most = 90
 void Table::take(const Look &l) {
     const bool first = m_last.isEmpty();
     m_last = l.all;
-    const Machine &m = l.machine;
-    QVariantList cores;
-    for (const double c : m.cores) cores << c;
     int threads = 0;
     for (const Process &p : l.all) threads += p.stat.threads;
-    m_machine = {{"cpu", m.cpu}, {"cores", cores}, {"temp", m.temp}, {"cpuName", m.cpuName}, {"load", m.load}, {"up", m.up_}, {"memory", m.memory}, {"memoryAll", m.memoryAll}, {"cached", m.cached}, {"swap", m.swap}, {"swapAll", m.swapAll},
-        {"gpu", m.gpu}, {"gpuTemp", m.gpuTemp}, {"watts", m.watts}, {"vram", m.vram}, {"vramAll", m.vramAll}, {"gpuName", m.gpuName}, {"read", m.read}, {"write", m.write}, {"download", m.down}, {"upload", m.up}, {"processes", int(l.all.size())}, {"threads", threads}};
+    m_machine = {{"load", l.load}, {"up", l.up}, {"processes", int(l.all.size())}, {"threads", threads}};
     if (!first) {          // the first look has no rates yet
-        push(m_past, "cpu", m.cpu / 100); push(m_past, "memory", m.memoryAll > 0 ? m.memory / m.memoryAll : 0); push(m_past, "gpu", m.gpu / 100);
-        push(m_past, "read", m.read); push(m_past, "write", m.write); push(m_past, "download", m.down); push(m_past, "upload", m.up);
         QHash<QString, Use> sums;
         for (const Process &p : l.all) { sums[p.owner.kind + ':' + p.owner.id].add(p.use); sums[QString::number(p.pid)].add(p.use); }
         QHash<QString, QVariantMap> kept;          // what ended is forgotten

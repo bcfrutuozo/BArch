@@ -32,8 +32,7 @@ class Table : public QAbstractListModel {
     Q_PROPERTY(bool flat READ flat WRITE setFlat NOTIFY wishChanged)
     Q_PROPERTY(bool held MEMBER m_held WRITE setHeld NOTIFY wishChanged)          // the order stays, while the hand is over it
     Q_PROPERTY(int count READ rowCount NOTIFY changed)
-    Q_PROPERTY(QVariantMap machine READ machine NOTIFY changed)
-    Q_PROPERTY(QVariantMap past READ past NOTIFY changed)          // cpu, memory, gpu, disk, net...: the last looks, 0 to 1 or bytes a second
+    Q_PROPERTY(QVariantMap machine READ machine NOTIFY changed)          // load, up, processes, threads: the rest is Board's
 
 public:
     explicit Table(QObject *parent = nullptr);
@@ -55,7 +54,6 @@ public:
     void setFlat(bool f) { if (m_wish.flat != f) { m_wish.flat = f; again(); } }
     void setHeld(bool h) { if (m_held != h) { m_held = h; if (!h) again(); else emit wishChanged(); } }
     QVariantMap machine() const { return m_machine; }
-    QVariantMap past() const { return m_past; }
 
     Q_INVOKABLE void toggle(const QString &key);          // open or close a program
     Q_INVOKABLE QVariantMap at(const QString &key) const;
@@ -89,7 +87,7 @@ private:
     Programs m_programs;
     QList<Process> m_last;
     QList<Row> m_rows;
-    QVariantMap m_machine, m_past;
+    QVariantMap m_machine;
     QHash<QString, QVariantMap> m_history;
     std::shared_ptr<bool> m_gone = std::make_shared<bool>(false);
 };

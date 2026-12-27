@@ -1,6 +1,7 @@
 // barch-lightsd on Linux (barch-lightsd.service, a user service): the same service as on Windows. What the system tells it
 // comes from udev's netlink (a device plugged in), logind (sleep, with a delay lock so the screen gets its clock first) and
 // SIGTERM (the session or the machine ending: the clock on the screen, the mouse back on its own profile).
+#include "feed.h"
 #include "lightsd.h"
 
 #include "lightsettings.h"
@@ -85,7 +86,15 @@ int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
     LightsService s;
     Machine machine(s);
-    perf::Background recording;          // every game's frames and use (src/perf)
+    // every game's frames and use (src/perf); the graphics card's comes from barch-sensors, in the recorder's own thread
+    perf::Background recording([live = std::shared_ptr<monitor::Live>()](perf::Load &l) mutable {
+        if (!live) live = std::make_shared<monitor::Live>("the games' recorder", "basic", 1000);
+        const auto o = live->now();
+        if (!o || !o->contains("gpu")) return false;
+        l.gpu = (*o)["gpu"].toDouble(); l.mhz = (*o)["gpu_clock"].toDouble(-1); l.watts = (*o)["gpu_watts"].toDouble(-1); l.temp = (*o)["gpu_temp"].toDouble(-1);
+        l.vram = o->contains("vram") ? (*o)["vram"].toDouble() / 1048576 : -1;
+        return true;
+    });
 
     QSocketNotifier ending(endings, QSocketNotifier::Read);
     QObject::connect(&ending, &QSocketNotifier::activated, &app, [&] {

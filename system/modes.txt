@@ -26,6 +26,7 @@
 644 /etc/modprobe.d/nvidia.conf
 644 /etc/modprobe.d/snd-usb-audio.conf
 644 /etc/modules-load.d/barch-i2c.conf
+644 /etc/modules-load.d/nct6683.conf
 644 /etc/modules-load.d/ntsync.conf
 644 /etc/nftables.conf
 644 /etc/pacman.conf

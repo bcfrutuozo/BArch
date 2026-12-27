@@ -62,13 +62,21 @@ Rectangle {
         selectionColor: Ui.accent; selectedTextColor: Ui.crust
         font.family: Ui.font; font.pixelSize: Ui.fontSize
         background: null
+        // the address follows the one chosen, and past the first or the last is what was typed again
+        function choose(by) {
+            const n = hints.list.length
+            if (!n) return
+            if (hints.at < 0) hints.typed = text
+            hints.at = (hints.at + 1 + by + n + 1) % (n + 1) - 1
+            text = hints.at < 0 ? hints.typed : hints.list[hints.at]
+        }
         onTextEdited: { hints.list = Places.complete(text, bar.path); hints.at = -1 }
         onActiveFocusChanged: if (!activeFocus && bar.typing) bar.typing = false
         Keys.onEscapePressed: bar.leave()
-        Keys.onDownPressed: if (hints.at < hints.list.length - 1) hints.at++
-        Keys.onUpPressed: if (hints.at >= 0) hints.at--
+        Keys.onDownPressed: choose(1)
+        Keys.onUpPressed: choose(-1)
         Keys.onTabPressed: {
-            const l = Places.complete(text, bar.path)
+            const l = hints.list.length ? hints.list : Places.complete(text, bar.path)
             if (l.length) { text = l[Math.max(0, hints.at)]; hints.list = Places.complete(text, bar.path); hints.at = -1 }
         }
         onAccepted: { const to = Places.typed(hints.at >= 0 ? hints.list[hints.at] : text, bar.path); bar.typing = false; bar.go(to); bar.done() }
@@ -77,6 +85,7 @@ Rectangle {
         id: hints
         property var list: []
         property int at: -1
+        property string typed          // before one was chosen
         visible: bar.typing && list.length > 0
         y: bar.height + 4; width: bar.width
         padding: 4
@@ -91,8 +100,8 @@ Rectangle {
                     required property string modelData
                     required property int index
                     width: hints.availableWidth; height: 28; radius: 6
-                    color: hints.at === index || over.containsMouse ? Ui.surface : "transparent"
-                    Txt { anchors.fill: parent; anchors.leftMargin: 8; text: hint.modelData; elide: Text.ElideLeft }
+                    color: hints.at === index ? Ui.accent : over.containsMouse ? Ui.surface : "transparent"
+                    Txt { anchors.fill: parent; anchors.leftMargin: 8; text: hint.modelData; color: hints.at === hint.index ? Ui.crust : Ui.text; elide: Text.ElideLeft }
                     MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onPressed: { bar.typing = false; bar.go(Places.typed(hint.modelData, bar.path)); bar.done() } }
                 }
             }

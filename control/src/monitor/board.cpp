@@ -1,8 +1,12 @@
 #include "board.h"
+#include "sys.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QThread>
 
 namespace monitor {
@@ -41,21 +45,27 @@ QVariantMap Track::said(double from, double to) const {
     }
     return n ? QVariantMap{{"low", least}, {"top", most}, {"average", all / double(n)}, {"begin", begin}, {"end", end}} : QVariantMap();
 }
+double fromMetric(const QString &metric, double v) { return metric.endsWith("_gb") ? v * 1073741824 : metric.endsWith("_mb") ? v * 1e6 : v; }
 QString cell(const QString &t) { return t.contains(',') || t.contains('"') ? '"' + QString(t).replace('"', "\"\"") + '"' : t; }
 
-Board::Board(QObject *parent) : QAbstractListModel(parent), m_thread(new QThread(this)), m_there(new QObject), m_timer(new QTimer(this)) {
+Board::Board(QObject *parent) : QAbstractListModel(parent), m_feed("BArch Monitor", "all", 1000, this), m_thread(new QThread(this)), m_there(new QObject), m_timer(new QTimer(this)) {
     m_there->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_there, &QObject::deleteLater);
     m_thread->setObjectName("sensors");
     m_thread->start();
     m_timer->setInterval(1000);
     connect(m_timer, &QTimer::timeout, this, &Board::ask);
+    connect(&m_feed, &Feed::remembered, this, &Board::remembered);
+    connect(&m_feed, &Feed::took, this, [this](const QList<Reading> &l, double at, const QString &slowed) { if (alone()) { m_timer->stop(); emit runningChanged(); } m_slowed = slowed; take(l, at); });
+    connect(&m_feed, &Feed::lost, this, [this] { if (!alone()) { m_timer->start(); ask(); emit runningChanged(); } });          // it is seen even when the service is what is broken
 }
-Board::~Board() { *m_gone = true; m_thread->quit(); m_thread->wait(); }
+Board::~Board() { *m_gone = true; m_feed.stop(); m_thread->quit(); m_thread->wait(); }
 
 void Board::setRunning(bool on) {
     if (on == running()) return;
-    if (on) { m_timer->start(); ask(); } else m_timer->stop();
+    m_on = on;
+    if (on) m_feed.start(m_seen > 0 ? std::min<double>(kKeep, double(QDateTime::currentSecsSinceEpoch()) - m_seen) : kKeep);          // what went by while nobody looked
+    else { m_feed.stop(); m_timer->stop(); }
     emit runningChanged();
 }
 void Board::ask() {
@@ -64,12 +74,38 @@ void Board::ask() {
     QMetaObject::invokeMethod(m_there, [this, gone = m_gone] {
         if (!m_sources) m_sources = std::make_shared<Sources>();          // it is waited for before the window goes, so `this` is there
         const QList<Reading> l = m_sources->read();
-        QMetaObject::invokeMethod(qApp, [this, gone, l, slowed = m_sources->slowed()] { if (*gone) return; m_slowed = slowed; take(l); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(qApp, [this, gone, l, slowed = m_sources->slowed()] { if (*gone) return; m_busy = false; if (!alone()) return; m_slowed = slowed; take(l, double(QDateTime::currentMSecsSinceEpoch()) / 1000); }, Qt::QueuedConnection);
     }, Qt::QueuedConnection);
 }
-void Board::take(const QList<Reading> &l) {
-    m_busy = false;
-    const double at = double(QDateTime::currentMSecsSinceEpoch()) / 1000;
+void Board::remembered(const Past &p) {
+    for (auto i = p.cbegin(); i != p.cend(); ++i) {
+        const auto t = m_all.find(i.key());
+        if (t == m_all.end()) { m_before[i.key()] = i.value(); continue; }
+        for (const auto &v : i.value()) if (t->past.isEmpty() || v.first > t->past.last().first) t->past << v;
+    }
+}
+void Board::sum(const QList<Reading> &l) {
+    QVariantMap m;
+    QVariantList cores;
+    double read = 0, write = 0, download = 0, upload = 0;
+    for (const Reading &r : l) {
+        if (r.device == "Threads") cores << r.value;
+        else if (r.kind == "rate") { if (r.name == "Read") read += r.value; else if (r.name == "Written") write += r.value; else if (r.name == "Received") download += r.value; else if (r.name == "Sent") upload += r.value; }
+        else if (r.key() == "Processor/All of it/load") m["cpu"] = r.value;
+        else if (r.metric == "cpu.temp") m["temp"] = r.value;
+        else if (r.key() == "Memory/Used/data") { m["memory"] = r.value; m["memoryAll"] = r.high; }
+        else if (r.key() == "Memory/Swap used/data") m["swap"] = r.value;
+        else if (r.metric == "gpu.util") { m["gpu"] = r.value; m["gpuName"] = r.device; }
+        else if (r.metric == "gpu.temp") m["gpuTemp"] = r.value;
+        else if (r.metric == "gpu.power") m["watts"] = r.value;
+    }
+    m["cores"] = cores; m["read"] = read; m["write"] = write; m["download"] = download; m["upload"] = upload;
+    m_machine = m;
+    for (const auto &[n, v] : {std::pair{"read", read}, std::pair{"write", write}, std::pair{"download", download}, std::pair{"upload", upload}}) { QVariantList o = m_flows[n].toList(); o << v; while (o.size() > 90) o.removeFirst(); m_flows[n] = o; }
+}
+void Board::take(const QList<Reading> &l, double at) {
+    m_seen = at;
+    sum(l);
     if (m_since == 0) m_since = at;
     QStringList order, devices;
     order.reserve(l.size());
@@ -78,6 +114,7 @@ void Board::take(const QList<Reading> &l) {
         if (order.isEmpty() || devices.last() != r.device) if (!devices.contains(r.device)) devices << r.device;
         order << key;
         Track &t = m_all[key];
+        if (!t.count && t.past.isEmpty()) t.past = m_before.take(key);
         t.take(r, at, kKeep);
         if (const auto limit = m_limits.constFind(key); limit != m_limits.cend() && t.crossed(limit->toDouble())) emit crossed(r.device + ", " + r.name, r.kind, r.value, limit->toDouble());
     }
@@ -141,6 +178,34 @@ QVariantList Board::between(const QString &key, double from, double to) const {
         l << QVariantMap{{"t", j->first}, {"v", j->second}};
     }
     return l;
+}
+QVariantList Board::longer(const QString &key, double seconds) {
+    const auto t = m_all.constFind(key);
+    if (t == m_all.cend() || t->last.metric.isEmpty()) return {};
+    const QString metric = t->last.metric, id = key + '|' + QString::number(seconds);
+    Longer &o = m_longer[id];
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (!o.busy && now - o.at > 60) {
+        o.busy = true;
+        kit::run(this, {"barch", "metrics", "series", metric, "--since", QString::number(int(seconds / 60)) + "m", "--points", "400", "--json"}, [this, id, metric](int, const QByteArray &out, const QByteArray &) {
+            Longer n;
+            const QJsonObject all = QJsonDocument::fromJson(out).object();
+            for (const QJsonValue &v : all["points"].toArray()) n.points << QVariantMap{{"t", v["t"].toDouble()}, {"v", fromMetric(metric, v["v"].toDouble())}};
+            for (const QJsonValue &v : all["points"].toArray()) {
+                const double least = fromMetric(metric, v["min"].toDouble()), most = fromMetric(metric, v["max"].toDouble());
+                n.low = n.at ? std::min(n.low, least) : least; n.top = n.at ? std::max(n.top, most) : most; n.at = 1;
+            }
+            n.average = fromMetric(metric, all["avg"].toDouble());
+            n.at = QDateTime::currentSecsSinceEpoch();
+            m_longer[id] = n;
+            emit longerCame();
+        });
+    }
+    return o.points;
+}
+QVariantMap Board::saidLonger(const QString &key, double seconds) const {
+    const auto o = m_longer.constFind(key + '|' + QString::number(seconds));
+    return o == m_longer.cend() || o->points.isEmpty() ? QVariantMap() : QVariantMap{{"low", o->low}, {"top", o->top}, {"average", o->average}};
 }
 QVariantMap Board::said(const QString &key, double from, double to) const { const auto t = m_all.constFind(key); return t == m_all.cend() ? QVariantMap() : t->said(from, to); }
 QVariantList Board::values(const QString &key, int most) const {

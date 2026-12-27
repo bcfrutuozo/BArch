@@ -137,6 +137,7 @@ case $cmd in
   nas) cmd_nas "$@" ;;
   disk) cmd_disk "$@" ;;
   psu) cmd_psu "$@" ;;
+  sensors) cmd_sensors "$@" ;;
   ups) cmd_ups "$@" ;;
   mouse) cmd_mouse "$@" ;;
   repo) cmd_repo "$@" ;;

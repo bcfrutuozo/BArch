@@ -118,6 +118,10 @@ reusing the widget's own functions.
   `barch-pin` (`src/pin`) is the captures kept on the screen.
   **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there or in `change`, `probe`, `raw`, `udisks`, `store` runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
   Never drive Monitor's window by keys to test it: it would end the session's own programs (`tests/test_monitor.cpp` ends a child of its own).
+- **One reader of the machine** (`control/src/sensors`, `barch-sensors.service`, `barch sensors`, `docs/monitor.md`): processor, memory, graphics card, hwmon, disks,
+  network and power supply are read there and nowhere else. A new window, widget or metric that needs one of them listens to its socket (`feed.h` in C++, `agent/sensors.py`,
+  a `Socket` in the bar, `barch-sensors --follow` where only a process can run): never a new `nvidia-smi` loop, `/proc/stat` timer or USB read. A new reading goes in
+  `src/monitor/sensors.cpp`; to be kept in the history it gets a name in `metricOf()`. `hub.cpp`'s `Sum`, `due()` and `remember()` are pure (`tests/test_monitor.cpp`).
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
   comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --size 520x940 --mouse "105,110" --grab out.png`, off screen

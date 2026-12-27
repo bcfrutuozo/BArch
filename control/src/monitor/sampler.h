@@ -1,4 +1,4 @@
-// One look at the machine and at every process, against the look before. Slow (a few hundredths of a second): on a thread of its own.
+// One look at every process, against the look before. Slow (a few hundredths of a second): on a thread of its own.
 #pragma once
 #include "proc.h"
 
@@ -17,14 +17,7 @@ struct Use {
     void add(const Use &o) { cpu += o.cpu; memory += o.memory; gpu += o.gpu; vram += o.vram; read += o.read; write += o.write; down += o.down; up += o.up; }
 };
 struct Process { int pid = 0, parent = 0; uint user = 0; QString name, title, exe; Owner owner; Stat stat; Use use; };
-struct Machine {
-    double cpu = 0, temp = 0, memory = 0, memoryAll = 0, swap = 0, swapAll = 0, cached = 0;
-    double gpu = 0, gpuTemp = 0, watts = 0, vram = 0, vramAll = 0;
-    double read = 0, write = 0, down = 0, up = 0, load = 0, up_ = 0;
-    QList<double> cores;
-    QString gpuName, cpuName;
-};
-struct Look { Machine machine; QList<Process> all; };
+struct Look { double load = 0, up = 0; QList<Process> all; };          // the machine's own numbers come from Board: read once for all
 
 class Sampler {
 public:
@@ -37,10 +30,6 @@ private:
     struct Card;
     QHash<int, Before> m_before;
     QHash<QString, Flow> m_sockets;
-    QList<Cpu> m_cpu;
-    Flow m_disks, m_net;
-    QStringList m_cards;
-    QString m_temp, m_name;
     QElapsedTimer m_clock;
     std::unique_ptr<Card> m_card;
 };

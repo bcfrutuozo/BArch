@@ -14,12 +14,22 @@ Item {
     property string chosen: ""
     property real moment: NaN
     property int range: Keep.get("range", 300)
+    readonly property bool old: range > 3600
+    onRangeChanged: tick.c++
     readonly property var shown: { const l = Array.from(pinned); if (chosen !== "" && !l.includes(chosen)) l.unshift(chosen); return l }
     readonly property bool typing: finder.activeFocus || limit.opened
     signal told(string text, bool bad)
     signal menuAsked(var items, real x, real y)
 
     function pin(key) { const l = Array.from(pinned), i = l.indexOf(key); if (i >= 0) l.splice(i, 1); else l.push(key); pinned = l; Keep.set("pinned", l) }
+    property string anchor: ""          // where a Shift+click begins
+    function setPins(l) { pinned = l; Keep.set("pinned", l) }
+    function reach(key) {          // the charts of all between the two, folded ones aside
+        const keys = []
+        for (let i = 0; i < board.rowCount(); ++i) { const r = board.data(board.index(i, 0), Qt.UserRole); if (!r.head) keys.push(r.key) }
+        const b = keys.indexOf(key), a = anchor !== "" && keys.includes(anchor) ? keys.indexOf(anchor) : b
+        setPins(Array.from(pinned).concat(keys.slice(Math.min(a, b), Math.max(a, b) + 1).filter(k => !pinned.includes(k))))
+    }
     function find() { finder.forceActiveFocus(); finder.selectAll() }
     function record() { if (board.log !== "") { const f = board.log; board.stopLog(); told("Saved in " + f, false); Sys.show(f) } else if (!board.startLog(Sys.home() + "/Documents/BArch Monitor")) told("The file could not be made", true); else told("Writing every reading to a file, until it is stopped", false) }
     function menuFor(row, x, y) {
@@ -83,11 +93,13 @@ Item {
                             onClicked: e => {
                                 list.forceActiveFocus()
                                 if (line.row.head) { page.board.fold(line.row.device); Keep.set("closed", page.board.closed); return }
+                                if (e.button === Qt.LeftButton && (e.modifiers & Qt.ShiftModifier)) { page.reach(line.row.key); return }
+                                page.anchor = line.row.key
                                 if (e.button === Qt.LeftButton && (e.modifiers & Qt.ControlModifier)) { page.pin(line.row.key); return }
                                 page.chosen = line.row.key
                                 if (e.button === Qt.RightButton) { const p = mapToItem(null, e.x, e.y); page.menuFor(line.row, p.x, p.y) }
                             }
-                            onDoubleClicked: if (!line.row.head) page.pin(line.row.key)
+                            onDoubleClicked: e => { if (!line.row.head && !(e.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) page.pin(line.row.key) }
                         }
                         Glyph { visible: line.row.head === true; x: 10; anchors.verticalCenter: parent.verticalCenter; text: line.row.closed ? "\u{F0142}" : "\u{F0140}" }
                         Txt { visible: line.row.head === true; x: 34; anchors.verticalCenter: parent.verticalCenter; text: line.row.device; font.bold: true; color: page.say.ink(line.row.state) }
@@ -113,9 +125,11 @@ Item {
             visible: page.width > 860
             Layout.preferredWidth: Math.min(460, page.width * 0.36); Layout.fillHeight: true
             spacing: 10
-            Row {
+            Flow {
+                Layout.fillWidth: true
                 spacing: 6
-                Repeater { model: [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]]; UiButton { required property var modelData; small: true; label: modelData[1]; primary: page.range === modelData[0]; onClicked: { page.range = modelData[0]; Keep.set("range", modelData[0]) } } }
+                Repeater { model: page.say.ranges; UiButton { required property var modelData; small: true; label: modelData[1]; primary: page.range === modelData[0]; onClicked: { page.range = modelData[0]; Keep.set("range", modelData[0]) } } }
+                UiButton { visible: page.pinned.length > 1; small: true; label: "Clear"; tooltip: "Takes the " + page.pinned.length + " charts away"; onClicked: page.setPins([]) }
             }
             ListView {
                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -138,17 +152,22 @@ Item {
                         padL: 64
                         moment: page.moment
                         onLooked: t => page.moment = t
-                        series: { tick.n; return [{ label: "", color: page.say.tint(card.at.kind), points: page.board.past(card.modelData, page.range) }] }
+                        series: { tick.c; return [{ label: "", color: page.say.tint(card.at.kind), points: page.old ? page.board.longer(card.modelData, page.range) : page.board.past(card.modelData, page.range) }] }
                         format: v => page.say.value(card.at.kind, v)
-                        timeFormat: t => Qt.formatDateTime(new Date(t * 1000), page.range > 300 ? "HH:mm" : "HH:mm:ss")
+seconds: true
+                        gap: page.old ? 0 : 75
+                        least: page.say.least(card.at.kind)
+                        from: { tick.c; return Date.now() / 1000 - page.range } to: { tick.c; return Date.now() / 1000 }
+                        visible: !lost.visible
                     }
+                    Txt { id: lost; anchors.centerIn: parent; visible: { tick.n; return page.old && !page.board.kept(card.modelData) } text: "Only its last hour is kept"; color: Ui.subtext; font.pixelSize: 12 }
                 }
-                Txt { anchors.centerIn: parent; width: parent.width - 40; visible: page.shown.length === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Ui.subtext; text: "Click a sensor to see its chart.\nCtrl+click or two clicks keep it here,\nas many as you want." }
+                Txt { anchors.centerIn: parent; width: parent.width - 40; visible: page.shown.length === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Ui.subtext; text: "Click a sensor to see its chart.\nCtrl+click or two clicks keep it here,\nas many as you want. Shift+click keeps\nall from the last one clicked to it." }
             }
         }
     }
-    QtObject { id: tick; property int n: 0 }
-    Connections { target: page.board; enabled: page.visible; function onChanged() { tick.n++ } }
+    QtObject { id: tick; property int n: 0; property int c: 0 }
+    Connections { target: page.board; enabled: page.visible; function onChanged() { tick.n++; if (!page.old || tick.n % 60 === 0) tick.c++ } function onLongerCame() { tick.c++ } }
 
     Sheet {
         id: limit

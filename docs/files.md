@@ -44,7 +44,7 @@ GTK. Programs that draw their own dialog (many GTK 3 and Qt ones) keep it.
   (the shares of the NAS, what came from the iPhone), Trash. A bar tells how full each disk is, yellow above 85 %. It follows the
   kernel's mounts live. Ejecting one that `/etc/fstab`
   mounts (the Toolkit) only unmounts it, and a click mounts it again; any other is also powered off, and comes back when plugged in again. The Vault has no eject: the system unlocks it and uses it.
-- **Address**: each step is a click; the empty part, or Ctrl+L, takes any address typed (`~`, relative, `file://`, `\\server\share` on
+- **Address**: the arrows go through the folders it offers (the address follows), Tab takes one and goes on into it, Enter goes there; each step is a click; the empty part, or Ctrl+L, takes any address typed (`~`, relative, `file://`, `\\server\share` on
   Windows), with Tab to complete.
 - **What takes room** (Ctrl+3): everything under the folder is added up, the biggest first, with a bar behind each name.
 - **List, grid, two panes** (Ctrl+1, Ctrl+2, F3): the grid has pictures of images, videos and PDFs. In a git project each file says

@@ -58,6 +58,7 @@ import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
 import psu  # noqa: E402  agent/psu.py
+import sensors  # noqa: E402  agent/sensors.py
 import ups  # noqa: E402  agent/ups.py
 import diskwatch  # noqa: E402  agent/diskwatch.py
 import repo  # noqa: E402  agent/repo.py
@@ -629,6 +630,8 @@ class Daemon:
         self.flags: dict[str, object] = {}        # last known state of the things that transition
         self.anon_quiet_until = 0.0               # the LAN is out of reach until then (Anonymous Mode)
         self.hwmon = self._hwmon()
+        self.sensors = sensors.Client()
+        self.sensed: dict | None = None           # what barch-sensors read for this sample; None: it is read here
         self.nvidia = bool(run(["sh", "-c", "command -v nvidia-smi"]).stdout.strip())
         self.pods_ctl = HOME / ".local/bin/librepods-ctl"
         self.windows: dict[str, dict] = {}        # address → {class, title, workspace}
@@ -705,8 +708,27 @@ class Daemon:
         return False
 
     # -- samplers
-    def sample_system(self) -> list[tuple[str, float]]:
+    def sample_disks(self) -> list[tuple[str, float]]:
         rows = []
+        for mnt in self.cfg.get("disks", []):
+            try:
+                st = os.statvfs(mnt)
+                used = 1 - st.f_bavail / st.f_blocks if st.f_blocks else 0
+                label = "root" if mnt == "/" else Path(mnt).name
+                rows.append((f"disk.{label}.pct", 100.0 * used))
+                rows.append((f"disk.{label}.free_gb", st.f_bavail * st.f_frsize / 1e9))
+            except OSError:
+                pass
+        return rows
+
+    def sample_system(self) -> list[tuple[str, float]]:
+        """The processor, the memory, the graphics card, the temperatures and the fans: from barch-sensors, the one that
+        reads them for everything (agent/sensors.py). Without it they are read here, so the history has no hole."""
+        self.sensed = self.sensors.ask()
+        if self.sensed:
+            self.prev_cpu = None
+            return [("cpu.load1", os.getloadavg()[0]), *self.sensed["rows"], *self.sample_disks()]
+        rows = self.sample_disks()
         try:
             with open("/proc/stat") as f:
                 parts = f.readline().split()[1:]
@@ -741,19 +763,10 @@ class Daemon:
                     rows.append(("cpu.temp", v))
             except (OSError, ValueError):
                 pass
-        for mnt in self.cfg.get("disks", []):
-            try:
-                st = os.statvfs(mnt)
-                used = 1 - st.f_bavail / st.f_blocks if st.f_blocks else 0
-                label = "root" if mnt == "/" else Path(mnt).name
-                rows.append((f"disk.{label}.pct", 100.0 * used))
-                rows.append((f"disk.{label}.free_gb", st.f_bavail * st.f_frsize / 1e9))
-            except OSError:
-                pass
         return rows
 
     def sample_gpu(self) -> list[tuple[str, float]]:
-        if not self.nvidia:
+        if self.sensed or not self.nvidia:
             return []
         try:
             r = run(["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,power.draw,memory.used,memory.total,"
@@ -1017,12 +1030,20 @@ class Daemon:
             self.disk_mtime = mtime
         return self.disk_rows
 
+    def psu_raw(self) -> dict:
+        if not self.sensed:
+            return psu.read()
+        raw = self.sensed["psu"]
+        if raw.get("error") or not raw.get("telemetry"):
+            raise psu.PsuError(raw.get("error") or "no answer")
+        return {k: raw.get(k, "") for k in ("model", "telemetry", "safeguard", "flags")}
+
     def sample_psu(self) -> list[tuple[str, float]]:
         """The power supply over USB (agent/psu.py): psu.* metrics, its changes() as events (psu.pin,
         psu.alert), psu.down after psu.DOWN_MISSES misses in a row and psu.up when it answers again.
         A machine without one (or without the udev rule) is silent: only one that answered is missed."""
         try:
-            snap = psu.summarize(psu.read())
+            snap = psu.summarize(self.psu_raw())
         except psu.PsuError as e:
             if self.psu_fails >= 0:
                 self.psu_fails += 1

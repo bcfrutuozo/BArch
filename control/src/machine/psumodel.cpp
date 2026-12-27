@@ -1,11 +1,15 @@
 #include "psumodel.h"
 
 #include "psu.h"
+#ifdef __linux__
+#include "feed.h"
+#endif
 
 #include <QDateTime>
 #include <QTimer>
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace {
 
@@ -36,10 +40,21 @@ QVariantMap toMap(const psu::Snapshot &s) {
 
 }  // namespace
 
+psu::Raw PsuWorker::ask(bool config) {
+#ifdef __linux__          // barch-sensors reads it once, for this and everything else (src/sensors)
+    if (!m_live) m_live = std::make_shared<monitor::Live>("BArch Control, the power supply", "psu", kEveryMs);
+    if (const auto o = m_live->now(1500)) {
+        if (const auto raw = monitor::rawFrom(*o)) return *raw;
+        throw std::runtime_error((*o)["error"].toString().toStdString());
+    }
+#endif
+    return psu::read(config);
+}
+
 void PsuWorker::sample() {
     try {
         const bool config = m_count++ % kConfigEvery == 0;
-        QVariantMap m = toMap(psu::summarize(psu::read(config)));
+        QVariantMap m = toMap(psu::summarize(ask(config)));
         if (m.contains("config")) {
             m_config = m["config"].toMap();
             m_protectionOff = !m_config["enabled"].toBool();

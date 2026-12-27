@@ -301,6 +301,7 @@ QVariantList inventory() {
         Part p("Sound", 0xF057E);
         const QList<QByteArray> l = slurp("/proc/asound/cards").split('\n');
         for (qsizetype i = 0; i + 1 < l.size(); i += 2) p.row(QString::fromUtf8(l[i]).section(" - ", 1), QString::fromUtf8(l[i + 1]).trimmed().section(" at ", 0, 0) + ", " + (l[i].contains("USB-Audio") ? "USB" : "PCIe"));
+        if (!p.rows.isEmpty()) p.at["about"] = QString::number(p.rows.size()) + (p.rows.size() == 1 ? " device" : " devices");
         out << p;
     }
     // ---- what is plugged into USB

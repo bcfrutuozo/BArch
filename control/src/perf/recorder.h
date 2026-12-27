@@ -22,7 +22,8 @@ bool wanted(const QString &exe, const QString &path, bool looksLikeGame);
 class Recorder : public QObject {
     Q_OBJECT
 public:
-    explicit Recorder(std::function<std::unique_ptr<Machine>(std::function<void()>)> machine = Machine::make) : m_make(std::move(machine)) {}
+    // card: the graphics card's use from whoever reads it already (barch-sensors); false, and it is asked here
+    explicit Recorder(std::function<std::unique_ptr<Machine>(std::function<void()>)> machine = Machine::make, std::function<bool(Load &)> card = {}) : m_make(std::move(machine)), m_card(std::move(card)) {}
     ~Recorder() override;
 
 public slots:
@@ -39,6 +40,7 @@ private:
     void finish();
 
     std::function<std::unique_ptr<Machine>(std::function<void()>)> m_make;
+    std::function<bool(Load &)> m_card;
     std::unique_ptr<Machine> m_machine;
     std::unique_ptr<Game> m_game;
     std::unique_ptr<Nvml> m_nvml;
@@ -57,7 +59,7 @@ private:
 // the recorder in a thread of its own, at the lowest priority
 class Background {
 public:
-    Background();
+    explicit Background(std::function<bool(Load &)> card = {});
     ~Background();
     void end();          // closes the session that is open; at a shutdown too
 

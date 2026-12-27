@@ -1,9 +1,7 @@
 #include "sampler.h"
 #include "small.h"
 
-#include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QProcess>
 
 #include <dirent.h>
@@ -28,16 +26,8 @@ struct Sampler::Card {
         if (!init || !handle || init() != 0 || handle(0, &card) != 0) card = nullptr;
     }
     ~Card() { if (card) if (const auto f = get<int (*)()>("nvmlShutdown")) f(); if (lib) ::dlclose(lib); }
-    void read(Machine &m, QHash<int, Use> &by) {
+    void read(QHash<int, Use> &by) {
         if (!card) return;
-        unsigned v = 0, rates[2]{};
-        unsigned long long memory[3]{};
-        if (const auto f = get<int (*)(void *, unsigned *)>("nvmlDeviceGetUtilizationRates"); f && f(card, rates) == 0) m.gpu = rates[0];
-        if (const auto f = get<int (*)(void *, int, unsigned *)>("nvmlDeviceGetTemperature"); f && f(card, 0, &v) == 0) m.gpuTemp = v;
-        if (const auto f = get<int (*)(void *, unsigned *)>("nvmlDeviceGetPowerUsage"); f && f(card, &v) == 0) m.watts = v / 1000.0;
-        if (const auto f = get<int (*)(void *, unsigned long long *)>("nvmlDeviceGetMemoryInfo"); f && f(card, memory) == 0) { m.vramAll = double(memory[0]); m.vram = double(memory[2]); }
-        char name[128]{};
-        if (const auto f = get<int (*)(void *, char *, unsigned)>("nvmlDeviceGetName"); f && f(card, name, sizeof name) == 0) m.gpuName = name;
         for (const char *kind : {"nvmlDeviceGetGraphicsRunningProcesses_v3", "nvmlDeviceGetComputeRunningProcesses_v3"}) {
             Info l[256];
             unsigned n = 256;
@@ -54,47 +44,21 @@ struct Sampler::Card {
     }
 };
 
-Sampler::Sampler() : m_card(std::make_unique<Card>()) {
-    for (const QString &n : QDir("/sys/class/net").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) if (QFileInfo::exists("/sys/class/net/" + n + "/device")) m_cards << n;
-    for (const QString &h : QDir("/sys/class/hwmon").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const QByteArray name = slurp(("/sys/class/hwmon/" + h + "/name").toLocal8Bit()).trimmed();
-        if (name == "k10temp" || name == "coretemp") m_temp = "/sys/class/hwmon/" + h + "/temp1_input";
-    }
-    for (const QByteArray &l : slurp("/proc/cpuinfo").split('\n')) if (l.startsWith("model name")) { m_name = QString::fromUtf8(l.mid(l.indexOf(':') + 1).trimmed()); break; }
-}
+Sampler::Sampler() : m_card(std::make_unique<Card>()) {}
 Sampler::~Sampler() = default;
 
 Look Sampler::look() {
     Look out;
-    Machine &m = out.machine;
     const double s = m_clock.isValid() ? std::max(0.05, double(m_clock.restart()) / 1000.0) : (m_clock.start(), 0.0);
     const auto rate = [s](quint64 now, quint64 was) { return s > 0 && now > was ? double(now - was) / s : 0.0; };
     static const double tick = double(::sysconf(_SC_CLK_TCK)), page = double(::sysconf(_SC_PAGESIZE));
 
-    // ---- the machine
-    const QList<Cpu> cpu = parseCpu(slurp("/proc/stat"));
-    const auto busy = [&](int i) { const quint64 all = cpu[i].all - m_cpu.value(i).all; return m_cpu.size() == cpu.size() && all ? 100.0 * double(cpu[i].busy - m_cpu[i].busy) / double(all) : 0.0; };
-    for (int i = 0; i < cpu.size(); ++i) { if (i == 0) m.cpu = busy(0); else m.cores << busy(i); }
-    m_cpu = cpu;
-    m.cpuName = m_name;
-    if (!m_temp.isEmpty()) m.temp = slurp(m_temp.toLocal8Bit()).trimmed().toDouble() / 1000;
-    const auto mem = parseMem(slurp("/proc/meminfo"));
-    m.memoryAll = double(mem["MemTotal"]);
-    m.memory = double(mem["MemTotal"] - mem["MemAvailable"]);
-    m.cached = double(mem["Cached"] + mem["Buffers"]);
-    m.swapAll = double(mem["SwapTotal"]);
-    m.swap = double(mem["SwapTotal"] - mem["SwapFree"]);
-    m.load = slurp("/proc/loadavg").split(' ').value(0).toDouble();
-    m.up_ = slurp("/proc/uptime").split(' ').value(0).toDouble();
-    const Flow disks = parseDisks(slurp("/proc/diskstats")), net = parseNet(slurp("/proc/net/dev"), m_cards);
-    m.read = rate(disks.in, m_disks.in); m.write = rate(disks.out, m_disks.out);
-    m.down = rate(net.in, m_net.in); m.up = rate(net.out, m_net.out);
-    m_disks = disks;
-    m_net = net;
+    out.load = slurp("/proc/loadavg").split(' ').value(0).toDouble();
+    out.up = slurp("/proc/uptime").split(' ').value(0).toDouble();
 
     // ---- who uses the card and the network
     QHash<int, Use> extra;
-    m_card->read(m, extra);
+    m_card->read(extra);
     QProcess ss;
     ss.start("ss", {"-tinpH"});
     ss.waitForFinished(1500);

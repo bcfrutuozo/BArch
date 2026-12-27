@@ -14,6 +14,9 @@ Item {
     property real fixedMax: NaN
     property int decimals: 1
     property var format: null
+    property real least: unit === "°C" ? 10 : 0          // the smallest height the y axis is worth: a temperature that moves half a degree is a flat line, not a mountain
+    property real gap: 0                 // seconds between two samples past which the line breaks; 0: a few times their usual spacing
+    property bool seconds: false         // the moment under the pointer with its seconds
     property var timeFormat: null        // (t => text) replaces the clock of the time axis: a fight's own seconds
     property real from: NaN
     property real to: NaN
@@ -42,8 +45,11 @@ Item {
         if (!isNaN(fixedMin) && !isNaN(fixedMax)) { lo = fixedMin; hi = fixedMax }
         else {
             const span = (hi - lo) || Math.max(1, Math.abs(hi) * 0.1)
-            lo = lo - span * 0.08; hi = hi + span * 0.08
+            const some = Math.max(0, least - span) / 2
+            lo = lo - span * 0.08 - some; hi = hi + span * 0.08 + some
             if (lo < 0 && Math.min(...series.map(s => Math.min(...(s.points || []).map(p => p.v)))) >= 0) lo = 0
+            const step = round((hi - lo) / 4)          // from a round number to a round number
+            lo = Math.floor(lo / step + 1e-6) * step; hi = Math.ceil(hi / step - 1e-6) * step
         }
         if (pinned) { t0 = from; t1 = to }
         if (t1 === t0) t1 = t0 + 60
@@ -57,19 +63,34 @@ Item {
     onMomentChanged: canvas.requestPaint()
     Connections { target: Ui; function onThemeChanged() { canvas.requestPaint() } }
 
+    // the first of 1, 2, 2.5, 5, 10... that is not below v
+    function round(v) {
+        const by = Math.pow(10, Math.floor(Math.log10(v)))
+        return [1, 2, 2.5, 5, 10].find(k => k * by >= v * 0.999) * by
+    }
+    // the moments worth a label: whole seconds, minutes, hours or days
+    function moments(t0, t1, most) {
+        const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000]
+        const step = steps.find(s => (t1 - t0) / s <= most) || steps[steps.length - 1]
+        const away = timeFormat ? 0 : new Date(t1 * 1000).getTimezoneOffset() * 60
+        const l = []
+        for (let t = Math.ceil((t0 - away) / step) * step + away; t <= t1; t += step) l.push(t)
+        return { step: step, at: l }
+    }
     function css(c, a) { return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + (a === undefined ? c.a : a) + ")" }
     function fmt(v) {
         if (v === undefined || v === null) return ""
         if (format) return format(v)
         return (Math.abs(v) >= 100 ? Math.round(v) : v.toFixed(decimals)) + (unit ? " " + unit : "")
     }
-    function timeLabel(t, span) {
+    function timeLabel(t, span) {          // span: how far apart the labels are
         if (timeFormat) return timeFormat(t)
         const d = new Date(t * 1000)
-        return span > 2 * 86400 ? Qt.formatDateTime(d, "dd/MM") : Qt.formatDateTime(d, "HH:mm")
+        return Qt.formatDateTime(d, span >= 86400 ? "dd/MM" : span > 0 && span < 60 ? "HH:mm:ss" : "HH:mm")
     }
     // how far apart two samples may be and still belong to the same line: a few times their usual spacing
     function gapOf(pts) {
+        if (gap > 0) return gap
         if (pts.length < 3) return Infinity
         const d = []
         for (let i = 1; i < pts.length; i++) d.push(pts[i].t - pts[i - 1].t)
@@ -108,19 +129,19 @@ Item {
             ctx.fillStyle = chart.css(Ui.subtext)
             ctx.textAlign = "right"
             ctx.lineWidth = 1
-            for (let i = 0; i <= 4; i++) {
-                const v = b.lo + (b.hi - b.lo) * i / 4
+            const step = chart.round((b.hi - b.lo) / 4 * 0.99)
+            for (let v = Math.ceil(b.lo / step - 1e-6) * step; v <= b.hi + step * 1e-6; v += step) {
                 const yy = Math.round(y(v)) + 0.5
                 ctx.beginPath(); ctx.moveTo(chart.padL, yy); ctx.lineTo(width - chart.padR, yy); ctx.stroke()
-                ctx.fillText(chart.fmt(v), chart.padL - 6, yy)
+                ctx.fillText(chart.fmt(Math.abs(v) < step * 1e-6 ? 0 : v), chart.padL - 6, yy)
             }
             // x labels
-            ctx.textAlign = "center"
             const span = b.t1 - b.t0
-            for (let i = 0; i <= 5; i++) {
-                const t = b.t0 + span * i / 5
-                ctx.textAlign = i === 5 ? "right" : "center"       // the last one would be cut by the edge
-                ctx.fillText(chart.timeLabel(t, span), x(t) + (i === 5 ? chart.padR : 0), height - chart.padB / 2)
+            const marks = chart.moments(b.t0, b.t1, Math.max(2, Math.min(7, Math.floor(w / 70))))
+            for (const t of marks.at) {
+                const text = chart.timeLabel(t, marks.step), half = ctx.measureText(text).width / 2
+                ctx.textAlign = "center"
+                ctx.fillText(text, Math.max(half, Math.min(width - half, x(t))), height - chart.padB / 2)
             }
             // where the data begins
             if (!isNaN(chart.markT) && chart.markT > b.t0 && chart.markT < b.t1) {
@@ -173,7 +194,7 @@ Item {
                 const t = b.t0 + (at - chart.padL) / w * (b.t1 - b.t0)
                 ctx.strokeStyle = chart.css(Ui.text, 0.25)
                 ctx.beginPath(); ctx.moveTo(at + 0.5, chart.padT); ctx.lineTo(at + 0.5, chart.padT + h); ctx.stroke()
-                let line = chart.timeLabel(t, 0) + (span > 2 * 86400 ? " " + chart.timeLabel(t, span * 2) : "")
+                let line = (span > 86400 && !chart.timeFormat ? chart.timeLabel(t, 86400) + " " : "") + chart.timeLabel(t, chart.seconds && span <= 3600 ? 1 : 0)
                 let i = 0
                 for (const s of chart.series) {
                     const p = chart.nearest(s, t)

@@ -4,7 +4,8 @@
 // temperatura alta.
 // Clique esquerdo: painel com detalhes (temperaturas, VRAM, swap, consumo da GPU, velocidade da rede).
 // Clique direito: abre o BArch Monitor (`barch monitor`).
-// Fontes: /proc/stat, /proc/meminfo, /proc/net/dev, sensor k10temp (Ryzen) e nvidia-smi (NVIDIA).
+// Os números vêm do barch-sensors (control/src/sensors), o único que lê a máquina, para a barra, o BArch Monitor,
+// o Control e o histórico; aqui só se escuta o soquete dele.
 // Rede: soma das interfaces físicas ativas (as que têm /sys/class/net/X/device: cabo e Wi-Fi), então
 // lo, virbr/vnet, Docker e o túnel da VPN ficam de fora e nada conta duas vezes. As barrinhas são
 // logarítmicas, de 1 KB/s até a velocidade do link, para um tráfego pequeno já aparecer.
@@ -39,7 +40,7 @@ Item {
     property string fontFamily: Theme.font
     property int fontSize: Theme.fontSize
     // ---------- comportamento ----------
-    property int interval: 2000                    // ms entre leituras
+    property int interval: 2000                    // ms entre leituras (pedido ao barch-sensors)
     property var terminal: ["barch", "monitor"]  // clique direito
 
     // Limites (aviso, crítico)
@@ -61,13 +62,10 @@ Item {
     property real vramTotal: 0
     property real gpuPower: -1     // W
     property real gpuPowerLimit: -1
-    property string tempPath: ""
-    property var lastCpu: null
     property var netIfaces: []     // interfaces físicas ativas
     property real netLinkMbps: 1000 // a maior velocidade de link entre elas (Wi-Fi não informa)
     property real netRx: 0         // bytes/s
     property real netTx: 0
-    property var lastNet: null
 
     readonly property real memUsage: memTotal > 0 ? memUsed / memTotal : 0
     readonly property bool hasGpu: gpuUsage >= 0
@@ -104,156 +102,44 @@ Item {
     }
 
     // ---------- leitura ----------
-    function parseStat(t) {
-        // primeira linha: cpu user nice system idle iowait irq softirq steal
-        const p = t.split("\n")[0].trim().split(/\s+/).slice(1, 9).map(Number)
-        const idle = p[3] + p[4]
-        const total = p.reduce((a, b) => a + b, 0)
-        if (lastCpu) {
-            const dt = total - lastCpu.total
-            if (dt > 0) cpuUsage = Math.max(0, Math.min(1, 1 - (idle - lastCpu.idle) / dt))
+    function take(o) {
+        cpuUsage = (o.cpu || 0) / 100
+        cpuTemp = o.cpu_temp === undefined ? -1 : o.cpu_temp
+        memTotal = (o.mem_all || 0) / 1024
+        memUsed = (o.mem || 0) / 1024
+        swapTotal = (o.swap_all || 0) / 1024
+        swapUsed = (o.swap || 0) / 1024
+        gpuUsage = o.gpu === undefined ? -1 : o.gpu
+        gpuTemp = o.gpu_temp === undefined ? -1 : o.gpu_temp
+        vramUsed = (o.vram || 0) / 1048576
+        vramTotal = (o.vram_all || 0) / 1048576
+        gpuPower = o.gpu_watts === undefined ? -1 : o.gpu_watts
+        gpuPowerLimit = o.gpu_limit === undefined ? -1 : o.gpu_limit
+        netRx = o.rx || 0
+        netTx = o.tx || 0
+        netLinkMbps = o.link > 0 ? o.link : 1000
+        if (o.cards.join(",") !== netIfaces.join(",")) netIfaces = o.cards
+    }
+
+    Socket {
+        id: sensors
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/barch-sensors.sock"
+        connected: true
+        onConnectionStateChanged: {
+            if (!connected) return
+            write(JSON.stringify({ as: "the bar", want: "basic", every: root.interval }) + "\n")
+            flush()
         }
-        lastCpu = { total: total, idle: idle }
-    }
-
-    function kib(t, key) {
-        const m = t.match(new RegExp("^" + key + ":\\s+(\\d+)", "m"))
-        return m ? Number(m[1]) : 0
-    }
-
-    function parseMem(t) {
-        memTotal = kib(t, "MemTotal")
-        memUsed = memTotal - kib(t, "MemAvailable")
-        swapTotal = kib(t, "SwapTotal")
-        swapUsed = swapTotal - kib(t, "SwapFree")
-    }
-
-    function parseNet(t) {
-        let rx = 0, tx = 0
-        for (const line of t.split("\n").slice(2)) {
-            const m = line.match(/^\s*([^:\s]+):\s*(.*)$/)
-            if (!m || netIfaces.indexOf(m[1]) < 0) continue
-            const f = m[2].trim().split(/\s+/).map(Number)
-            rx += f[0]; tx += f[8]
-        }
-        const now = Date.now()
-        // a lista de interfaces mudou (cabo/Wi-Fi): recomeça a contagem, sem um pico falso
-        const key = netIfaces.join(",")
-        if (lastNet && lastNet.key === key && now > lastNet.time) {
-            const dt = (now - lastNet.time) / 1000
-            netRx = Math.max(0, (rx - lastNet.rx) / dt)
-            netTx = Math.max(0, (tx - lastNet.tx) / dt)
-        } else if (!lastNet || lastNet.key !== key) {
-            netRx = 0; netTx = 0
-        }
-        lastNet = { rx: rx, tx: tx, time: now, key: key }
-    }
-
-    FileView {
-        id: netFile
-        path: "/proc/net/dev"
-        onLoaded: root.parseNet(text())
-    }
-
-    // Interfaces físicas ativas e a velocidade do link; lida de novo a cada 30 s
-    Process {
-        id: netIfProc
-        running: true
-        command: ["sh", "-c",
-            "for i in /sys/class/net/*; do [ -e \"$i/device\" ] && [ \"$(cat \"$i/operstate\")\" = up ] && " +
-            "echo \"${i##*/} $(cat \"$i/speed\" 2>/dev/null || echo -1)\"; done"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const names = [], speeds = []
-                for (const l of text.trim().split("\n")) {
-                    const f = l.trim().split(/\s+/)
-                    if (!f[0]) continue
-                    names.push(f[0])
-                    const sp = parseInt(f[1])
-                    if (sp > 0) speeds.push(sp)
-                }
-                if (names.join(",") !== root.netIfaces.join(",")) root.netIfaces = names
-                root.netLinkMbps = speeds.length ? Math.max.apply(null, speeds) : 1000
-            }
+        parser: SplitParser {
+            onRead: line => { const o = JSON.parse(line); if (o.k === "basic") root.take(o) }
         }
     }
-
+    // o serviço ainda não subiu, ou reiniciou
     Timer {
-        interval: 30000
-        running: true
+        interval: 3000
+        running: !sensors.connected
         repeat: true
-        onTriggered: netIfProc.running = true
-    }
-
-    FileView {
-        id: statFile
-        path: "/proc/stat"
-        onLoaded: root.parseStat(text())
-    }
-
-    FileView {
-        id: memFile
-        path: "/proc/meminfo"
-        onLoaded: root.parseMem(text())
-    }
-
-    FileView {
-        id: tempFile
-        path: root.tempPath
-        onLoaded: {
-            const v = parseInt(text())
-            root.cpuTemp = isNaN(v) ? -1 : v / 1000
-        }
-    }
-
-    // Acha o sensor do Ryzen (o número do hwmon muda entre boots)
-    Process {
-        running: true
-        command: ["sh", "-c",
-            "for d in /sys/class/hwmon/hwmon*; do [ \"$(cat $d/name)\" = k10temp ] && echo $d/temp1_input && break; done"]
-        stdout: StdioCollector { onStreamFinished: root.tempPath = text.trim() }
-    }
-
-    Timer {
-        interval: root.interval
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            statFile.reload()
-            memFile.reload()
-            if (root.hasNet) netFile.reload()
-            if (root.tempPath !== "") tempFile.reload()
-        }
-    }
-
-    // GPU: um único nvidia-smi que fica rodando e imprime uma linha por intervalo
-    Process {
-        id: gpuProc
-        running: true
-        command: ["nvidia-smi",
-            "--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,power.limit",
-            "--format=csv,noheader,nounits", "-lms", String(root.interval)]
-        stdout: SplitParser {
-            onRead: line => {
-                const f = line.split(",").map(s => parseFloat(s.trim()))
-                if (f.length < 6 || isNaN(f[0])) return
-                root.gpuUsage = f[0]
-                root.gpuTemp = isNaN(f[1]) ? -1 : f[1]
-                root.vramUsed = f[2] || 0
-                root.vramTotal = f[3] || 0
-                root.gpuPower = isNaN(f[4]) ? -1 : f[4]
-                root.gpuPowerLimit = isNaN(f[5]) ? -1 : f[5]
-            }
-        }
-        // se cair (driver atualizado, por exemplo), tenta de novo em 10 s
-        onExited: gpuRestart.start()
-    }
-
-    Timer {
-        id: gpuRestart
-        interval: 10000
-        onTriggered: gpuProc.running = true
+        onTriggered: sensors.connected = true
     }
 
     // ---------- na barra ----------

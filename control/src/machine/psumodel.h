@@ -1,4 +1,4 @@
-// The power supply for QML: read once a second in a thread of its own, only while `active`.
+// The power supply for QML: once a second in a thread of its own, only while `active`; on Linux barch-sensors reads it.
 #pragma once
 #include <QObject>
 #include <QString>
@@ -6,6 +6,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <qqmlintegration.h>
+
+#include <memory>
+
+namespace psu { struct Raw; }
+namespace monitor { class Live; }
 
 // lives in the thread; one reading per sample()
 class PsuWorker : public QObject {
@@ -19,6 +24,8 @@ signals:
     void failed(const QString &error);
 
 private:
+    psu::Raw ask(bool config);
+    std::shared_ptr<monitor::Live> m_live;          // Linux's; made in the thread
     int m_count = 0;
     QVariantMap m_config;          // the PSU's own limits, asked for now and then
     bool m_protectionOff = false;

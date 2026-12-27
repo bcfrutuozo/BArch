@@ -8,7 +8,8 @@ import BArch.Kit
 // what the machine is made of
 Item {
     id: page
-    property int at: 0
+    property int at: 0          // 0 is all of them, one below the other
+    readonly property var list: [{ title: "Everything", about: parts.parts.length + " parts", icon: "\u{F0279}", rows: [] }].concat(parts.parts)
     property alias filter: finder.text
     readonly property bool typing: finder.activeFocus
     signal told(string text, bool bad)
@@ -19,7 +20,7 @@ Item {
     Hardware { id: parts }
     readonly property var rows: {
         const words = finder.text.toLowerCase().split(" ").filter(w => w)
-        if (!words.length) return parts.parts[at] ? parts.parts[at].rows : []
+        if (!words.length && at > 0) return page.list[at] ? page.list[at].rows : []
         const l = []
         for (const p of parts.parts) {
             const hits = p.rows.filter(r => !r.head && words.every(w => (p.title + " " + r.k + " " + r.v).toLowerCase().includes(w)))
@@ -36,7 +37,7 @@ Item {
             Layout.preferredWidth: 270; Layout.fillHeight: true
             clip: true; spacing: 4
             boundsBehavior: Flickable.StopAtBounds
-            model: parts.parts
+            model: parts.parts.length ? page.list : []
             delegate: Rectangle {
                 id: item
                 required property var modelData

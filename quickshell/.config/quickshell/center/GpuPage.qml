@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell.Io
 
-// the graphics card (NVIDIA): live values from one resident nvidia-smi (every second while the page is
-// open), why the clock is held back, the offsets barch-gpu applied, what uses the VRAM, and the gpu.*
+// the graphics card (NVIDIA): live values from barch-sensors, the one reader of the machine (every second while the
+// page is open; nvidia-smi on Windows), why the clock is held back, the offsets barch-gpu applied, what uses the VRAM, and the gpu.*
 // and psu.* metrics barch-events keeps
 Item {
     id: page
@@ -55,13 +55,20 @@ Item {
     Process {
         id: smi
         running: Store.active && !restart.running
-        command: ["nvidia-smi", "--query-gpu=" + page.fields.join(","), "--format=csv,noheader,nounits", "-lms", "1000"]
+        readonly property bool shared: Qt.platform.os === "linux"
+        command: shared ? [Store.repo + "/control/build/linux/barch-sensors", "--follow", "card", "1000", "BArch Control, the graphics card"]
+            : ["nvidia-smi", "--query-gpu=" + page.fields.join(","), "--format=csv,noheader,nounits", "-lms", "1000"]
         stdout: SplitParser {
             onRead: line => {
-                const f = line.split(",").map(s => s.trim())
-                if (f.length !== page.fields.length) return
-                const o = {}
-                page.fields.forEach((k, i) => o[k] = f[i])
+                let o = {}
+                if (smi.shared) {
+                    o = JSON.parse(line)
+                    if (o["utilization.gpu"] === undefined) return
+                } else {
+                    const f = line.split(",").map(s => s.trim())
+                    if (f.length !== page.fields.length) return
+                    page.fields.forEach((k, i) => o[k] = f[i])
+                }
                 page.g = o
                 page.live = true
                 page.liveNow = Date.now() / 1000
@@ -178,7 +185,7 @@ Item {
             Card {
                 Layout.margins: 12; Layout.bottomMargin: 0
                 title: page.info || "GPU"
-                subtitle: page.live ? "live, every second (nvidia-smi)" : "nvidia-smi is not answering: the driver may be loading"
+                subtitle: page.live ? "live, every second" : "the card is not answering: the driver may be loading, or barch-sensors is not running"
                 Flow {
                     Layout.fillWidth: true
                     spacing: 10

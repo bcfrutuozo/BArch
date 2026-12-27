@@ -1,6 +1,7 @@
 // BArch Monitor (src/monitor): what /proc and the cgroups say, the order of the list, and a process of our own ended.
 #include "board.h"
 #include "hardware.h"
+#include "hub.h"
 #include "sampler.h"
 #include "table.h"
 
@@ -78,7 +79,7 @@ int main(int argc, char **argv) {
     std::printf("a look: %lld ms, %d processes\n", t.elapsed(), int(l.all.size()));
     const auto it = std::find_if(l.all.cbegin(), l.all.cend(), [&](const Process &x) { return x.pid == pid; });
     check("it is there, using a thread", it != l.all.cend() && it->use.cpu > 50 && it->use.cpu < 130);
-    check("the machine", l.machine.memoryAll > 1e9 && l.machine.memory > 0 && !l.machine.cores.isEmpty() && l.machine.cpu > 0);
+    check("the machine", l.up > 0);
     if (it != l.all.cend()) {
         check("another's number", act(pid, it->stat.start + 1, "kill").isEmpty() && !spin.waitForFinished(200));          // not the same process: left alone
         check("paused", act(pid, it->stat.start, "pause").isEmpty());
@@ -115,6 +116,34 @@ int main(int argc, char **argv) {
     check("said once", said(90) && !said(90) && !said(79));
     check("again only after it went well below", !said(90) && !said(90) && !said(90) && !said(70) && !said(90) && !said(90) && said(90));
     check("a cell", cell("a,b") == "\"a,b\"" && cell("a\"") == "\"a\"\"\"" && cell("a b") == "a b");
+
+    // ---- one reader for all
+    check("due", due(1000, 1000, 1000) && due(960, 1000, 1000) && !due(1000, 2000, 1000) && due(1990, 2000, 1000) && !due(20000, 30000, 2000));
+    const QList<Reading> four{{"Processor", "All of it", "load", 10, NAN, "cpu.pct"}, {"Processor", "Tctl, what the fans follow", "temp", 50, 95, "cpu.temp"}, {"Memory", "Used", "data", 8e9, 64e9, "ram.used_gb"}, {"Network a", "Received", "rate", 100, 125e6, {}}};
+    QList<Reading> later = four;
+    later[0].value = 30; later[1].value = 60;
+    Sum sum;
+    sum.add(four); sum.add(later);
+    const QList<Reading> mean = sum.take(later);
+    check("the average of a load, the last of a temperature", mean[0].value == 20 && mean[1].value == 60);
+    sum.add(four);
+    check("counted anew", sum.take(four)[0].value == 10);
+    QList<Reading> heard = named(names(four));
+    check("told and heard", heard.size() == 4 && fill(&heard, now(four, 5, "")) && heard[2].value == 8e9 && heard[2].high == 64e9 && std::isnan(heard[0].high) && heard[1].metric == "cpu.temp" && !fill(&heard, now({four[0]}, 5, "")));
+    const QJsonObject few = basic(four, "", 5);
+    check("the bar's few", few["cpu"].toDouble() == 10 && few["cpu_temp"].toDouble() == 50 && few["mem_all"].toDouble() == 64e9 && few["rx"].toDouble() == 100 && few["link"].toDouble() == 1000 && !few.contains("gpu"));
+    Past past;
+    for (int i = 0; i < 100; ++i) remember(&past, four, i, 50, 5);
+    check("kept, five seconds apart and no older than asked", past.size() == 4 && past["Processor/All of it/load"].size() == 20);
+    for (int i = 100; i < 300; ++i) remember(&past, four, i, 50, 5);
+    check("the old ones go", past["Processor/All of it/load"].first().first > 180);
+    const Past back = parsePast(pastOf(past, 280));
+    check("brought back", back["Memory/Used/data"].size() == 4 && back["Memory/Used/data"].first().first == 280);
+    psu::Raw raw;
+    raw.model = "X"; raw.telemetry = {1, 255}; raw.flags = {0};
+    const auto same = rawFrom(rawOf(raw, {7}, "", 5));
+    check("the power supply's own words", same && same->model == "X" && same->telemetry == raw.telemetry && same->config == std::vector<uint8_t>{7} && !rawFrom(rawOf(raw, {}, "gone", 5)));
+    check("metrics", metricOf({"RTX", "Core", "load"}, "RTX") == "gpu.util" && metricOf({"Graphics cable 2", "Wire 3", "amp"}, "") == "psu.c2.p3" && metricOf({"X", "y", "load"}, "").isEmpty() && fromMetric("ram.used_gb", 1) == 1073741824 && fromMetric("cpu.pct", 5) == 5);
 
     // ---- the hardware
     check("pcie", pcieSaid("32.0 GT/s PCIe", "16") == "PCIe 5.0 x16" && pcieSaid("Unknown", "63").isEmpty());

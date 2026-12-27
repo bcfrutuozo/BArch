@@ -9,10 +9,12 @@ import BArch.Kit
 Window {
     id: win
     property string where: ""
-    readonly property bool ready: page === 0 ? (table.past.cpu || []).length > 1 : page === 3 ? parts.done : readings.count > 0          // something to see
-    readonly property var m: table.machine
+    readonly property bool ready: page === 0 ? table.count > 0 && readings.count > 0 : page === 3 ? parts.done : readings.count > 0          // something to see
+    readonly property var m: readings.machine          // read once, by barch-sensors, for this and everything else
+    readonly property var t: table.machine
+    function past(key) { readings.machine; return readings.values(key, 90) }
     property string chosen: ""
-    readonly property var row: { table.count; m; return chosen === "" ? null : table.at(chosen) }
+    readonly property var row: { table.count; t; return chosen === "" ? null : table.at(chosen) }
     readonly property bool some: !!row && row.name !== undefined
     readonly property bool calm: !finder.activeFocus && !sensors.typing && !parts.typing && !sure.opened && !menu.opened
     readonly property bool free: calm && page === 0          // the keys of the list
@@ -74,6 +76,7 @@ Window {
     Shortcut { sequences: ["Ctrl+F", "/"]; enabled: win.calm; onActivated: if (win.page === 2) sensors.find(); else if (win.page === 3) parts.find(); else if (win.page === 0) { finder.forceActiveFocus(); finder.selectAll() } }
     Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: win.go(win.pages[(win.page + 1) % 4]) }
     Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: win.go(win.pages[(win.page + 3) % 4]) }
+    Shortcut { sequences: ["Ctrl+A"]; enabled: win.page === 1; onActivated: charts.all() }
     Shortcut { sequences: ["Ctrl+T"]; enabled: win.page === 1; onActivated: charts.test() }
     Shortcut { sequences: ["Escape"]; enabled: win.calm && win.page !== 0; onActivated: win.close() }
     Instantiator { model: win.pages; delegate: Shortcut { required property string modelData; required property int index; sequences: ["Ctrl+" + (index + 1)]; onActivated: win.go(modelData) } }
@@ -94,7 +97,7 @@ Window {
             UiButton { required property var modelData; required property int index; icon: modelData[1]; label: modelData[0]; primary: win.page === index; tooltip: "Ctrl+" + (index + 1); onClicked: win.go(win.pages[index]) }
         }
     }
-    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
+    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.alone ? "barch-sensors is not running: this window reads by itself" : readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
     Performance { id: charts; onTold: (t, bad) => toast.say(t, bad); visible: win.page === 1; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
     Sensors { id: sensors; visible: win.page === 2; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; onTold: (t, bad) => toast.say(t, bad); onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
     Parts { id: parts; visible: win.page === 3; anchors { fill: parent; margins: 14; topMargin: 56 } onTold: (t, bad) => toast.say(t, bad) }
@@ -106,11 +109,11 @@ Window {
             Layout.fillWidth: true
             spacing: 10
             uniformCellSizes: true
-            Tile { Layout.fillWidth: true; label: "Processor"; big: Math.round(win.m.cpu || 0) + " %"; small: win.m.temp ? Math.round(win.m.temp) + " °C" : ""; values: table.past.cpu || []; on: table.sort === "cpu"; onHit: win.by("cpu") }
-            Tile { Layout.fillWidth: true; label: "Memory"; big: Sys.size(win.m.memory || 0); small: "of " + Sys.size(win.m.memoryAll || 0); tint: Ui.green; values: table.past.memory || []; on: table.sort === "memory"; onHit: win.by("memory") }
-            Tile { visible: !!win.m.gpuName; Layout.fillWidth: true; label: "Graphics"; big: Math.round(win.m.gpu || 0) + " %"; small: Math.round(win.m.gpuTemp || 0) + " °C  " + Math.round(win.m.watts || 0) + " W"; tint: Ui.yellow; values: table.past.gpu || []; on: table.sort === "gpu"; onHit: win.by("gpu") }
-            Tile { Layout.fillWidth: true; label: "Disks"; big: Sys.size((win.m.read || 0) + (win.m.write || 0)) + "/s"; small: ""; tint: Ui.red; full: 0; values: table.past.read || []; second: table.past.write || []; on: table.sort === "disk"; onHit: win.by("disk") }
-            Tile { Layout.fillWidth: true; label: "Network"; big: Sys.size((win.m.download || 0) + (win.m.upload || 0)) + "/s"; small: ""; tint: Ui.overlay; full: 0; values: table.past.download || []; second: table.past.upload || []; on: table.sort === "net"; onHit: win.by("net") }
+            Tile { Layout.fillWidth: true; label: "Processor"; big: Math.round(win.m.cpu || 0) + " %"; small: win.m.temp ? Math.round(win.m.temp) + " °C" : ""; full: 100; values: win.past("Processor/All of it/load"); on: table.sort === "cpu"; onHit: win.by("cpu") }
+            Tile { Layout.fillWidth: true; label: "Memory"; big: Sys.size(win.m.memory || 0); small: "of " + Sys.size(win.m.memoryAll || 0); tint: Ui.green; full: win.m.memoryAll || 1; values: win.past("Memory/Used/data"); on: table.sort === "memory"; onHit: win.by("memory") }
+            Tile { visible: !!win.m.gpuName; Layout.fillWidth: true; label: "Graphics"; big: Math.round(win.m.gpu || 0) + " %"; small: Math.round(win.m.gpuTemp || 0) + " °C  " + Math.round(win.m.watts || 0) + " W"; tint: Ui.yellow; full: 100; values: win.past((win.m.gpuName || "") + "/Core/load"); on: table.sort === "gpu"; onHit: win.by("gpu") }
+            Tile { Layout.fillWidth: true; label: "Disks"; big: Sys.size((win.m.read || 0) + (win.m.write || 0)) + "/s"; small: ""; tint: Ui.red; full: 0; values: readings.flows.read || []; second: readings.flows.write || []; on: table.sort === "disk"; onHit: win.by("disk") }
+            Tile { Layout.fillWidth: true; label: "Network"; big: Sys.size((win.m.download || 0) + (win.m.upload || 0)) + "/s"; small: ""; tint: Ui.subtext; full: 0; values: readings.flows.download || []; second: readings.flows.upload || []; on: table.sort === "net"; onHit: win.by("net") }
         }
         Row {          // each thread of the processor
             id: cores
@@ -144,7 +147,7 @@ Window {
             }
             UiField { id: finder; Layout.preferredWidth: 260; implicitHeight: 32; placeholderText: "Name, command or number (Ctrl+F)"; onTextChanged: table.filter = text; Keys.onEscapePressed: { text = ""; list.forceActiveFocus() } Keys.onReturnPressed: { list.forceActiveFocus(); win.move(0) } Keys.onDownPressed: { list.forceActiveFocus(); win.move(0) } }
             Item { Layout.fillWidth: true }
-            Txt { color: Ui.subtext; font.pixelSize: 12; text: (win.m.processes || 0) + " processes, " + (win.m.threads || 0) + " threads  ·  load " + (win.m.load || 0).toFixed(2) + (win.m.swap > 1e8 ? "  ·  swap " + Sys.size(win.m.swap) : "") + "  ·  on for " + win.ago(win.m.up || 0) }
+            Txt { color: Ui.subtext; font.pixelSize: 12; text: (win.t.processes || 0) + " processes, " + (win.t.threads || 0) + " threads  ·  load " + (win.t.load || 0).toFixed(2) + (win.m.swap > 1e8 ? "  ·  swap " + Sys.size(win.m.swap) : "") + "  ·  on for " + win.ago(win.t.up || 0) }
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true

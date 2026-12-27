@@ -18,13 +18,23 @@ Item {
     property real begun: 0          // a test's start and end, 0 for none
     property real ended: 0
     property real moment: NaN
-    property int n: 0
+    property int n: 0          // the numbers, every reading; the charts, when they have something new (an old period changes once a minute)
+    property int c: 0
+    readonly property bool old: !begun && range > 3600
+    function points(key) { return old ? board.longer(key, range) : board.between(key, period.from, period.to) }
+    function said(key) { return old ? board.saidLonger(key, range) : board.said(key, period.from, period.to) }
+    property string anchor: chosen[0] || ""          // where a Shift+click begins
+    function reach(d, more) {
+        const a = Math.max(0, devices.indexOf(anchor)), b = devices.indexOf(d), l = devices.slice(Math.min(a, b), Math.max(a, b) + 1)
+        choose(more ? Array.from(chosen).concat(l.filter(x => !chosen.includes(x))) : l)
+    }
+    function all() { choose(devices.slice()) }
     function choose(l) { chosen = l; Keep.set("parts", l) }
     function add(d) { const l = Array.from(chosen), i = l.indexOf(d); if (i < 0) l.push(d); else if (l.length > 1) l.splice(i, 1); choose(l) }
     function keep(id) { const l = Array.from(kept), i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); kept = l; Keep.set("kept", l) }
     function test() { if (begun && !ended) ended = Date.now() / 1000; else { begun = Date.now() / 1000; ended = 0 } }
     readonly property var period: {
-        n; range
+        c; range
         const now = ended || Date.now() / 1000, first = begun ? begun : now - range
         return { from: first, to: Math.max(now, first + 1) }
     }
@@ -33,12 +43,12 @@ Item {
     function results() {
         const say_ = page.say
         return ["Test of " + length(period.to - period.from) + ", " + Qt.formatDateTime(new Date(period.from * 1000), "yyyy-MM-dd HH:mm:ss")].concat(flat(charts.map(c => c.keys.map(k => {
-            const kind = board.at(c.device + "/" + k).kind, o = board.said(c.device + "/" + k, period.from, period.to)
+            const kind = board.at(c.device + "/" + k).kind, o = page.said(c.device + "/" + k)
             return o.average === undefined ? "" : c.device + ", " + k.split("/")[0] + ": average " + say_.value(kind, o.average) + ", least " + say_.value(kind, o.low) + ", most " + say_.value(kind, o.top)
         }))).filter(t => t)).join("\n")
     }
     signal told(string text, bool bad)
-    Connections { target: page.board; enabled: page.visible; function onChanged() { page.n++ } }
+    Connections { target: page.board; enabled: page.visible; function onChanged() { page.n++; if (!page.old || page.n % 60 === 0) page.c++ } function onLongerCame() { page.c++ } }
     // what each part shows small, and big; the rest of its readings goes below as numbers
     function mainOf(d) { return ({ Processor: "All of it/load", Memory: "Used/data", "Power supply": "Given to the PC/watt", UPS: "Load/load", Board: "Chipset 1/temp" })[d] || (d.startsWith("Network") ? "Received/rate" : d.startsWith("Graphics cable") ? "All of it/watt" : board.at(d + "/Core/load").key ? "Core/load" : "Read/rate") }
     function bigOf(d) {
@@ -51,6 +61,10 @@ Item {
         if (d.startsWith("Graphics cable")) return has([{ title: "Each wire", keys: [1, 2, 3, 4, 5, 6].map(i => "Wire " + i + "/amp") }, { title: "Power", keys: ["All of it/watt"] }])
         if (d === "UPS") return has([{ title: "Load", keys: ["Load/load"] }, { title: "From the wall and to the PC", keys: ["From the wall/volt", "To the PC/volt"] }, { title: "Battery", keys: ["Battery/volt"] }, { title: "Battery charge", keys: ["Battery charge/load"], from: 0, to: 100 }])
         if (page.board.at(d + "/Read/rate").key) return has([{ title: "Read and written", keys: ["Read/rate", "Written/rate"] }, { title: "Time with work", keys: ["Time with work/load"], from: 0, to: 100 }]).concat(temps(d))
+        if (d === "Board") {
+            const l = page.board.of(d), of = kind => l.filter(r => r.kind === kind).map(r => r.name + "/" + kind), hot = of("temp")
+            return [{ title: "Chipset", keys: hot.filter(k => k.startsWith("Chipset")) }, { title: "Fans", keys: of("fan").slice(0, 6) }, { title: "Temperatures", keys: hot.filter(k => !k.startsWith("Chipset")).slice(0, 6) }].filter(g => g.keys.length)
+        }
         return temps(d)
     }
     function temps(d) { const l = page.board.of(d).filter(r => r.kind === "temp").map(r => r.name + "/temp"); return l.length ? [{ title: "Temperature", keys: l.slice(0, 4) }] : [] }
@@ -85,8 +99,9 @@ Item {
                 tint: page.say.tint(at.kind)
                 adds: true
                 on: page.chosen.includes(modelData)
-                onHit: page.choose([modelData])
-                onAdded: page.add(modelData)
+                onHit: { page.anchor = modelData; page.choose([modelData]) }
+                onAdded: { page.anchor = modelData; page.add(modelData) }
+                onReached: more => page.reach(modelData, more)
             }
         }
         Flickable {
@@ -110,7 +125,7 @@ Item {
                         Txt { visible: page.begun > 0; height: 28; text: { page.n; return page.length(page.period.to - page.period.from) } color: page.ended ? Ui.subtext : Ui.red; font.pixelSize: 12 }
                         UiButton { small: true; danger: page.begun > 0 && !page.ended; label: page.begun && !page.ended ? "End the test" : "Test"; tooltip: page.begun && !page.ended ? "The charts stay on what was measured" : "Everything is measured from now until you end it: averages, least and most (Ctrl+T)"; onClicked: page.test() }
                         UiButton { small: true; visible: page.begun > 0; label: "Copy"; tooltip: "The result of these charts, as text"; onClicked: { Sys.copyText(page.results()); page.told("Copied", false) } }
-                        Repeater { model: [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]]; UiButton { required property var modelData; small: true; label: modelData[1]; primary: !page.begun && page.range === modelData[0]; onClicked: { page.begun = 0; page.ended = 0; page.range = modelData[0]; Keep.set("range", modelData[0]) } } }
+                        Repeater { model: page.say.ranges; UiButton { required property var modelData; small: true; label: modelData[1]; primary: !page.begun && page.range === modelData[0]; onClicked: { page.begun = 0; page.ended = 0; page.range = modelData[0]; Keep.set("range", modelData[0]) } } }
                     }
                 }
                 Flow {          // not a Grid: the last one alone takes the whole row, and would widen a column
@@ -125,7 +140,7 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property var first: { page.n; return page.board.at(modelData.device + "/" + modelData.keys[0]) }
-                            readonly property var over: { page.n; return page.board.said(modelData.device + "/" + modelData.keys[0], page.period.from, page.period.to) }
+                            readonly property var over: { page.c; return page.said(modelData.device + "/" + modelData.keys[0]) }
                             readonly property bool stays: page.kept.includes(modelData.id)
                             readonly property bool alone: grid.columns === 2 && index === page.charts.length - 1 && index % 2 === 0
                             width: alone ? grid.width : Math.floor((grid.width - (grid.columns - 1) * grid.spacing) / grid.columns); height: 220
@@ -139,13 +154,17 @@ Item {
                                 padL: 64
                                 fixedMin: card.modelData.from !== undefined ? card.modelData.from : NaN
                                 fixedMax: card.modelData.to !== undefined ? card.modelData.to : NaN
-                                series: { page.n; return card.modelData.keys.map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.board.between(card.modelData.device + "/" + k, page.period.from, page.period.to) })) }
+                                series: { page.c; return card.modelData.keys.filter(k => !page.old || page.board.kept(card.modelData.device + "/" + k)).map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.points(card.modelData.device + "/" + k) })) }
                                 from: page.period.from; to: page.period.to
                                 moment: page.moment
                                 onLooked: t => page.moment = t
                                 format: v => page.say.value(card.first.kind, v)
-                                timeFormat: t => Qt.formatDateTime(new Date(t * 1000), page.period.to - page.period.from > 300 ? "HH:mm" : "HH:mm:ss")
+seconds: true
+                                gap: page.old ? 0 : 75
+                                least: page.say.least(card.first.kind)
+                                visible: !lost.visible
                             }
+                            Txt { id: lost; anchors.centerIn: parent; visible: { page.n; return page.old && !card.modelData.keys.some(k => page.board.kept(card.modelData.device + "/" + k)) } text: "Only its last hour is kept"; color: Ui.subtext; font.pixelSize: 12 }
                         }
                     }
                 }

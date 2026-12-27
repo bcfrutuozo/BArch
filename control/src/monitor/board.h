@@ -1,5 +1,6 @@
 // The sensors over time, for the window: now, the least, the most, the average, the last hour, a file of it all, and limits to warn about.
 #pragma once
+#include "feed.h"
 #include "sensors.h"
 
 #include <QAbstractListModel>
@@ -27,6 +28,7 @@ struct Track {
     bool crossed(double limit);          // true once each time it stays past the limit
 };
 QString cell(const QString &text);          // of a CSV
+double fromMetric(const QString &metric, double v);          // what metrics.db keeps, in the unit of the reading
 
 class Board : public QAbstractListModel {
     Q_OBJECT
@@ -42,6 +44,9 @@ class Board : public QAbstractListModel {
     Q_PROPERTY(QStringList devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(QString slowed READ slowed NOTIFY changed)          // why the graphics card goes no faster
     Q_PROPERTY(int hot READ hot NOTIFY changed)          // how many are at their limit
+    Q_PROPERTY(QVariantMap machine READ machine NOTIFY changed)          // the few numbers at the top of the processes
+    Q_PROPERTY(QVariantMap flows READ flows NOTIFY changed)          // read, write, download, upload: all disks and all networks, the last looks
+    Q_PROPERTY(bool alone READ alone NOTIFY runningChanged)          // the shared reader does not answer: it reads by itself
 
 public:
     explicit Board(QObject *parent = nullptr);
@@ -49,10 +54,11 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
     QVariant data(const QModelIndex &i, int role) const override;
     QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "row"}}; }
-    bool running() const { return m_timer->isActive(); }
+    bool running() const { return m_on; }
+    bool alone() const { return m_timer->isActive(); }
     void setRunning(bool on);
     int every() const { return m_timer->interval(); }
-    void setEvery(int ms) { m_timer->setInterval(std::max(500, ms)); emit runningChanged(); }
+    void setEvery(int ms) { m_timer->setInterval(std::max(500, ms)); m_feed.setEvery(std::max(500, ms)); emit runningChanged(); }
     QString filter() const { return m_filter; }
     void setFilter(const QString &f) { if (f != m_filter) { m_filter = f; arrange(); emit wishChanged(); } }
     QStringList closed() const { return m_closed; }
@@ -64,11 +70,18 @@ public:
     QString log() const { return m_file.isOpen() ? m_file.fileName() : QString(); }
     QStringList devices() const { return m_devices; }
     int hot() const;
+    QVariantMap machine() const { return m_machine; }
+    QVariantMap flows() const { return m_flows; }
 
     Q_INVOKABLE QVariantMap at(const QString &key) const;
     Q_INVOKABLE QVariantList of(const QString &device) const;          // its readings, in order
     Q_INVOKABLE QVariantList past(const QString &key, double seconds) const;          // [{t, v}]
     Q_INVOKABLE QVariantList between(const QString &key, double from, double to) const;          // the same of a period
+    // the same from the history barch-events keeps (metrics.db), for more than the hour that is here. It loads by itself
+    // and says longerCame(): an empty list until then. kept(): whether it is in there at all
+    Q_INVOKABLE QVariantList longer(const QString &key, double seconds);
+    Q_INVOKABLE QVariantMap saidLonger(const QString &key, double seconds) const;
+    Q_INVOKABLE bool kept(const QString &key) const { const auto t = m_all.constFind(key); return t != m_all.cend() && !t->last.metric.isEmpty(); }
     Q_INVOKABLE QVariantMap said(const QString &key, double from, double to) const;
     Q_INVOKABLE QVariantList values(const QString &key, int most) const;          // the last ones, only what they said
     Q_INVOKABLE void reset();
@@ -81,6 +94,7 @@ public:
 signals:
     void runningChanged();
     void changed();
+    void longerCame();
     void wishChanged();
     void logChanged();
     void devicesChanged();
@@ -89,11 +103,19 @@ signals:
 private:
     struct Row { QString key; bool head = false; };          // a head's key is its device
     void ask();
-    void take(const QList<Reading> &l);
+    void take(const QList<Reading> &l, double at);
+    void remembered(const Past &p);
+    void sum(const QList<Reading> &l);
     void arrange();
     void write(double at);
     QVariantMap map(const Track &t) const;
 
+    struct Longer { QVariantList points; double low = 0, top = 0, average = 0; qint64 at = 0; bool busy = false; };
+    Feed m_feed;
+    Past m_before;          // of what has not said anything here yet
+    QHash<QString, Longer> m_longer;          // key and period
+    QVariantMap m_machine, m_flows;
+    bool m_on = false;
     std::shared_ptr<Sources> m_sources;
     QString m_slowed;
     QThread *m_thread;
@@ -106,7 +128,7 @@ private:
     QString m_filter;
     QVariantMap m_limits;
     QFile m_file;
-    double m_since = 0;
+    double m_since = 0, m_seen = 0;
     std::shared_ptr<bool> m_gone = std::make_shared<bool>(false);
 };
 

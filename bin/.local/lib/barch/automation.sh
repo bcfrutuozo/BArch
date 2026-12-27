@@ -161,6 +161,13 @@ cmd_ups() {
   esac
 }
 
+# sensors: who listens to barch-sensors, the one reader of the machine (agent/sensors.py)
+cmd_sensors() {
+  need python3
+  if [[ $JSON == 1 ]]; then python3 -I "$REPO/agent/sensors.py" --json | jq .; return "${PIPESTATUS[0]}"; fi
+  python3 -I "$REPO/agent/sensors.py"
+}
+
 # psu status|watch: agent/psu.py reads the MSI power supply over USB (read only)
 cmd_psu() {
   local sub=${1:-status}

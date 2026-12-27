@@ -12,6 +12,7 @@ barch-calendar.timer
 barch-drop.service
 barch-events.service
 barch-lightsd.service
+barch-sensors.service
 barch-settings.service
 barch-ups.service
 barch-voice.service

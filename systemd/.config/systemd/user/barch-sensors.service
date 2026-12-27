@@ -1,0 +1,14 @@
+# The one that reads the machine's sensors (control/src/sensors): the bar, BArch Monitor, BArch Control, the board's screen,
+# the games' recorder and the history (barch-events) all listen to it, so nothing is read twice. With nobody listening it
+# does nothing. `barch sensors` tells who listens. Built by control/build-linux.sh.
+[Unit]
+Description=BArch sensors: the one reader of the machine, for everything that shows it
+ConditionPathExists=%h/BArch/control/build/linux/barch-sensors
+
+[Service]
+ExecStart=%h/BArch/control/build/linux/barch-sensors
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -275,6 +275,8 @@ Automation (agent/rules.json + agent/events.py, barch-events.service):
   disk repair                 /games when it did not mount: repaired (ntfsfix) if NTFS refuses it, then mounted
   mouse status                the Scimitar's battery over USB (agent/mouse.py, Linux, read only): receiver, cable
                               (charging), asleep or none; writes ~/.local/state/barch/mouse.json for BArch Control
+  sensors                     who listens to barch-sensors, the one reader of the machine (processor, graphics card, fans,
+                              power supply...), how often, and what it cost in processor
   psu status                  the power supply over USB (agent/psu.py, MSI MPG Ai1300TS/Ai1600TS, read only): power
                               out and in, efficiency, temperature, fan, rails, the current of every wire of the
                               12V-2x6 connectors and the PSU's own protection; barch-events samples the same
