@@ -55,7 +55,8 @@ Past parsePast(const QJsonObject &o) {
 }
 QJsonObject basic(const QList<Reading> &l, const QString &card, double at) {
     QJsonObject o{{"k", "basic"}, {"at", at}, {"card", card}};
-    double rx = 0, tx = 0, link = 0;
+    double rx = 0, tx = 0, link = 0, read = 0, written = 0, busy = -1;
+    QString busiest;
     QJsonArray cards;
     for (const Reading &r : l) {
         const auto put = [&](const char *name, const char *high = nullptr) { o[QLatin1String(name)] = brief(r.value); if (high && !std::isnan(r.high)) o[QLatin1String(high)] = brief(r.high); };
@@ -64,11 +65,16 @@ QJsonObject basic(const QList<Reading> &l, const QString &card, double at) {
         else if (r.device == card) {
             if (r.metric == "gpu.util") put("gpu"); else if (r.metric == "gpu.temp") put("gpu_temp"); else if (r.metric == "gpu.power") put("gpu_watts", "gpu_limit");
             else if (r.metric == "gpu.vram_gb") put("vram", "vram_all"); else if (r.metric == "gpu.clock") put("gpu_clock");
-        } else if (r.device.startsWith("Network ") && r.kind == "rate") {
+        } else if (r.name == "Time with work") { if (r.value > busy) { busy = r.value; busiest = r.device; }
+        } else if (r.device == "Waiting") { if (r.name == "For a disk") put("disk_wait");
+        } else if (r.kind == "rate" && r.name == "Read") read += r.value;
+        else if (r.kind == "rate" && r.name == "Written") written += r.value;
+        else if (r.device.startsWith("Network ") && r.kind == "rate") {
             if (r.name == "Received") { rx += r.value; cards << r.device.mid(8); if (!std::isnan(r.high)) link = std::max(link, r.high / 125000); } else tx += r.value;
         }
     }
     o["rx"] = brief(rx); o["tx"] = brief(tx); o["cards"] = cards; o["link"] = link;
+    if (busy >= 0) { o["disk_read"] = brief(read); o["disk_write"] = brief(written); o["disk_busy"] = brief(busy); o["disk_busiest"] = busiest; }          // all of them together, and the one that has the most to do
     return o;
 }
 static QString hex(const std::vector<uint8_t> &v) { return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(v.data()), qsizetype(v.size())).toHex()); }

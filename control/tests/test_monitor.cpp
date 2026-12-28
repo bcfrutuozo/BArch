@@ -134,6 +134,8 @@ int main(int argc, char **argv) {
     check("the bar's few", few["cpu"].toDouble() == 10 && few["cpu_temp"].toDouble() == 50 && few["mem_all"].toDouble() == 64e9 && few["rx"].toDouble() == 100 && few["link"].toDouble() == 1000 && !few.contains("gpu"));
     const QJsonObject busiest = basic({{"Processor", "All of it", "load", 10, NAN, "cpu.pct"}, {"Processor", "Busiest thread", "load", 90, NAN, {}}}, "", 5);
     check("the busiest is not the whole", busiest["cpu"].toDouble() == 10 && busiest["cpu_top"].toDouble() == 90);
+    const QJsonObject disks = basic({{"A", "Read", "rate", 100}, {"A", "Written", "rate", 5}, {"A", "Time with work", "load", 3}, {"B", "Read", "rate", 20}, {"B", "Written", "rate", 1}, {"B", "Time with work", "load", 97}, {"Waiting", "For a disk", "load", 12}}, "", 5);
+    check("all the disks, and the busiest", disks["disk_read"].toDouble() == 120 && disks["disk_write"].toDouble() == 6 && disks["disk_busy"].toDouble() == 97 && disks["disk_busiest"] == "B" && disks["disk_wait"].toDouble() == 12 && !few.contains("disk_read"));
     Past past;
     for (int i = 0; i < 100; ++i) remember(&past, four, i, 50, 5);
     check("kept, five seconds apart and no older than asked", past.size() == 4 && past["Processor/All of it/load"].size() == 20);

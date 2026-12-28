@@ -14,6 +14,8 @@ so any number of windows costs one reading.
 
 - Each listener says what it wants (`basic`, the bar's few numbers; `all`; `card`; `psu`) and how often. It reads at the pace of the most
   hurried one, only what somebody waits for, and tells the slower ones the average since their last time. With nobody listening it does nothing.
+- The disks come from one read of `/proc/diskstats`, however many they are; `basic` has them summed (`disk_read`, `disk_write`), and the
+  busiest one (`disk_busy`, `disk_busiest`, `disk_wait`: how long programs waited for a disk).
 - It keeps the last hour in memory, a point every five seconds or more, so the charts are already drawn when the window opens.
 - `barch sensors` says who is listening, how often, and the processor time it has used. Measured on 2026-12-27, of one thread of the 32: 0.1 % with the bar
   alone, 1.5 % with the bar, the Monitor, Control's GPU and power supply pages and the board's screen at once.
@@ -39,6 +41,8 @@ so any number of windows costs one reading.
 Charts of the last minutes: every thread of the processor, by CCD, with its clocks; memory and swap; the graphics card, its clocks, watts and
 **why it goes no faster** (at its power limit, its temperature…); each disk and each network card.
 
+- **Their size** is the window's: few charts fill it, many get smaller, down to 220 pixels, and then the page scrolls. What comes below
+  them (each core, the other numbers) stays in sight when there is room. Only the charts in sight are drawn, and none while the page scrolls.
 - **Several at once:** Ctrl+click on a part, or the + in its corner, puts its charts beside the others'; Shift+click takes all from
   the last one clicked to it (with Ctrl too, added to the ones there), Ctrl+A every part. The pin of a chart keeps it there
   whatever else is chosen: the load of the card, the watts of the power supply and the processor's temperature, only those, side by side.

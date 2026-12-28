@@ -162,11 +162,15 @@ void Sources::find() {
     if (!m_gpu->card) m_gpu = std::make_unique<Gpu>();
     if (there == m_there) return;
     m_there = there;
-    m_disks.clear(); m_cards.clear(); m_chips.clear();
+    m_disks.clear(); m_removable.clear(); m_cards.clear(); m_chips.clear();
     for (const QString &d : QDir("/sys/block").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         const QString model = line("/sys/block/" + d + "/device/model");
-        if (!model.isEmpty() && line("/sys/block/" + d + "/size").toULongLong()) m_disks[d] = model;
+        if (model.isEmpty() || !line("/sys/block/" + d + "/size").toULongLong()) continue;
+        m_disks[d] = model;
+        if (line("/sys/block/" + d + "/removable") == "1") m_removable << d;
     }
+    const QStringList models = m_disks.values();
+    for (auto i = m_disks.begin(); i != m_disks.end(); ++i) if (models.count(i.value()) > 1) i.value() += " (" + i.key() + ')';          // two alike are two
     for (const QString &c : QDir("/sys/class/net").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) if (QFileInfo::exists("/sys/class/net/" + c + "/device")) m_cards[c] = "Network " + c;
     hwmon();
 }
@@ -284,35 +288,33 @@ void Sources::look(QList<Reading> *out, bool whole) {
         chips([](const Chip &c) { return c.device == "Memory"; });
         say("Waiting", "For the processor", "load", parsePressure(slurp("/proc/pressure/cpu")));
         say("Waiting", "For memory", "load", parsePressure(slurp("/proc/pressure/memory")));
-        say("Waiting", "For a disk", "load", parsePressure(slurp("/proc/pressure/io")));
     }
+    say("Waiting", "For a disk", "load", parsePressure(slurp("/proc/pressure/io")));
 
     m_gpu->read(out, whole);
     QStringList names;
 
     // ---- disks and network
-    if (whole) {
-        chips([](const Chip &c) { return c.device == "Board"; });
-        s = slow;
+    if (whole) chips([](const Chip &c) { return c.device == "Board"; });
+    {          // one file has them all, however many they are
         const auto ticks = parseTicks(slurp("/proc/diskstats"));
         names = m_disks.keys();
         names.sort();
         for (const QString &d : std::as_const(names)) {
             if (!ticks.contains(d)) continue;
             const Tick t = ticks[d], was = m_ticks.value(d);
-            if (line("/sys/block/" + d + "/removable") == "1" && !m_used.contains(d)) {          // a card reader or a stick in its port: once something is read or written
+            if (m_removable.contains(d) && !m_used.contains(d)) {          // a card reader or a stick in its port: once something is read or written
                 if (!m_sticks.contains(d)) m_sticks[d] = t;
                 if (t.read + t.write < m_sticks[d].read + m_sticks[d].write + (1 << 20)) continue;
                 m_used << d;
             }
             const QString device = m_disks[d];
-            chips([&](const Chip &c) { return c.device == device; });
+            if (whole) chips([&](const Chip &c) { return c.device == device; });
             say(device, "Read", "rate", rate(t.read, was.read));
             say(device, "Written", "rate", rate(t.write, was.write));
             say(device, "Time with work", "load", s > 0 && was.busy && t.busy >= was.busy ? std::min(100.0, double(t.busy - was.busy) / s / 10) : 0);
         }
         m_ticks = ticks;
-        s = often;
     }
     names = m_cards.keys();
     names.sort();

@@ -1,14 +1,17 @@
 // SysMonitor.qml — monitor de recursos para a barra do Quickshell
-// Na barra (barStyle): barrinhas de CPU, RAM e GPU e, separadas, download e upload ("bars", padrão),
-// só um ícone ("icon") ou as porcentagens ("numbers"). Tudo fica amarelo/vermelho com carga ou
-// temperatura alta.
+// Na barra (barStyle): um ícone e cinco barrinhas, uma por recurso, na ordem do painel: CPU, RAM, GPU, disco (o mais ocupado)
+// e rede (o maior entre download e upload) ("bars", padrão), só o ícone ("icon") ou as porcentagens ("numbers").
+// O ícone é um chip enquanto está tudo bem; com carga ou temperatura alta vira o do recurso que aperta, amarelo ou vermelho.
+// Mouse parado em cima: uma linha com os nomes e os números.
 // Clique esquerdo: painel com detalhes (temperaturas, VRAM, swap, consumo da GPU, velocidade da rede).
 // Clique direito: abre o BArch Monitor (`barch monitor`).
 // Os números vêm do barch-sensors (control/src/sensors), o único que lê a máquina, para a barra, o BArch Monitor,
 // o Control e o histórico; aqui só se escuta o soquete dele.
 // Rede: soma das interfaces físicas ativas (as que têm /sys/class/net/X/device: cabo e Wi-Fi), então
-// lo, virbr/vnet, Docker e o túnel da VPN ficam de fora e nada conta duas vezes. As barrinhas são
-// logarítmicas, de 1 KB/s até a velocidade do link, para um tráfego pequeno já aparecer.
+// lo, virbr/vnet, Docker e o túnel da VPN ficam de fora e nada conta duas vezes. A barrinha é
+// logarítmica, de 1 KB/s até a velocidade do link, para um tráfego pequeno já aparecer.
+// Discos: todos somados, sejam quantos forem; a barrinha de uso é a do mais ocupado (tempo com trabalho). Amarela: ele não
+// para; vermelha: e os programas estão esperando por ele. Qual disco e o quê, no BArch Monitor.
 
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -48,6 +51,8 @@ Item {
     property var cpuTempLimits: [75, 85]   // °C (o 5800X3D reduz o clock perto de 90)
     property var gpuTempLimits: [75, 83]   // °C
     property var ramLimits: [80, 92]       // %
+    property int diskBusyLimit: 85         // % do tempo com trabalho
+    property int diskWaitLimit: 15         // % do tempo com algum programa parado à espera de disco
 
     // ---------- estado ----------
     property real cpuUsage: 0      // 0..1
@@ -66,10 +71,16 @@ Item {
     property real netLinkMbps: 1000 // a maior velocidade de link entre elas (Wi-Fi não informa)
     property real netRx: 0         // bytes/s
     property real netTx: 0
+    property real diskRead: 0      // bytes/s, todos os discos
+    property real diskWrite: 0
+    property real diskBusy: -1     // % do mais ocupado; -1: não informado
+    property real diskWait: 0
+    property string diskBusiest: ""
 
     readonly property real memUsage: memTotal > 0 ? memUsed / memTotal : 0
     readonly property bool hasGpu: gpuUsage >= 0
     readonly property bool hasNet: netIfaces.length > 0
+    readonly property bool hasDisk: diskBusy >= 0
 
     // ---------- níveis: 0 normal, 1 aviso, 2 crítico ----------
     function level(v, lim) { return v >= lim[1] ? 2 : v >= lim[0] ? 1 : 0 }
@@ -79,6 +90,7 @@ Item {
     readonly property int cpuTempLevel: cpuTemp < 0 ? 0 : level(cpuTemp, cpuTempLimits)
     readonly property int gpuTempLevel: gpuTemp < 0 ? 0 : level(gpuTemp, gpuTempLimits)
     readonly property int ramLevel: level(memUsage * 100, ramLimits)
+    readonly property int diskLevel: diskBusy < diskBusyLimit ? 0 : diskWait < diskWaitLimit ? 1 : 2
     // GPU a 99% em jogo é normal, então na GPU só a temperatura gera alerta
     readonly property int cpuLevel: Math.max(cpuLoadLevel, cpuTempLevel)
     readonly property int gpuLevel: gpuTempLevel
@@ -101,6 +113,9 @@ Item {
         return b <= 1000 ? 0 : Math.min(1, Math.log(b / 1000) / Math.log(max / 1000))
     }
 
+    // 0 até 10 KB/s, 1 a 10 GB/s
+    function diskFraction(b) { return b <= 1e4 ? 0 : Math.min(1, Math.log(b / 1e4) / Math.log(1e6)) }
+
     // ---------- leitura ----------
     function take(o) {
         cpuUsage = (o.cpu || 0) / 100
@@ -117,6 +132,11 @@ Item {
         gpuPowerLimit = o.gpu_limit === undefined ? -1 : o.gpu_limit
         netRx = o.rx || 0
         netTx = o.tx || 0
+        diskRead = o.disk_read || 0
+        diskWrite = o.disk_write || 0
+        diskBusy = o.disk_busy === undefined ? -1 : o.disk_busy
+        diskWait = o.disk_wait || 0
+        diskBusiest = o.disk_busiest || ""
         netLinkMbps = o.link > 0 ? o.link : 1000
         if (o.cards.join(",") !== netIfaces.join(",")) netIfaces = o.cards
     }
@@ -143,14 +163,29 @@ Item {
     }
 
     // ---------- na barra ----------
-    // barStyle: "bars" (três barrinhas, padrão), "icon" (só um ícone) ou "numbers" (porcentagens)
+    // barStyle: "bars" (ícone e barrinhas, padrão), "icon" (só um ícone) ou "numbers" (porcentagens)
     property string barStyle: "bars"
 
     implicitWidth: barRow.implicitWidth
     implicitHeight: Math.max(barRow.implicitHeight, fontSize + 4)
 
-    // pior nível entre CPU, GPU e RAM (usado no estilo "icon" e na cor do ícone)
-    readonly property int worstLevel: Math.max(cpuLevel, gpuLevel, ramLevel)
+    // pior nível entre CPU, GPU, RAM e disco (a cor do ícone)
+    readonly property int worstLevel: Math.max(cpuLevel, gpuLevel, ramLevel, diskLevel)
+
+    // o que o ícone mostra: o chip, ou o recurso em pior estado (o primeiro, se empatam)
+    readonly property int iconGlyph: worstLevel === 0 ? 0xF4BC : cpuLevel === worstLevel ? 0xF0EE0 : ramLevel === worstLevel ? 0xF035B : gpuLevel === worstLevel ? 0xF08AE : 0xF02CA
+
+    // uma barrinha por recurso, na ordem do painel
+    readonly property var gauges: [
+        { v: cpuUsage, l: cpuLevel, show: true },
+        { v: memUsage, l: ramLevel, show: true },
+        { v: gpuUsage / 100, l: gpuLevel, show: hasGpu },
+        { v: diskBusy / 100, l: diskLevel, show: hasDisk },
+        { v: netFraction(Math.max(netRx, netTx)), l: 0, show: hasNet }
+    ]
+    readonly property string summary: ["CPU " + Math.round(cpuUsage * 100) + "%", "RAM " + Math.round(memUsage * 100) + "%",
+        hasGpu ? "GPU " + Math.round(gpuUsage) + "%" : "", hasDisk ? "Disk " + Math.round(diskBusy) + "%" : "",
+        hasNet ? "Net " + rate(Math.max(netRx, netTx)) : ""].filter(s => s).join("  ·  ")
 
     function barColor(l) { return l === 2 ? crit : l === 1 ? warn : accent }
 
@@ -159,11 +194,11 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
 
-        // Ícone de chip, colorido pelo pior nível
+        // Ícone: o chip, ou o recurso que aperta na cor do alerta
         Text {
             visible: root.barStyle !== "numbers"
             anchors.verticalCenter: parent.verticalCenter
-            text: root.glyph(0xF4BC)    // nf-oct-cpu (contorno, melhor para OLED)
+            text: root.glyph(root.iconGlyph)    // chip: nf-oct-cpu (contorno, melhor para OLED)
             color: root.levelColor(root.worstLevel,
                    popup.visible || barMouse.containsMouse ? root.accent : root.fg)
             font.family: root.fontFamily
@@ -171,22 +206,20 @@ Item {
             Behavior on color { ColorAnimation { duration: 150 } }
         }
 
-        // Três barrinhas verticais: CPU, GPU, RAM
+        // Barrinhas verticais: CPU, RAM, GPU, disco, rede
         Row {
             visible: root.barStyle === "bars"
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
 
             Repeater {
-                model: [
-                    { v: root.cpuUsage, l: root.cpuLevel, show: true },
-                    { v: root.memUsage, l: root.ramLevel, show: true },
-                    { v: root.gpuUsage / 100, l: root.gpuLevel, show: root.hasGpu }
-                ]
+                model: root.gauges.length          // as mesmas barrinhas ficam, e só a altura anda
 
                 Rectangle {
-                    required property var modelData
-                    visible: modelData.show
+                    id: gauge
+                    required property int index
+                    readonly property var g: root.gauges[index]
+                    visible: g.show
                     width: 4
                     height: root.fontSize + 1
                     radius: 2
@@ -195,39 +228,11 @@ Item {
                     Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
-                        height: Math.max(2, parent.height * Math.max(0, Math.min(1, parent.modelData.v)))
+                        height: Math.max(2, gauge.height * Math.max(0, Math.min(1, gauge.g.v)))
                         radius: 2
-                        color: root.barColor(parent.modelData.l)
+                        color: root.barColor(gauge.g.l)
                         Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 200 } }
-                    }
-                }
-            }
-        }
-
-        // Duas barrinhas da rede: download e upload
-        Row {
-            visible: root.barStyle === "bars" && root.hasNet
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-
-            Repeater {
-                model: [root.netFraction(root.netRx), root.netFraction(root.netTx)]
-
-                Rectangle {
-                    required property var modelData
-                    width: 4
-                    height: root.fontSize + 1
-                    radius: 2
-                    color: root.track
-
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width
-                        height: Math.max(2, parent.height * parent.modelData)
-                        radius: 2
-                        color: root.accent
-                        Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -300,11 +305,46 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
+        onContainsMouseChanged: { hint.visible = false; containsMouse ? hintTimer.restart() : hintTimer.stop() }
         onClicked: mouse => {
+            hintTimer.stop()
+            hint.visible = false
             if (mouse.button === Qt.RightButton)
                 Quickshell.execDetached(root.terminal)
             else
                 Popups.toggle(popup)
+        }
+    }
+
+    // ---------- mouse parado em cima: os nomes e os números ----------
+    Timer { id: hintTimer; interval: 500; onTriggered: if (!popup.visible) hint.visible = true }
+    PopupWindow {
+        id: hint
+        visible: false
+        color: "transparent"
+        anchor.item: root
+        anchor.rect.x: root.width / 2
+        anchor.rect.y: (root.height + root.island.height) / 2 + Theme.popupGap
+        anchor.rect.width: 1
+        anchor.rect.height: 1
+        anchor.edges: Edges.Top | Edges.Left
+        anchor.gravity: Edges.Bottom
+        implicitWidth: hintText.implicitWidth + 24
+        implicitHeight: hintText.implicitHeight + 14
+        Rectangle {
+            anchors.fill: parent
+            radius: 8
+            color: root.bg
+            border.color: Theme.popupBorder
+            border.width: Theme.popupBorderWidth
+            Text {
+                id: hintText
+                anchors.centerIn: parent
+                text: root.summary
+                color: root.fg
+                font.family: root.fontFamily
+                font.pixelSize: root.fontSize - 1
+            }
         }
     }
 
@@ -414,6 +454,40 @@ Item {
                     label: "Power"
                     value: Math.round(root.gpuPower) + (root.gpuPowerLimit > 0 ? " / " + Math.round(root.gpuPowerLimit) : "") + " W"
                     fraction: root.gpuPowerLimit > 0 ? root.gpuPower / root.gpuPowerLimit : -1
+                }
+
+                // --- Discos ---
+                SectionTitle { visible: root.hasDisk; widget: root; icon: root.glyph(0xF02CA); title: "Disks" }
+                StatRow {
+                    visible: root.hasDisk
+                    widget: root
+                    label: "Read"
+                    value: root.rate(root.diskRead)
+                    fraction: root.diskFraction(root.diskRead)
+                }
+                StatRow {
+                    visible: root.hasDisk
+                    widget: root
+                    label: "Written"
+                    value: root.rate(root.diskWrite)
+                    fraction: root.diskFraction(root.diskWrite)
+                }
+                StatRow {
+                    visible: root.hasDisk
+                    widget: root
+                    label: "Busiest"
+                    value: Math.round(root.diskBusy) + "%"
+                    fraction: root.diskBusy / 100
+                    tone: root.diskLevel
+                }
+                Text {
+                    visible: root.hasDisk && root.diskLevel > 0
+                    Layout.fillWidth: true
+                    text: root.diskBusiest + (root.diskLevel === 2 ? "  ·  programs are waiting for it" : "")
+                    color: root.levelColor(root.diskLevel, root.dim)
+                    font.family: root.fontFamily
+                    font.pixelSize: root.fontSize - 2
+                    elide: Text.ElideRight
                 }
 
                 // --- Rede ---

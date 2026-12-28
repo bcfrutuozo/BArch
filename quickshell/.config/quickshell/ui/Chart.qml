@@ -4,6 +4,8 @@ import QtQuick.Layouts
 
 // a line chart on a Canvas: series = [{ label, color, points: [{ t, v }] }], theme colors, hover readout.
 // `format` (v => text) replaces the number + unit of the axis and the readout (bytes, rates).
+// The lines are a picture, painted again only when they change; the pointer is items over it, so that moving it costs nothing
+// however many charts show the same moment.
 // `from`/`to` pin the time axis to a period (the data then sits where it belongs in it, however short),
 // `markT` draws a dashed line at a moment with `markLabel` (where the data begins).
 Item {
@@ -35,7 +37,7 @@ Item {
 
     readonly property var bounds: {
         let lo = Infinity, hi = -Infinity, t0 = Infinity, t1 = -Infinity
-        for (const s of series) for (const p of (s.points || [])) {
+        for (const s of lines) for (const p of s.pts) {
             if (p.v < lo) lo = p.v
             if (p.v > hi) hi = p.v
             if (p.t < t0) t0 = p.t
@@ -44,10 +46,11 @@ Item {
         if (!isFinite(lo)) return null
         if (!isNaN(fixedMin) && !isNaN(fixedMax)) { lo = fixedMin; hi = fixedMax }
         else {
+            const lowest = lo
             const span = (hi - lo) || Math.max(1, Math.abs(hi) * 0.1)
             const some = Math.max(0, least - span) / 2
             lo = lo - span * 0.08 - some; hi = hi + span * 0.08 + some
-            if (lo < 0 && Math.min(...series.map(s => Math.min(...(s.points || []).map(p => p.v)))) >= 0) lo = 0
+            if (lo < 0 && lowest >= 0) lo = 0
             const step = round((hi - lo) / 4)          // from a round number to a round number
             lo = Math.floor(lo / step + 1e-6) * step; hi = Math.ceil(hi / step - 1e-6) * step
         }
@@ -55,12 +58,12 @@ Item {
         if (t1 === t0) t1 = t0 + 60
         return { lo: lo, hi: hi, t0: t0, t1: t1 }
     }
+    // each line without its holes, and how far apart its samples may be
+    readonly property var lines: series.map(s => { const pts = (s.points || []).filter(p => p.v !== null && p.v !== undefined); return { label: s.label || "", color: s.color || Ui.accent, pts: pts, gap: gapOf(pts) } })
     onSeriesChanged: canvas.requestPaint()
     onBoundsChanged: { canvas.requestPaint(); if (hoverX >= 0) tell() }          // time goes on under a pointer that rests
     function tell() { const b = bounds, w = width - padL - padR; if (b && w > 0) looked(b.t0 + (hoverX - padL) / w * (b.t1 - b.t0)) }
-    onHoverXChanged: canvas.requestPaint()
     onMarkTChanged: canvas.requestPaint()
-    onMomentChanged: canvas.requestPaint()
     Connections { target: Ui; function onThemeChanged() { canvas.requestPaint() } }
 
     // the first of 1, 2, 2.5, 5, 10... that is not below v
@@ -97,12 +100,11 @@ Item {
         d.sort((a, b) => a - b)
         return Math.max(1, d[Math.floor(d.length / 2)]) * 4
     }
-    function nearest(s, t) {
-        const pts = s.points || []
+    function nearest(pts, t) {          // they are in order
         if (!pts.length) return null
-        let best = pts[0]
-        for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p
-        return best
+        let a = 0, b = pts.length - 1
+        while (b - a > 1) { const m = (a + b) >> 1; if (pts[m].t < t) a = m; else b = m }
+        return Math.abs(pts[a].t - t) <= Math.abs(pts[b].t - t) ? pts[a] : pts[b]
     }
 
     Canvas {
@@ -157,11 +159,9 @@ Item {
             }
             // series: a line stops where the sampling stopped (the machine slept, the service was down)
             // instead of running straight across the hole; a lone sample is a dot
-            for (const s of chart.series) {
-                const pts = (s.points || []).filter(p => p.v !== null && p.v !== undefined)
+            for (const s of chart.lines) {
+                const pts = s.pts, col = s.color, gap = s.gap
                 if (!pts.length) continue
-                const col = s.color || Ui.accent
-                const gap = chart.gapOf(pts)
                 const runs = [[pts[0]]]
                 for (let i = 1; i < pts.length; i++) {
                     if (pts[i].t - pts[i - 1].t > gap) runs.push([])
@@ -188,27 +188,46 @@ Item {
                     }
                 }
             }
-            // hover
-            const at = chart.hoverX >= 0 ? chart.hoverX : isNaN(chart.moment) ? -1 : Math.round(x(chart.moment))
-            if (at >= chart.padL && at <= width - chart.padR) {
-                const t = b.t0 + (at - chart.padL) / w * (b.t1 - b.t0)
-                ctx.strokeStyle = chart.css(Ui.text, 0.25)
-                ctx.beginPath(); ctx.moveTo(at + 0.5, chart.padT); ctx.lineTo(at + 0.5, chart.padT + h); ctx.stroke()
-                let line = (span > 86400 && !chart.timeFormat ? chart.timeLabel(t, 86400) + " " : "") + chart.timeLabel(t, chart.seconds && span <= 3600 ? 1 : 0)
-                let i = 0
-                for (const s of chart.series) {
-                    const p = chart.nearest(s, t)
-                    if (!p || Math.abs(p.t - t) > Math.max(span * 0.03, Math.min(90, chart.gapOf(s.points)))) continue     // nothing sampled around here
-                    ctx.fillStyle = chart.css(s.color || Ui.accent)
-                    ctx.beginPath(); ctx.arc(x(p.t), y(p.v), 3, 0, 2 * Math.PI); ctx.fill()
-                    line += "   " + (s.label ? s.label + " " : "") + chart.fmt(p.v)
-                    i++
-                }
-                ctx.fillStyle = chart.css(Ui.text)
-                const wide = ctx.measureText(line).width          // on the side with more room, and never past the edge
-                ctx.textAlign = "left"
-                ctx.fillText(line, Math.max(2, at > width / 2 ? at - 8 - wide : Math.min(at + 8, width - wide - 2)), chart.padT + 8)
+        }
+    }
+    Item {          // the pointer, or the moment the others show
+        id: pointer
+        anchors.fill: parent
+        readonly property var b: chart.bounds
+        readonly property real w: width - chart.padL - chart.padR
+        readonly property real h: height - chart.padT - chart.padB
+        readonly property int at: chart.hoverX >= 0 ? chart.hoverX : isNaN(chart.moment) || !b ? -1 : Math.round(chart.padL + (chart.moment - b.t0) / (b.t1 - b.t0) * w)
+        visible: !!b && w > 0 && h > 0 && at >= chart.padL && at <= width - chart.padR
+        readonly property var read: {
+            if (!visible) return { text: "", dots: [] }
+            const span = b.t1 - b.t0, t = b.t0 + (at - chart.padL) / w * span
+            let text = (span > 86400 && !chart.timeFormat ? chart.timeLabel(t, 86400) + " " : "") + chart.timeLabel(t, chart.seconds && span <= 3600 ? 1 : 0)
+            const dots = chart.lines.map(s => {
+                const p = chart.nearest(s.pts, t)
+                if (!p || Math.abs(p.t - t) > Math.max(span * 0.03, Math.min(90, s.gap))) return null     // nothing sampled around here
+                text += "   " + (s.label ? s.label + " " : "") + chart.fmt(p.v)
+                return { x: chart.padL + (p.t - b.t0) / span * w, y: chart.padT + (1 - (p.v - b.lo) / (b.hi - b.lo)) * h, color: s.color }
+            })
+            return { text: text, dots: dots }
+        }
+        Rectangle { x: pointer.at; y: chart.padT; width: 1; height: pointer.h; color: Ui.text; opacity: 0.25 }
+        Repeater {
+            model: chart.lines.length
+            Rectangle {
+                required property int index
+                readonly property var dot: pointer.read.dots[index] || null
+                visible: dot !== null
+                x: dot ? dot.x - 3 : 0; y: dot ? dot.y - 3 : 0
+                width: 6; height: 6; radius: 3
+                color: dot ? dot.color : "transparent"
             }
+        }
+        Text {          // on the side with more room, and never past the edge
+            x: Math.max(2, pointer.at > pointer.width / 2 ? pointer.at - 8 - implicitWidth : Math.min(pointer.at + 8, pointer.width - implicitWidth - 2))
+            y: chart.padT + 8 - height / 2
+            text: pointer.read.text
+            textFormat: Text.PlainText
+            color: Ui.text; font.family: Ui.font; font.pixelSize: 10
         }
     }
     MouseArea {

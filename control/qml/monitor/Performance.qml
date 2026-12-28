@@ -47,6 +47,23 @@ Item {
             return o.average === undefined ? "" : c.device + ", " + k.split("/")[0] + ": average " + say_.value(kind, o.average) + ", least " + say_.value(kind, o.low) + ", most " + say_.value(kind, o.top)
         }))).filter(t => t)).join("\n")
     }
+    // how many columns, and how high a chart: as big as the window lets all of them be seen at once, with what comes below them
+    // when it fits too; too many for that: small ones, whole rows of them
+    readonly property var shape: {
+        const n = charts.length, w = grid.width, gap = 12, least = 220, high = flick.height - grid.y
+        const below = [threads, more].reduce((s, p) => s + (p.visible ? p.height + gap : 0), 0)
+        const room = Math.max(high - below, high * 0.65)
+        const widest = n > 8 && w > 1800 ? 4 : n > 4 && w > 1250 ? 3 : w > 760 ? 2 : 1
+        let best = null
+        for (let c = 1; c <= widest; ++c) {
+            const rows = Math.ceil(n / c), h = Math.floor((room - (rows - 1) * gap) / rows), size = Math.min((w - (c - 1) * gap) / c, h * 2.4)
+            if (h >= least && (!best || size > best.size)) best = { columns: c, height: h, size: size }
+        }
+        if (best) return best
+        const seen = Math.max(1, Math.floor((high + gap) / (least + gap)))
+        return { columns: widest, height: Math.max(least, Math.floor((high - (seen - 1) * gap) / seen)) }
+    }
+    function near(item) { return item.visible && item.y + item.parent.y < flick.contentY + flick.height + 300 && item.y + item.parent.y + item.height > flick.contentY - 300 }
     signal told(string text, bool bad)
     Connections { target: page.board; enabled: page.visible; function onChanged() { page.n++; if (!page.old || page.n % 60 === 0) page.c++ } function onLongerCame() { page.c++ } }
     // what each part shows small, and big; the rest of its readings goes below as numbers
@@ -131,7 +148,6 @@ Item {
                 Flow {          // not a Grid: the last one alone takes the whole row, and would widen a column
                     id: grid
                     width: parent.width
-                    readonly property int columns: page.charts.length > 4 && width > 1250 ? 3 : width > 760 ? 2 : 1
                     spacing: 12
                     Repeater {
                         model: page.charts
@@ -140,10 +156,20 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property var first: { page.n; return page.board.at(modelData.device + "/" + modelData.keys[0]) }
-                            readonly property var over: { page.c; return page.said(modelData.device + "/" + modelData.keys[0]) }
+                            // what it draws is of the last time it was in sight, and waits for the page to stop: a hundred charts cost what is seen
+                            readonly property bool near: page.near(card)
+                            property var period: page.period
+                            property int c: 0
+                            function follow() { if (near && period !== page.period && !(flick.moving && c)) { period = page.period; c++ } }
+                            onNearChanged: follow()
+                            Component.onCompleted: { period = null; follow() }
+                            Connections { target: page; function onPeriodChanged() { card.follow() } }
+                            Connections { target: flick; function onMovingChanged() { card.follow() } }
+                            readonly property var over: { c; return page.said(modelData.device + "/" + modelData.keys[0]) }
                             readonly property bool stays: page.kept.includes(modelData.id)
-                            readonly property bool alone: grid.columns === 2 && index === page.charts.length - 1 && index % 2 === 0
-                            width: alone ? grid.width : Math.floor((grid.width - (grid.columns - 1) * grid.spacing) / grid.columns); height: 220
+                            readonly property int rest: page.charts.length % page.shape.columns
+                            readonly property int beside: index >= page.charts.length - rest ? rest : page.shape.columns          // the last row is shared by those in it
+                            width: Math.floor((grid.width - (beside - 1) * grid.spacing) / beside); height: page.shape.height
                             radius: Ui.cardRadius; color: Ui.raised
                             Txt { id: title; x: 14; y: 10; width: Math.min(implicitWidth, card.width - now.width - 70); text: (page.several ? card.modelData.device + ": " : "") + card.modelData.title; color: Ui.subtext; font.pixelSize: 12 }
                             Txt { x: 14; y: 27; width: card.width - 28; text: card.over.average === undefined ? "" : "average " + page.say.value(card.first.kind, card.over.average) + ",  least " + page.say.value(card.first.kind, card.over.low) + ",  most " + page.say.value(card.first.kind, card.over.top); color: Ui.subtext; font.pixelSize: 11 }
@@ -154,12 +180,12 @@ Item {
                                 padL: 64
                                 fixedMin: card.modelData.from !== undefined ? card.modelData.from : NaN
                                 fixedMax: card.modelData.to !== undefined ? card.modelData.to : NaN
-                                series: { page.c; return card.modelData.keys.filter(k => !page.old || page.board.kept(card.modelData.device + "/" + k)).map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.points(card.modelData.device + "/" + k) })) }
-                                from: page.period.from; to: page.period.to
+                                series: { if (!card.c) return []; return card.modelData.keys.filter(k => !page.old || page.board.kept(card.modelData.device + "/" + k)).map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.points(card.modelData.device + "/" + k) })) }
+                                from: card.period ? card.period.from : NaN; to: card.period ? card.period.to : NaN
                                 moment: page.moment
                                 onLooked: t => page.moment = t
                                 format: v => page.say.value(card.first.kind, v)
-seconds: true
+                                seconds: true
                                 gap: page.old ? 0 : 75
                                 least: page.say.least(card.first.kind)
                                 visible: !lost.visible
@@ -173,7 +199,11 @@ seconds: true
                     visible: page.chosen.includes("Processor")
                     width: parent.width; height: visible ? cells.y + cells.height + 14 : 0
                     radius: Ui.cardRadius; color: Ui.raised
-                    readonly property var clocks: { page.n; return visible ? page.board.of("Cores") : [] }
+                    readonly property bool near: page.near(threads)
+                    property int n: 0
+                    Connections { target: page; enabled: threads.near && !flick.moving; function onNChanged() { threads.n++ } }
+                    onNearChanged: n++
+                    readonly property var clocks: { n; return visible ? page.board.of("Cores") : [] }
                     readonly property int cores: clocks.length
                     Txt { x: 14; y: 10; text: "Each core: its load, and its clock"; color: Ui.subtext; font.pixelSize: 12 }
                     Grid {
@@ -188,8 +218,8 @@ seconds: true
                                 id: core
                                 required property int index
                                 readonly property var at: threads.clocks[index] || ({})
-                                readonly property var one: { page.n; return page.board.values("Threads/Thread " + index + "/load", 60) }
-                                readonly property var two: { page.n; return page.board.values("Threads/Thread " + (index + threads.cores) + "/load", 60) }
+                                readonly property var one: { threads.n; return page.board.values("Threads/Thread " + index + "/load", 60) }
+                                readonly property var two: { threads.n; return page.board.values("Threads/Thread " + (index + threads.cores) + "/load", 60) }
                                 width: (cells.width - (cells.columns - 1) * cells.spacing) / cells.columns; height: 62
                                 radius: 6; color: Ui.base; clip: true
                                 Spark { anchors { fill: parent; topMargin: 18; margins: 2 } values: core.one; second: core.two; full: 100; slots: 60; color: (core.at.name || "").endsWith("CCD 1") ? Ui.accent : Ui.green }
@@ -202,6 +232,7 @@ seconds: true
                     }
                 }
                 Rectangle {          // everything else it says
+                    id: more
                     visible: page.device !== ""
                     width: parent.width; height: facts.height + 28
                     radius: Ui.cardRadius; color: Ui.raised
@@ -211,11 +242,13 @@ seconds: true
                         width: parent.width - 28
                         columns: Math.max(2, Math.floor(width / 190))
                         rowSpacing: 12; columnSpacing: 10
+                        readonly property var all: { page.n; return page.device === "" ? [] : page.board.of(page.device).concat(page.device === "Processor" ? page.board.of("Waiting").map(r => Object.assign({}, r, { name: "Waited " + r.name.toLowerCase() })) : []) }
                         Repeater {
-                            model: { page.n; return page.board.of(page.device).concat(page.device === "Processor" ? page.board.of("Waiting").map(r => Object.assign({}, r, { name: "Waited " + r.name.toLowerCase() })) : []) }
+                            model: facts.all.length          // the same ones stay, with new numbers in them
                             Column {
                                 id: fact
-                                required property var modelData
+                                required property int index
+                                readonly property var modelData: facts.all[index] || ({})
                                 width: (facts.width - (facts.columns - 1) * facts.columnSpacing) / facts.columns
                                 Txt { width: parent.width; text: fact.modelData.name; color: Ui.subtext; font.pixelSize: 11 }
                                 Txt { text: page.say.value(fact.modelData.kind, fact.modelData.value); color: page.say.ink(fact.modelData.state) }

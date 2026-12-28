@@ -59,7 +59,7 @@ private:
     quint64 m_energy = 0, m_switches = 0, m_interrupts = 0;
     std::unique_ptr<Gpu> m_gpu;
     QString m_slowed;
-    QSet<QString> m_turned, m_used;          // the board's fans that turned once: the others are headers with nothing in them; the sticks with something to do
+    QSet<QString> m_removable, m_turned, m_used;          // the board's fans that turned once: the others are headers with nothing in them; the sticks with something to do
     int m_psuFails = 0;
     QList<Reading> m_psu;
     psu::Raw m_raw;

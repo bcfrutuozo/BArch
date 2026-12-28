@@ -534,6 +534,8 @@ Singleton {
         command: ["sh", "-c", 'for s in 22x22 24x24 16x16; do d="/usr/share/icons/$1/$s/panel"; '
             + '[ -d "$d" ] && find -L "$d" -maxdepth 1 -name "*.svg" -printf "%f\t$d/%f\n"; done', "sh",
             root.isDark ? "Papirus-Dark" : "Papirus-Light"]
+        // aqui e não em onIsDarkChanged: lá o comando ainda é o do modo anterior, e a lista vinha trocada
+        onCommandChanged: Qt.callLater(() => { panelIconsProc.running = true })
         stdout: StdioCollector {
             onStreamFinished: {
                 const m = {}
@@ -629,7 +631,6 @@ Singleton {
     // troca o tema dos terminais abertos quando o modo do sistema muda
     property bool modeKnown: false
     onIsDarkChanged: {
-        panelIconsProc.running = true          // ícones da bandeja do modo novo
         if (!modeKnown) return
         Quickshell.execDetached(["pkill", isDark ? "-USR1" : "-USR2", "-x", "foot"])
         Quickshell.execDetached(["pkill", isDark ? "-USR1" : "-USR2", "-x", "footclient"])
