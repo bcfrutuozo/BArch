@@ -3,7 +3,7 @@
 // Salvar: a cada janela aberta/movida (e a cada 2 min) grava ~/.local/state/quickshell/session.json
 // com { class, workspace } de cada janela. Fechar janela só salva 10 s depois, para que o
 // fechamento em massa do logout/desligamento não apague a sessão.
-// Restaurar: ao iniciar a barra sem nenhuma janela aberta (login), pergunta numa janela no meio da tela
+// Restaurar: ao iniciar a barra sem nenhuma janela aberta (login), pergunta num cartão sob a barra
 // (SessionAsk.qml), depois do desbloqueio. Cada app é aberto pelo .desktop dele e, quando a janela aparece,
 // vai para o workspace salvo.
 //
@@ -86,8 +86,7 @@ Singleton {
     Timer { id: firstLook; interval: 6000; onTriggered: root.snapshot() }
 
     // ---------- restaurar ----------
-    // the question is a window (SessionAsk.qml), shown only once the screen is unlocked: the login starts locked, and
-    // it takes the keyboard. The marker is the lock's own (lock/Lock.qml)
+    // the question is a card (SessionAsk.qml), shown only once the screen is unlocked: the login starts locked. The marker is the lock's own (lock/Lock.qml)
     property bool asking: false
     property string savedApps: ""        // "Brave, Foot ×3"
     function offer() {

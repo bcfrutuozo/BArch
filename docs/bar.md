@@ -54,7 +54,8 @@ The main pieces:
   deletes it (it asks first), **New event** creates one, and a click on a day of the month above sets the date
   (`agent/calendar_event.py`: straight to the server, refused if it changed meanwhile; not with guests, and a repeating
   one only in title and place). It stops at the first refused password, or fail2ban would ban this desktop;
-  quick notes (Super+N); session restore at login, asked in a window in the middle of the screen once it is unlocked.
+  quick notes (Super+N); session restore at login, asked once the screen is unlocked in a
+  card under the bar, always on the main monitor: it waits for a click and never takes the keyboard.
 - **Lock screen** (`quickshell/lock/`, Super+L, idle and login): the time drawn by the boot screen's
   ciphertext, hex pairs that never stop changing (`CipherClock.qml`: one shader, `cipher.frag`; after a change compile it
   as its first lines say; if it cannot load, a plain clock takes its place). A wrong password turns the digits red, the
