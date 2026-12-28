@@ -222,6 +222,10 @@ Singleton {
 
         onNotification: n => {
             n.tracked = true
+            // DIAG temporário (foto do WhatsApp): só os campos de ícone/imagem, sem corpo
+            if (((n.body || "") + (n.desktopEntry || "")).includes("web.whatsapp.com"))
+                console.log("[wa-diag] appIcon=", JSON.stringify(n.appIcon), "| image=", JSON.stringify(n.image),
+                            "| hints=", JSON.stringify(Object.keys(n.hints || {})))
             // the bar only reloaded: it was shown already, no balloon and no sound again
             if (n.lastGeneration) {
                 root.carried = root.carried.concat([n])
