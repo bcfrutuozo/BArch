@@ -71,9 +71,17 @@ void sortEntries(QList<Entry> &list, const QString &key, bool descending) {
     QCollator by;
     by.setNumericMode(true);
     by.setCaseSensitivity(Qt::CaseInsensitive);
-    std::vector<std::pair<QCollatorSortKey, Entry>> keyed;
+#ifdef Q_OS_WIN
+    // Qt compares Windows' sort keys wrongly ("0" after "10", "ação" before "A"): the names themselves, there
+    struct Key { const QCollator *by; QString name; int compare(const Key &o) const { return by->compare(name, o.name); } };
+    const auto keyOf = [&by](const QString &name) { return Key{&by, name}; };
+#else
+    using Key = QCollatorSortKey;
+    const auto keyOf = [&by](const QString &name) { return by.sortKey(name); };
+#endif
+    std::vector<std::pair<Key, Entry>> keyed;
     keyed.reserve(list.size());
-    for (Entry &e : list) keyed.emplace_back(by.sortKey(e.name), std::move(e));
+    for (Entry &e : list) keyed.emplace_back(keyOf(e.name), std::move(e));
     std::stable_sort(keyed.begin(), keyed.end(), [&](const auto &a, const auto &b) {
         const bool room = key == "room";
         if (!room && a.second.dir != b.second.dir) return a.second.dir;          // folders first, whatever the order

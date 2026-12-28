@@ -1,5 +1,6 @@
 // Quickshell.Io's Process, StdioCollector and SplitParser: run a command (no shell), collect what it prints or read it
-// line by line. On Windows the Linux commands the shared Stores use are mapped (platformcommand.h).
+// line by line (not process.h: this folder is in the include path, and that name hides the C runtime's own on Windows).
+// On Windows the Linux commands the shared Stores use are mapped (platformcommand.h).
 #pragma once
 #include <QByteArray>
 #include <QObject>

@@ -194,10 +194,11 @@ static void trash() {
     const QString root = QFileInfo(tmp.path()).canonicalFilePath(), t = root + "/Trash";
     write(root + "/precious/keep.txt", "keep");
     for (const char *n : {"a.txt", ".hidden", "dir/deep/b.txt"}) write(t + "/files/" + n, "x");
-    for (const char *n : {"a.txt", ".hidden", "dir", "link"}) write(t + "/info/" + n + ".trashinfo", "[Trash Info]");
+    for (const char *n : {"a.txt", ".hidden", "dir"}) write(t + "/info/" + n + ".trashinfo", "[Trash Info]");
     write(root + "/files/c.txt", "x");
 #ifndef Q_OS_WIN
     QFile::link(root + "/precious", t + "/files/link");
+    write(t + "/info/link.trashinfo", "[Trash Info]");
     QFile::setPermissions(t + "/files/dir/deep", QFile::ReadOwner | QFile::ExeOwner);          // thrown away read-only
     QFile::link(root + "/precious", t + "/files/dir/inner");
 #endif
