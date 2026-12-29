@@ -161,8 +161,8 @@ cmd_sdr() {
 cmd_monitor() {
   case ${1:-} in
     side) ;;
-    '' | cpu | memory | gpu | disk | net | overview | processes | performance | sensors | hardware) cmd_own monitor "$@"; return ;;          # BArch Monitor (apps.sh)
-    *) usage_error "monitor [overview|processes|performance|sensors|hardware | cpu|memory|gpu|disk|net] · monitor side on|off|status" ;;
+    '' | cpu | memory | gpu | disk | net | overview | case | processes | performance | sensors | hardware) cmd_own monitor "$@"; return ;;          # BArch Monitor (apps.sh)
+    *) usage_error "monitor [overview|case|processes|performance|sensors|hardware | cpu|memory|gpu|disk|net] · monitor side on|off|status" ;;
   esac
   toggle control side "${2:-}" '"side monitor (\(.sideOutput)): \(.side | '"$onoff_text"')"'
 }

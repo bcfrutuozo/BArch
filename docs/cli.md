@@ -30,7 +30,7 @@ barch shot region|window|screen [<seconds>]   # a capture, saved and opened to d
 barch shot pin [<seconds>]        # an area, kept on the screen over the other windows
 barch shot [<picture>]            # draws on that one; without it, the captures already taken
 barch monitor [cpu|memory|gpu|disk|net]   # BArch Monitor: who uses the machine (docs/monitor.md)
-barch monitor overview|performance|sensors|hardware   # the machine drawn with its power, its charts, every sensor, what the machine is made of
+barch monitor overview|case|performance|sensors|hardware   # the machine drawn with its power, or as it stands in its case, its charts, every sensor, what the machine is made of
 barch notes [new|today|tasks|<title or file>]   # BArch Notes: Markdown notes in one folder (docs/notes.md)
 barch disks [<disk or image>]     # BArch Disks: partitions, health, speed, format, write an image (docs/disks.md)
 barch armory [<mode>]             # WoW character against the top 50 of its spec: raid|mm|solo|2v2|3v3|blitz; explain [<mode>]: told by Claude

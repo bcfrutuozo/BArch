@@ -122,13 +122,15 @@ def read_tooltip(d: dict) -> dict:
 
 
 def read_murlok(page: str) -> dict:
-    """Top 50: {slots: {Head: [{name, id, icon, count, tag}]}, enchants, gems, embellishments, stats, talents, hero, races}."""
-    def part(title: str) -> str:
-        m = re.search(r"<h2>\s*" + title, page)
+    """Top 50: {slots: {Head: [{name, id, icon, count, tag}]}, enchants, gems, embellishments, stats, talents, hero, races}.
+    The page names its pieces without their numbers: id is 0 until identify() finds it."""
+    def part(ident: str) -> str:
+        """The section with this id, up to the next of them."""
+        m = re.search(r'<section [^>]*id="%s"' % ident, page)
         if not m:
             return ""
-        end = page.find("<h2", m.end())
-        return page[m.end():end if end > 0 else None]
+        end = re.search(r'<section [^>]*id="(?:stats|talents|gear|embellishments|enchantments|gems|races)"', page[m.end():])
+        return page[m.end():m.end() + end.start() if end else None]
 
     def cards(text: str) -> list[dict]:
         out = []
@@ -138,44 +140,87 @@ def read_murlok(page: str) -> dict:
             counts = [int(x) for x in tags if x.isdigit()]
             if not name or not counts:
                 continue
-            number, img = re.search(r"item=(\d+)", li), re.search(r'<img [^>]*src="([^"]+)"', li)
-            out.append({"name": flat(name[1]), "id": int(number[1]) if number else 0, "icon": img[1] if img else "",
+            img = re.search(r'<img [^>]*src="([^"]+)"', li)
+            out.append({"name": flat(name[1]), "id": 0, "icon": img[1] if img else "",
                         "count": counts[-1], "tag": next((x for x in tags if x and not x.isdigit()), "")})
         return out
 
     def grouped(text: str) -> dict:
-        bits = re.split(r"<h3>([^<]+)</h3>", text)
+        bits = re.split(r"<h3[^>]*>(.*?)</h3>", text, flags=re.S)
         return {flat(k): cards(v) for k, v in zip(bits[1::2], bits[2::2]) if cards(v)}
 
-    stats = {}
-    for pct, name, rating in re.findall(r"<span>(\d+)% ([^<]+)</span>\s*<span[^>]*>\+([\d,]+)</span>", part("Stat Priority")):
-        stats[flat(name)] = {"pct": int(pct), "rating": int(rating.replace(",", ""))}
+    stats, order = {}, []
+    secondary = re.search(r"Secondary Stats\s*</h3>(.*?)</section>", part("stats"), re.S)
+    if secondary:
+        for pct, rating, name in re.findall(r"<dd>\+(\d+)%</dd>\s*<dd[^>]*>\+([\d,]+)</dd>\s*<dt[^>]*>([^<]+)</dt>", secondary[1]):
+            stats[flat(name)] = {"pct": int(pct), "rating": int(rating.replace(",", ""))}
+        listed = re.search(r"<ol>(.*?)</ol>", secondary[1], re.S)
+        order = [flat(x) for x in re.findall(r"<li[^>]*>(.*?)</li>", listed[1])] if listed else []
     talents = {}
-    build = part("Talent Build")
-    marks = [(m.start(), flat(m[1])) for m in re.finditer(r"<h3[^>]*>(.*?)</h3>", build, re.S)]
-    for (at, title), (end, _) in zip(marks, marks[1:] + [(len(build), "")]):
-        found = re.findall(r'<img alt="([^"]+)"[^>]*src="([^"]+)"[^>]*>\s*<div class="guide-talent-count">(\d+)<', build[at:end])
+    build = part("talents")
+    marks = [(m.start(), flat(m[1]), "talent-tree-hero" in m[0]) for m in
+             re.finditer(r'<div class="vi-box talent-tree-[a-z]+ [^"]*"[^>]*>\s*<h3[^>]*>(.*?)</h3>', build, re.S)]
+    for (at, title, is_hero), (end, *_) in zip(marks, marks[1:] + [(len(build), "", False)]):
+        found = re.findall(r'<img alt="([^"]+)"[^>]*src="([^"]+)"[^>]*>\s*<p>(\d+)</p>', build[at:end])
         if found:
-            talents[title] = [{"name": html.unescape(n), "icon": i, "count": int(c)} for n, i, c in found]
+            talents[title + (" Hero Talents" if is_hero else " Talents")] = [{"name": html.unescape(n), "icon": i, "count": int(c)} for n, i, c in found]
     hero = {k.replace(" Hero Talents", ""): max(x["count"] for x in v) for k, v in talents.items() if k.endswith("Hero Talents")}
-    order = re.search(r"Stat priority</h4>\s*<ol>(.*?)</ol>", part("Stat Priority"), re.S)
-    text = flat(page[:page.find("<h2>") + 1])
-    return {"slots": grouped(part("Best-in-Slot")), "enchants": grouped(part("Enchantments")), "gems": grouped(part("Gems")),
-            "embellishments": cards(part("Embellishments")), "races": cards(part("Most Played Races"))[:4],
-            "stats": {k: v for k, v in stats.items() if k in STATS},
-            "order": [flat(x) for x in re.findall(r"<li[^>]*>(.*?)</li>", order[1])] if order else [],
+    head = page[max(page.find("<h1"), 0):]
+    text = flat(head[:head.find('id="stats"') + 1])
+    return {"slots": grouped(part("gear")), "enchants": grouped(part("enchantments")), "gems": grouped(part("gems")),
+            "embellishments": cards(part("embellishments")), "races": cards(part("races"))[:4],
+            "stats": {k: v for k, v in stats.items() if k in STATS}, "order": order,
             "talents": talents, "hero": hero, "updated": (re.search(r"Updated ([\w ]+? ago)", text) or ["", ""])[1],
-            "rating": (re.search(r"From (\d+ to \d+) Rating", text) or ["", ""])[1]}
+            "rating": (re.search(r"From (\d+ to \d+)", text) or ["", ""])[1]}
 
 
 def read_abilities(page: str) -> dict[str, dict]:
-    """What each talent of a spec does: {name: {icon, how, text}}."""
+    """What each talent of a spec does, out of the boxes of its page: {name: {icon, how, text}}."""
     out = {}
-    for tr in re.findall(r"<tr>(.*?)</tr>", page, re.S):
-        tds, img = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S), re.search(r'<img [^>]*src="([^"]+)"', tr)
-        if len(tds) >= 3 and flat(tds[0]):
-            out[flat(tds[0])] = {"icon": img[1] if img else "", "how": flat(tds[1]), "text": flat(tds[2])}
+    for box in re.split(r'<div class="vi-box popup-panel ', page)[1:]:
+        box = box.split('<li class="vi-poppable')[0]
+        name = re.search(r"<h4[^>]*>(.*?)</h4>", box, re.S)
+        said = re.search(r'<p class="default-color[^"]*">(.*?)</p>', box, re.S)
+        if not name or not said or flat(name[1]) in out:
+            continue
+        img = re.search(r'<img [^>]*src="([^"]+)"', box)
+        how = [flat(v) for k, v in re.findall(r"<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", box, re.S) if flat(k) in ("Cast Time", "Range", "Cooldown")]
+        out[flat(name[1])] = {"icon": img[1] if img else "", "how": " · ".join(how), "text": flat(said[1])}
     return out
+
+
+def read_item(answer: str, name: str) -> int:
+    """The number of the item of exactly this name, out of Wowhead's suggestions: the most looked at when several share it."""
+    found = [r for r in json.loads(answer).get("results", []) if r.get("type") == 3 and r.get("name", "").casefold() == name.casefold()]
+    return max(found, key=lambda r: r.get("popularity") or 0)["id"] if found else 0
+
+
+def item_search(name: str) -> str:
+    return "https://www.wowhead.com/search/suggestions-template?" + urllib.parse.urlencode({"q": name})
+
+
+def identify(rows: list[dict], get=None):
+    """Gives its number to each of these that has only a name: each name asked once, and kept a month. A refusal ends it."""
+    get = get or (lambda url: fetch(url, 30 * 24 * HOUR))
+    found: dict[str, int] = {}
+    for r in rows:
+        if r.get("id"):
+            continue
+        name = r["name"]
+        if name not in found:
+            try:
+                found[name] = read_item(get(item_search(name)), name)
+            except (OSError, ValueError) as e:
+                print(f"wow_armory: {name}: {e}", file=sys.stderr)
+                if getattr(e, "code", 0) in (403, 429):            # too many questions: more would keep the door shut
+                    return
+                found[name] = 0
+        r["id"] = found[name]
+
+
+def worn_of(best: dict) -> list[dict]:
+    """Every piece, enchantment and gem a top 50 (or what is kept of one) names."""
+    return [r for key in ("slots", "enchants", "gems") for rows in best.get(key, {}).values() for r in rows] + best.get("embellishments", [])
 
 
 COLORS = {"q0": "#9d9d9d", "q1": "#ffffff", "q2": "#1eff00", "q3": "#0070dd", "q4": "#a335ee", "q5": "#ff8000", "q6": "#e6cc80", "q7": "#00ccff",
@@ -237,9 +282,7 @@ def tip_lines(tooltip_html: str) -> list[dict]:
 
 def read_meta(page: str) -> list[str]:
     """The specs of a role, best first."""
-    m = re.search(r"evolves throughout the season\.|<ol", page)
-    return [flat(n) for n in re.findall(r"<h[2-4][^>]*>([^<]+)</h[2-4]>\s*(?:<div|<span|<p)[^>]*>\s*\d{4}", page[m.start():] if m else page)] \
-        or [n for _, n, _ in re.findall(r"(?:^| )(\d{1,2}) ([A-Z][A-Za-z ]+?) (\d{4})(?= |$)", flat(page))]
+    return [flat(n) for n in re.findall(r'<a class="vi-box ranking-spec-item".*?<h2[^>]*>([^<]+)</h2>', page, re.S)]
 
 
 def links(text: str) -> list[dict]:
@@ -629,6 +672,13 @@ def copy_of(url: str, name: str | None = None) -> Path:
     return CACHE / ((name or hashlib.sha1(url.encode()).hexdigest()[:20]) + ".gz")
 
 
+def download(url: str) -> str:
+    ask = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(ask, timeout=20) as r:                                                          # noqa: S310
+        body = r.read()
+        return (gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body).decode("utf-8", "replace")
+
+
 def fetch(url: str, keep: float, name: str | None = None) -> str:
     """A page, kept on disk; an old copy is better than none."""
     path = copy_of(url, name)
@@ -638,17 +688,14 @@ def fetch(url: str, keep: float, name: str | None = None) -> str:
     except OSError:
         pass
     try:
-        ask = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)", "Accept-Encoding": "gzip"})
-        with urllib.request.urlopen(ask, timeout=20) as r:                                                      # noqa: S310
-            body = r.read()
-            text = (gzip.decompress(body) if r.headers.get("Content-Encoding") == "gzip" else body).decode("utf-8", "replace")
+        text = download(url)
     except (OSError, urllib.error.URLError):
         if path.exists():
             return gzip.decompress(path.read_bytes()).decode("utf-8")
         raise
     try:                                                   # Windows refuses to replace a file another one has open
         CACHE.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.{id(body)}.tmp")
+        tmp = path.with_suffix(f".{os.getpid()}.{id(text)}.tmp")
         tmp.write_bytes(gzip.compress(text.encode()))
         tmp.replace(path)
     except OSError as e:
@@ -673,7 +720,7 @@ def item_tip(ref: dict) -> dict:
 
 
 def abilities(cls: str, spec: str) -> dict[str, dict]:
-    return read_abilities(quiet(fetch, f"https://murlok.io/{cls}/{spec}/talents", 7 * 24 * HOUR))
+    return read_abilities(quiet(fetch, f"https://murlok.io/{cls}/{spec}/m+", 7 * 24 * HOUR))
 
 
 def portrait(who: str) -> dict:
@@ -791,12 +838,14 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         bracket = "m+" if mode in ("raid", "mm") else mode
         ask = [pool.submit(quiet, fetch, u, k) for u, k in (
             (f"https://murlok.io/{cls}/{spec}/{bracket}", 8 * HOUR), (f"{base}/stats-races-and-consumables", 24 * HOUR), (f"{base}/gearing", 24 * HOUR),
-            (base, 24 * HOUR), (f"{base}/talents", 24 * HOUR), (f"https://murlok.io/meta/{role}/{bracket}", 8 * HOUR))]
+            (base, 24 * HOUR), (f"{base}/talents", 24 * HOUR), (f"https://murlok.io/rankings/specs/{role}/{bracket}", 8 * HOUR))]
         raiders = pool.submit(quiet, wow_logs.top, cls, spec, role, default={}) if mode == "raid" else None
         top, *guide, meta = [a.result() for a in ask]
         best = read_murlok(top) if top else {}
         if not best.get("talents"):                            # the site changed its pages: as if it had not answered
             best = {}
+        shown = [r for k in ("slots", "enchants", "gems") for v in best.get(k, {}).values() for r in v[:6]] + best.get("embellishments", [])[:6]
+        list(pool.map(lambda r: identify([r]), shown))
         logs = raiders.result() if raiders else {}
         if logs.get("slots"):                                  # raiders' own pieces instead of Mythic+'s
             best["slots"], best["raiders"] = logs["slots"], True

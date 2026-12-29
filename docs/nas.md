@@ -37,6 +37,9 @@ protection bans an address after a few refused keys, so never probe with guessed
 **History** (`server/collector`, container `barch-collector`): the same samplers on the NAS itself, round the clock,
 whichever system the PC runs, plus what the PCs send about themselves; see its README.
 
+**Cameras** (`server/frigate`, container `frigate`): the cameras recorded around the clock on the `nvr` share, 30 days of everything,
+taken from UniFi Protect over RTSPS; its README says how to add a camera. The links are secrets and stay in `~/.config/barch/frigate-cameras.txt`.
+
 **Shell:** **Super+Shift+T** opens foot with `ssh-tint nas` (ssh with an orange background, [machine.md](machine.md), Terminal) (root at `100.100.0.10`, the `nas` host of
 `~/.ssh/config`, which stays out of the repo; key-only, a shared connection kept for 10 min so the
 next one opens at once; `SetEnv TERM=xterm-256color`, since Unraid has no `foot` terminfo and

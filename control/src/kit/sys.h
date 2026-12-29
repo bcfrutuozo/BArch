@@ -30,6 +30,7 @@ public:
     using QObject::QObject;
     Q_INVOKABLE QString home() const;
     Q_INVOKABLE bool has(const QString &path) const;          // a file or folder there
+    Q_INVOKABLE QVariantMap stateOf(const QString &program) const;          // what another of BArch's programs keeps: rgb, the lights
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void open(const QString &path);          // with the program of its kind; an address too
     Q_INVOKABLE void show(const QString &path);          // in BArch Files

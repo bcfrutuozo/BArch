@@ -56,7 +56,7 @@ Desktop (through the bar):
   shot pin [<seconds>]        takes an area and keeps it on the screen, over the other windows
   shot [<picture>]            draws on that picture; without one, the captures already taken
   monitor [cpu|memory|gpu|disk|net]   BArch Monitor: who uses the machine, sorted by it: docs/monitor.md
-  monitor overview|performance|sensors|hardware   the machine drawn with its power, its charts, every sensor, what the machine is made of
+  monitor overview|case|performance|sensors|hardware   the machine drawn with its power, or as it stands in its case, its charts, every sensor, what the machine is made of
   notes [new|today|tasks|<title or file>]   BArch Notes: Markdown notes in one folder: docs/notes.md
   disks [<disk or image>]     BArch Disks: partitions (resize, change file system), health, format, write an image on a stick: docs/disks.md
   armory [<mode>]             BArch Armory (Windows too): my World of Warcraft character against the

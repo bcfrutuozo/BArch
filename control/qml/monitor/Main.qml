@@ -21,7 +21,10 @@ Window {
     readonly property bool free: calm && page === 1          // the keys of the list
     property int page: 0
     readonly property var pages: ["overview", "processes", "performance", "sensors", "hardware"]
-    function go(to) { const i = pages.indexOf(to); if (i >= 0) { page = i; Keep.set("tab", i) } else if (to) { page = 1; by(to) } }
+    property string look: Keep.get("look", "power")          // the overview: where the power goes, or the case with its heat
+    readonly property bool cased: parts.found.some(p => p.title === "Board" && p.about.includes("X870E GODLIKE"))          // the machine it is a drawing of
+    function show(what) { look = what; Keep.set("look", what) }
+    function go(to) { if (to === "case") { show(to); to = "overview" } const i = pages.indexOf(to); if (i >= 0) { page = i; Keep.set("tab", i) } else if (to) { page = 1; by(to) } }
     title: "BArch Monitor"
     width: 1280; height: 860
     minimumWidth: 720; minimumHeight: 460
@@ -30,7 +33,7 @@ Window {
 
     function summon(to) { if (visibility === Window.Minimized || !visible) showNormal(); raise(); requestActivate(); go(to) }
     function by(what) { if (table.sort === what) table.down = !table.down; else table.sort = what; Keep.set("sort", table.sort) }
-    Component.onCompleted: { table.flat = Keep.get("flat", false) === true; table.sort = ["cpu", "memory", "gpu", "disk", "net"].includes(where) ? where : Keep.get("sort", "cpu"); page = pages.includes(where) ? pages.indexOf(where) : where !== "" ? 1 : Keep.get("tab", 0); list.forceActiveFocus() }
+    Component.onCompleted: { table.flat = Keep.get("flat", false) === true; table.sort = ["cpu", "memory", "gpu", "disk", "net"].includes(where) ? where : Keep.get("sort", "cpu"); if (where === "case") { page = 0; show(where) } else page = pages.includes(where) ? pages.indexOf(where) : where !== "" ? 1 : Keep.get("tab", 0); list.forceActiveFocus() }
 
     Say { id: say_ }
     Board { id: readings; running: win.visible; onCrossed: (name, kind, value, limit) => Sys.notify(name + ": " + say_.value(kind, value), "It stays above " + say_.value(kind, limit) + ", the limit you set.", "BArch Monitor") }
@@ -98,8 +101,16 @@ Window {
             UiButton { required property var modelData; required property int index; icon: modelData[1]; label: modelData[0]; primary: win.page === index; tooltip: "Ctrl+" + (index + 1); onClicked: win.go(win.pages[index]) }
         }
     }
-    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.alone && !win.windows ? "barch-sensors is not running: this window reads by itself" : readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
-    Overview { visible: win.page === 0; live: visible && win.active; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; parts: parts.found; onHit: d => { charts.choose([d]); win.go("performance") } }
+    Txt { anchors { right: looks.visible ? looks.left : parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.alone && !win.windows ? "barch-sensors is not running: this window reads by itself" : readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
+    Row {
+        id: looks
+        visible: win.page === 0 && win.cased
+        anchors { right: parent.right; rightMargin: 14 } y: 12; spacing: 6
+        UiButton { icon: "\u{F0241}"; label: "Power"; primary: win.look !== "case"; tooltip: "Where the power goes"; onClicked: win.show("power") }
+        UiButton { icon: "\u{F07C0}"; label: "Case"; primary: win.look === "case"; tooltip: "Each part where it is, its heat and the air"; onClicked: win.show("case") }
+    }
+    Case { visible: win.page === 0 && win.cased && win.look === "case"; live: visible && win.active; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; onHit: d => { charts.choose([d]); win.go("performance") } onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
+    Overview { visible: win.page === 0 && !(win.cased && win.look === "case"); live: visible && win.active; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; parts: parts.found; onHit: d => { charts.choose([d]); win.go("performance") } }
     Performance { id: charts; onTold: (t, bad) => toast.say(t, bad); visible: win.page === 2; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
     Sensors { id: sensors; visible: win.page === 3; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; onTold: (t, bad) => toast.say(t, bad); onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
     Parts { id: parts; visible: win.page === 4; anchors { fill: parent; margins: 14; topMargin: 56 } onTold: (t, bad) => toast.say(t, bad) }

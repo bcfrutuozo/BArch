@@ -19,6 +19,17 @@ The machine as it is inside the case, working, and the power that goes through i
 - Things move only while the window is the one in use, thirty times a second; otherwise the numbers change and nothing turns.
 - What a machine does not say is not drawn: on Windows the case's fans, and the power without a power supply on USB.
 
+### Case
+
+The other view of the Overview (the two buttons at the right, `barch monitor case`; the last one used is kept): the machine as it stands in its MSI Maestro 900R, seen from the front.
+It is a drawing of this machine, so it is offered only with this board (`Case.qml`).
+
+- **Heat:** each part takes the color of how near it is to its own limit, not of its degrees: the same 80 °C is little for the processor and a lot for a disk. The list at the right has them all; the pointer
+  over one shows where it is, a click opens its charts. The power supply is behind the board, so it is only in the list.
+- **Air:** the fans turn at their speed, and the dots go from where the air comes in to where it leaves. It is a drawing of the way, not a measure. The board only numbers its fans, so a click on a group says
+  which one it is and whether it blows in or out (kept in `~/.local/state/barch/monitor.json`).
+- **Lights:** the colors of `rgb.json`, turning when the effect is the rainbow; near the real ones, not the same light by light.
+
 ## One reader for all
 
 `barch-sensors.service` (`control/src/sensors`) is the only thing that reads the machine's use and sensors: the processor, memory, the graphics card (NVML),

@@ -10,6 +10,7 @@ Item {
     property real clock: 0          // seconds, of the page: it stops when nobody looks
     property int blades: 9
     property color tint: Ui.subtext
+    property color hub: Ui.raised
     property bool frame: false          // the square one of a case
     property real turned: 0
     property real was: 0
@@ -39,5 +40,5 @@ Item {
             }
         }
     }
-    Rectangle { anchors.centerIn: parent; width: parent.width * 0.27; height: width; radius: width / 2; color: Ui.raised; border.width: 1; border.color: Ui.alpha(fan.tint, 0.6) }
+    Rectangle { anchors.centerIn: parent; width: parent.width * 0.27; height: width; radius: width / 2; color: fan.hub; border.width: 1; border.color: Ui.alpha(fan.tint, 0.6) }
 }

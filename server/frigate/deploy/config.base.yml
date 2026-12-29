@@ -1,0 +1,32 @@
+# Frigate's first configuration (server/frigate): install.sh adds the cameras below it. Once it is on the NAS it is Frigate's:
+# its Settings page writes there, and install.sh does not touch it again without --force
+version: 0.18-0
+
+mqtt:
+  enabled: false
+
+auth:
+  enabled: true
+
+# decoded by the processor's own graphics: the GTX 1080 stays Plex's and Immich's
+ffmpeg:
+  hwaccel_args: preset-vaapi
+  output_args:
+    record: preset-record-generic-audio-aac          # Protect's sample rate does not always go into an mp4 as it comes
+
+# only recording for now. Movement is looked for in a small picture; people and cars come later, once the load is known
+detect:
+  enabled: false
+  width: 640
+  height: 360
+  fps: 5
+
+record:
+  enabled: true
+  continuous:
+    days: 30          # everything
+  motion:
+    days: 30          # what moved: only counts if it is longer than the line above
+
+snapshots:
+  enabled: false

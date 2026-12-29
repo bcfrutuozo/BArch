@@ -152,6 +152,13 @@ if [ -d server/collector ]; then
   ((fail)) || ok "compiles, tests pass"
 fi
 
+step "Cameras (server/frigate)"
+if [ -d server/frigate ]; then
+  pytests server/frigate/tests || problem "frigate: unit tests fail (python3 -m unittest discover -s server/frigate/tests)"
+  find server/frigate -name __pycache__ -prune -exec rm -rf {} +
+  ((fail)) || ok "tests pass"
+fi
+
 step "qBittorrent router (server/qbrouter)"
 if [ -d server/qbrouter ]; then
   python3 -m compileall -q server/qbrouter/barch_qbrouter >/dev/null || problem "qbrouter: python does not compile"

@@ -234,12 +234,22 @@ class Sites:
             return page if when >= begin - self.keep - 60 else ""        # an older copy is not this week's
 
 
+SAMPLE = "https://murlok.io/paladin/retribution/m+"
+
+
 def reachable() -> bool:
     try:
-        armory.fetch("https://murlok.io/meta/dps/m+", 60)
+        armory.download(SAMPLE)                                 # not fetch(): an old copy would say yes with no network
         return True
     except OSError:
         return False
+
+
+def understood():
+    """One page first: a site that changed its pages is told before the simulator is built and 250 of them are asked."""
+    best = armory.read_murlok(armory.download(SAMPLE))
+    if not (best["slots"] and best["talents"] and best["stats"]):
+        raise ValueError("murlok.io changed its pages: nothing read, the week before stays")
 
 
 def read_week(reset: datetime, say) -> dict:
@@ -251,7 +261,7 @@ def read_week(reset: datetime, say) -> dict:
     def read(job):
         what, a, b, m = job
         if what == "meta":
-            page = sites(f"https://murlok.io/meta/{a}/{BRACKET[b]}")
+            page = sites(f"https://murlok.io/rankings/specs/{a}/{BRACKET[b]}")
             return job, armory.read_meta(page) if page else []
         if what == "top":
             page = sites(f"https://murlok.io/{a}/{b}/{BRACKET[m]}")
@@ -272,7 +282,35 @@ def read_week(reset: datetime, say) -> dict:
             if not got:
                 missing.append("/".join(filter(None, (what, a, b, m))))
             say(n, len(jobs) + 1, f"{b} {a}".replace("-", " ").title() if what != "meta" else "The rankings")
+    say(len(jobs), len(jobs) + 1, "the pieces' numbers")
+    number(specs)
     return {"week": reset.strftime("%Y-%m-%d"), "at": int(time.time()), "specs": specs, "meta": meta, "missing": sorted(missing)}
+
+
+def unnumbered(specs: dict) -> list[dict]:
+    """The pieces of the top 50s still without a number (raid's come with theirs, out of the guide)."""
+    return [r for k, v in specs.items() if not k.endswith("/raid") for r in armory.worn_of(v) if not r.get("id")]
+
+
+def number(specs: dict):
+    def search(url: str) -> str:
+        if not armory.copy_of(url).exists():                    # a name never asked: one a second here too
+            time.sleep(PACE)
+        return armory.fetch(url, 30 * 24 * 3600)
+
+    armory.identify(unnumbered(specs), search)
+
+
+def finish_numbers(path: Path):
+    """What Wowhead did not answer when the week was read is asked again, the next time the timer runs."""
+    week = load(path)
+    before = len(unnumbered(week["specs"]))
+    lock = before and held(WEEKS / "updating")
+    if lock:
+        with lock:
+            number(week["specs"])
+            if len(unnumbered(week["specs"])) < before:
+                save(path, week)
 
 
 def newer_simulator():
@@ -338,6 +376,7 @@ def update(force: bool, say) -> dict:
     reset = last_reset(time.time(), armory.region())
     path = WEEKS / f"{reset:%Y-%m-%d}.json.gz"
     if path.exists() and not force:
+        finish_numbers(path)
         return {"week": path.name[:10], "new": False, "news": []}
     if not reachable():
         return {}
@@ -350,6 +389,7 @@ def update(force: bool, say) -> dict:
 
 
 def read_and_keep(reset: datetime, path: Path, say) -> dict:
+    understood()
     newer_simulator()                                           # first: the raid profile comes from its source
     week = read_week(reset, say)
     if len(week["missing"]) > len(week["specs"]):

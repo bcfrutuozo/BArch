@@ -1,6 +1,7 @@
 import re
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,12 +14,22 @@ def card(name, number, count, tag=""):
             f'<li class="vi-media-object vi-x"> <svg><path d="M1 2"/></svg> {count} </li></ul> <img alt="x" src="https://i/{number}.jpg"> </a> </li>')
 
 
-MURLOK = ('<h2>Stat Priority</h2><ul><li><span>52% Mastery</span> <span class="h3">+1,210</span></li><li><span>21% Haste</span> <span class="h3">+820</span></li></ul>'
-          '<h4>Stat priority</h4> <ol> <li class="h3">Mastery</li> <li class="h3">Haste</li> </ol>'
-          '<h2>Talent Build</h2><h3 class="t"> Ret Talents </h3><img alt="Judge&#39;s Word" loading="lazy" src="https://i/t.jpg"> <div class="guide-talent-count">50</div>'
-          '<h3 class="t"> Templar Hero Talents </h3><img alt="Hammer" src="https://i/h.jpg"> <div class="guide-talent-count">3</div>'
-          '<h2>Best-in-Slot Gear for Mythic+</h2><h3>Head</h3><ol>' + card("Tier Helm", 1, 45, "Set") + card("Other&#39;s Helm", 2, 5) + "</ol>"
-          '<h2>Enchantments</h2><h3>Legs</h3><ol>' + card("Forest Kit", 9, 48) + "</ol><h2>Gems</h2><h3>Prismatic</h3><ol>" + card("Peridot", 20, 179) + "</ol><h2>FAQ</h2>")
+def section(ident, body):
+    return f'<section class="vi-tiles" id="{ident}"><div id="" class="vi-markdown"><h2>{ident.title()}</h2></div>{body}</section>'
+
+
+def tree(kind, title, name, count):
+    return (f'<div class="vi-box talent-tree-{kind} talent-tree-scroll"> <h3 class="vi-media-object"> <img alt="" src="https://i/c.jpg"> {title} </h3>'
+            f'<img alt="{name}" class="talent-active" loading="lazy" src="https://i/t.jpg"> <p>{count}</p>')
+
+
+MURLOK = ('<h1>Builds</h1><p>From 4153 to 4370 Updated 3 hours ago</p>'
+          + section("stats", '<h3>Secondary Stats</h3> <dl> <dd>+52%</dd> <dd class="comment">+1,210</dd> <dt class="comment">Mastery</dt>'
+                    '<dd>+21%</dd> <dd class="comment">+820</dd> <dt class="comment">Haste</dt> </dl> <ol> <li class="h3">Mastery</li> <li class="h3">Haste</li> </ol>')
+          + section("talents", tree("class", "Paladin", "Judge&#39;s Word", 50) + tree("hero", "Templar", "Hammer", 3))
+          + section("gear", '<h3 class="vi-media-object"> <svg><path d="M1 2"/></svg> Head </h3><ol>' + card("Tier Helm", 1, 45, "Set") + card("Other&#39;s Helm", 2, 5) + "</ol>")
+          + section("enchantments", "<h3>Legs</h3><ol>" + card("Forest Kit", 9, 48) + "</ol>")
+          + section("gems", "<h3>Prismatic</h3><ol>" + card("Peridot", 20, 179) + "</ol>"))
 
 LOG = ("COMBATANT_INFO,Player-60-A,1,2552,217,46123,664,0,0,0,0,1025,1025,1025,0,61,1327,1327,1327,249,351,250,250,250,2964,70,"
        "[(81521,114828,1),(81523,102493,1)],(0,204018,216868,210256),"
@@ -37,9 +48,10 @@ def want(name, *tops, enchants=()):
 class Sources(unittest.TestCase):
     def test_murlok(self):
         m = a.read_murlok(MURLOK)
-        self.assertEqual([(x["name"], x["id"], x["count"], x["tag"]) for x in m["slots"]["Head"]], [("Tier Helm", 1, 45, "Set"), ("Other's Helm", 2, 5, "")])
+        self.assertEqual([(x["name"], x["id"], x["count"], x["tag"]) for x in m["slots"]["Head"]], [("Tier Helm", 0, 45, "Set"), ("Other's Helm", 0, 5, "")])
+        self.assertEqual((m["updated"], m["rating"]), ("3 hours ago", "4153 to 4370"))
         self.assertEqual((m["stats"]["Mastery"]["rating"], m["order"], m["hero"]), (1210, ["Mastery", "Haste"], {"Templar": 3}))
-        self.assertEqual((m["talents"]["Ret Talents"][0]["name"], m["gems"]["Prismatic"][0]["id"]), ("Judge's Word", 20))
+        self.assertEqual((m["talents"]["Paladin Talents"][0]["name"], m["gems"]["Prismatic"][0]["name"]), ("Judge's Word", "Peridot"))
         self.assertEqual(a.read_murlok("<html>changed</html>")["slots"], {})
 
     def test_log(self):
@@ -136,8 +148,31 @@ class Advice(unittest.TestCase):
         self.assertIn("&amp;", got[3]["left"])
 
     def test_abilities(self):
-        page = '<tr><td><div id="x"><img alt="i" src="u.jpg"> Judgment </div></td><td>Instant</td><td class="artifact">Judges the <b>target</b>.</td></tr><tr><th>Effect</th></tr>'
-        self.assertEqual(a.read_abilities(page), {"Judgment": {"icon": "u.jpg", "how": "Instant", "text": "Judges the target."}})
+        page = ('<div class="vi-box popup-panel epic"> <h4 class="h2"> <img alt="" src="u.jpg"> Judgment </h4> <p class="default-color indent">Judges the <b>target</b>.</p>'
+                '<dl><dt> Cast Time </dt> <dd>Instant</dd><dt> Range </dt> <dd>30 yd range</dd><dt> Top Users </dt> <dd>x</dd></dl>')
+        self.assertEqual(a.read_abilities(page), {"Judgment": {"icon": "u.jpg", "how": "Instant · 30 yd range", "text": "Judges the target."}})
+
+    def test_rankings(self):
+        page = '<h2>Role</h2><a class="vi-box ranking-spec-item" href="/x"><p>1</p><h2 class="normal-text">Arms Warrior</h2></a>'
+        self.assertEqual(a.read_meta(page), ["Arms Warrior"])
+
+    def test_item_by_name(self):
+        answer = ('{"results": [{"type": 6, "id": 1, "name": "Lining"}, {"type": 3, "id": 2, "name": "Lining", "popularity": 0},'
+                  ' {"type": 3, "id": 3, "name": "Lining", "popularity": 1}, {"type": 3, "id": 4, "name": "Lining Kit", "popularity": 9}]}')
+        self.assertEqual((a.read_item(answer, "lining"), a.read_item(answer, "Nothing")), (3, 0))
+        rows = [{"name": "Lining", "id": 0}, {"name": "Kept", "id": 7}]
+        a.identify(rows, lambda url: answer)
+        self.assertEqual([r["id"] for r in rows], [3, 7])
+
+    def test_item_search_stops_when_refused(self):
+        asked = []
+
+        def refused(url):
+            asked.append(url)
+            raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)
+
+        a.identify([{"name": "One", "id": 0}, {"name": "Two", "id": 0}], refused)
+        self.assertEqual(len(asked), 1)
 
     def test_references(self):
         best, season = {"stats": {"Haste": {"rating": 900}}}, {"stats": {"Haste": 700}}

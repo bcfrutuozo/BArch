@@ -137,6 +137,10 @@ QString Sys::size(double bytes) {
 
 // ---- Keep
 static QString s_name = "app";
+QVariantMap Sys::stateOf(const QString &program) const {
+    QFile f(qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/barch/" + program + ".json");
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object().toVariantMap() : QVariantMap();
+}
 static QString keepPath() { return qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/barch/" + s_name + ".json"; }
 void Keep::name(const QString &program) { s_name = program; }
 Keep::Keep(QObject *parent) : QObject(parent) {

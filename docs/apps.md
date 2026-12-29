@@ -217,7 +217,9 @@ potions, weapon oil and rune of the spec, with the guide's conditions, and those
 
 `agent/wow_armory.py` works it out, with no key: the official character page (gear, talents, ratings; the game updates it
 at logout), the set worn at the last pull from the combat log, murlok.io (top 50, Mythic+ and PvP), method.gg (raid,
-consumables, what changed) and Wowhead's tooltips. Only the official page is asked by name. The last PvE and PvP sets of
+consumables, what changed) and Wowhead's tooltips. murlok.io names its pieces without their numbers: Wowhead's search is asked
+for each by name, one a second, and what it does not answer is asked again at the timer's next run. Only the official page is
+asked by the character's name. The last PvE and PvP sets of
 each spec are kept in `~/.local/state/barch/wow/sets.json`, so the raid advice survives a logout in PvP gear. Nobody
 publishes a readable top 50 of raiders: there the lists are Method's and the counts are Mythic+'s, and the window says so.
 The secondary stats compare with either of two: SimulationCraft's own raid profile or the top 50 in Mythic+; the mode's comes first.

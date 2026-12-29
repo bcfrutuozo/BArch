@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- BArch cameras (server/frigate). install.sh copies it to /boot/config/plugins/dockerMan/templates-user/my-frigate.xml -->
+<Container version="2">
+  <Name>frigate</Name>
+  <Repository>ghcr.io/blakeblackshear/frigate:0.18.4</Repository>
+  <Registry>https://github.com/blakeblackshear/frigate/pkgs/container/frigate</Registry>
+  <Network>frigate</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Project>https://github.com/blakeblackshear/frigate</Project>
+  <Overview>Records the cameras around the clock, straight to the nvr share, and deletes by itself what is older than its days.</Overview>
+  <Category>Security: MediaApp:Video</Category>
+  <WebUI>https://[IP]:[PORT:8971]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/blakeblackshear/frigate/dev/docs/static/img/branding/logo.svg</Icon>
+  <ExtraParams>--shm-size=256m --tmpfs /tmp/cache:size=1g --stop-timeout=30 --env-file=/mnt/user/appdata/frigate/cameras.env</ExtraParams>
+  <PostArgs/>
+  <Config Name="WebUI" Target="8971" Default="8971" Mode="tcp" Description="With login. Port 5000 has none: never publish it" Type="Port" Display="always" Required="true" Mask="false">8971</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/frigate" Mode="rw" Description="Settings and database" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/frigate</Config>
+  <Config Name="Recordings" Target="/media/frigate" Default="/mnt/user/nvr/Frigate" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/nvr/Frigate</Config>
+  <Config Name="Clock" Target="/etc/localtime" Default="/etc/localtime" Mode="ro" Description="" Type="Path" Display="advanced" Required="false" Mask="false">/etc/localtime</Config>
+  <Config Name="Intel graphics" Target="" Default="/dev/dri/renderD129" Mode="" Description="The processor's: renderD128 is the GTX 1080" Type="Device" Display="advanced" Required="false" Mask="false">/dev/dri/renderD129:/dev/dri/renderD128</Config>
+  <Config Name="TZ" Target="TZ" Default="America/Sao_Paulo" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">America/Sao_Paulo</Config>
+</Container>
