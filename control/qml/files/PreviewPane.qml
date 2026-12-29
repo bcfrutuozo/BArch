@@ -79,6 +79,12 @@ Rectangle {
                     glyph: side.many > 1 ? "\u{F0222}" : side.info.glyph || ""
                     dir: side.many > 1 || side.info.kind === "folder"
                 }
+                Txt {          // why there is only the icon
+                    visible: !!side.info.note && side.many < 2
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                    horizontalAlignment: Text.AlignHCenter
+                    text: side.info.note || ""; color: Ui.subtext; font.pixelSize: 11; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                }
                 Text {
                     id: text
                     anchors.fill: parent; anchors.margins: 10

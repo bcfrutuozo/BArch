@@ -1,7 +1,8 @@
 # BArch Monitor
 
 Who uses the machine, how it is doing and what it is made of (`control/src/monitor`, `control/qml/monitor`; a click on "Open BArch Monitor" in the bar's
-system monitor or its right click, "Monitor" in the launcher, `barch monitor [cpu|memory|gpu|disk|net]`). Linux only.
+system monitor or its right click, "Monitor" in the launcher, `barch monitor [cpu|memory|gpu|disk|net]`). On Linux and
+Windows ([what differs there](#on-windows)).
 
 Four pages: Ctrl+1 to Ctrl+4, or `barch monitor performance|sensors|hardware`.
 
@@ -62,7 +63,33 @@ header with nothing in it is left out, and so is a card reader or a stick until 
 
 ## Hardware
 
-What the machine is made of, all of it one below the other (**Everything**) or a part alone: processor and caches, board and BIOS, each memory stick, graphics card, monitors, disks, what hangs from PCIe and at which
-speed, USB. It can be copied or saved, to ask for help or compare.
+What the machine is made of, all of it one below the other (**Everything**) or a part alone. It can be searched, copied or saved, to ask for help or compare; no serial number nor address is in it.
 
-`tests/test_monitor.cpp` covers the reading, the grouping, what is dangerous, the sensors, what `barch-sensors` tells and averages, and ending a process of its own.
+- **Processor:** design, caches and their ways, chiplets, its best cores, every instruction set and protection it has, by its own word (CPUID, `chip.cpp`).
+- **Memory:** what runs now, and each DDR5 stick by its SPD (`memory.cpp`): who made it and when, whose chips are in it and how they are organized, its regulator, and its JEDEC, EXPO and XMP profiles with
+  their timings and voltages. A stick slower than its profile is marked. On Linux the SPD comes from the kernel (`spd5118`, no root); on Windows from `barch-lightsd`, which also reads the timings the memory controller
+  runs at (`deep::timings`, the same numbers as ZenTimings; Zen 4 and 5). Linux has no way to those without root.
+- **Board:** BIOS and its chip, and on Windows the plugs and slots with what is in each: on Linux only root reads those tables.
+- **Graphics card:** who assembled it, design, memory and its bandwidth, limits of clock, power and temperature, Resizable BAR, link.
+- **Screens:** size, range of refresh, how much of sRGB and DCI-P3 it covers and its kinds of HDR, all by the screen's own EDID.
+- **Disks:** the health of each NVMe (`nvme.cpp`): life used, written and read, hours, temperature, spare blocks, errors; on Windows also its power, its limits of heat and what it can do. On Linux they are the
+  numbers `barch-disk-health` wrote in the last hour.
+- **Network, sound, USB, PCIe:** each device with its driver and version, its ids, where it is and at which speed.
+
+## On Windows
+
+The same window, pages and names (`barch-monitor`, "BArch Monitor" in the Start menu); what reads the machine is `*_win.cpp`, beside the `*_linux.cpp` of the same thing.
+
+- **No service:** only the Monitor shows all of it there, so it reads by itself, once a second and only while its window is open. The charts begin when it opens;
+  6 h, 24 h and 7 d come from the collector on the NAS, for what `barch-reportd` sends it (the graphics card, the power supply, the UPS).
+- **What only an Administrator may read** comes from `barch-lightsd`, which is one: the processor's temperature and each chiplet's (PawnIO's signed `AMDFamily17` module, only its
+  read), the memory sticks', what is written in these and their timings (Hardware), and the network by program (the kernel's tracing, UDP too, without what stays in the machine). It answers over a pipe (`src/deep`): a question is one letter, an answer only numbers.
+  The one thing it writes is the stick's page register (MR11, lost with the power), which chooses which 128 of its 1024 bytes are shown, and it goes back to the first.
+  Ten seconds after the last question it puts all of it away. With the lights off those readings are not there, and the rest is.
+- **Programs:** nothing in Windows says which program a process belongs to. It is the one that started it, until a Steam game, or one with a window of its own from another folder (`whose()`).
+  The services are together as "Windows services", each with its name.
+- **Close** asks its windows, as their X does; a program with none is only ended by force, and it says so. What Windows cannot live without is never touched, and what runs as an administrator cannot be.
+- The disk of a program is everything it reads and writes, what was already in memory too: Windows tells no more without an Administrator.
+- Not there: the board's fans and voltages, how long programs waited, the load average.
+
+`tests/test_monitor.cpp` covers the reading, the hardware's tables (a real stick's SPD), the grouping, what is dangerous, the sensors, what `barch-sensors` tells and averages, and ending a process of its own; `tests/test_deep.cpp` the numbers of `src/deep`. `BARCH_LOOK=1` makes both print what this machine says.

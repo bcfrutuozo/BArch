@@ -18,6 +18,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import drop  # noqa: E402
 
+NAME, SHOWN = ("ação <b>.txt", "ação &lt;b&gt;.txt") if os.name != "nt" else ("ação &b;.txt", "ação &amp;b;.txt")          # Windows takes no < in a name
+
 B = b"----WebKitFormBoundaryX7"
 
 
@@ -116,13 +118,13 @@ class Offers(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        (self.tmp / "ação <b>.txt").write_bytes(b"x" * 3_000_000)
+        (self.tmp / NAME).write_bytes(b"x" * 3_000_000)
         (self.tmp / "p.png").write_bytes(b"png")
         (self.tmp / "p.svg").write_text("<svg/>")
         self.old = drop.OFFER
         drop.OFFER = str(self.tmp / "offer.json")
         self.key = "k" * 32
-        files = [str(self.tmp / n) for n in ("ação <b>.txt", "p.png", "p.svg")]
+        files = [str(self.tmp / n) for n in (NAME, "p.png", "p.svg")]
         Path(drop.OFFER).write_text(json.dumps({self.key: {"until": time.time() + 60, "files": files}, "o" * 32: {"until": time.time() - 1, "files": files}}))
         handler = type("Quiet", (drop.Handler,), {"log_message": lambda *a: None, "nets": [ipaddress.ip_network("127.0.0.0/8")]})
         self.httpd = drop.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -144,8 +146,8 @@ class Offers(unittest.TestCase):
     def test_page_and_files(self):
         code, _, page = self.get("/get/" + self.key)
         self.assertEqual(code, 200)
-        self.assertIn("ação &lt;b&gt;.txt", page.decode())
-        self.assertNotIn("<b>.txt", page.decode())
+        self.assertIn(SHOWN, page.decode())
+        self.assertNotIn(NAME, page.decode())
         code, head, body = self.get(f"/get/{self.key}/0")
         self.assertEqual((code, len(body)), (200, 3_000_000))
         self.assertTrue(head["Content-Disposition"].startswith("attachment"))

@@ -1,5 +1,6 @@
 // BArch Monitor (src/monitor): what /proc and the cgroups say, the order of the list, and a process of our own ended.
 #include "board.h"
+#include "part.h"
 #include "hardware.h"
 #include "hub.h"
 #include "sampler.h"
@@ -11,7 +12,9 @@
 #include <QThread>
 
 #include <cstdio>
-#include <unistd.h>
+#ifdef Q_OS_WIN
+#include "process_win.h"
+#endif
 
 using namespace monitor;
 static int failed = 0;
@@ -65,9 +68,28 @@ int main(int argc, char **argv) {
     check("a row stands for what it shows", pids({}, "app:brave-origin") == "1 3" && pids({.filter = "p3"}, "app:brave-origin") == "3" && pids({.filter = "p3"}, "app:foot").isEmpty() && pids({}, "2") == "2");
     check("by name", keys({.sort = "name", .down = false}) == "app:brave-origin app:foot");
 
+    // whose a process is, where nothing says it (Windows)
+    const auto kin = [](int parent, quint64 start, const char *name, const char *exe, bool window = false, const char *game = "") { return Kin{parent, start, 1, name, exe, game, window}; };
+    QHash<int, Kin> family{{1, kin(0, 1, "explorer", "C:\\Windows\\explorer.exe", true)}, {2, kin(1, 2, "chrome", "C:\\Chrome\\chrome.exe", true)}, {3, kin(2, 3, "chrome", "C:\\Chrome\\chrome.exe")}, {4, kin(1, 4, "steam", "C:\\Steam\\steam.exe")},
+        {5, kin(4, 5, "steamwebhelper", "C:\\Steam\\bin\\steamwebhelper.exe", true)}, {6, kin(4, 6, "game", "G:\\x\\game.exe", false, "steam-app10")}, {7, kin(6, 7, "crash", "G:\\x\\crash.exe", false, "steam-app10")}, {8, kin(4, 8, "wow", "G:\\wow\\wow.exe", true)}, {9, kin(2, 1, "late", "C:\\a\\late.exe")}, {10, kin(99, 9, "alone", "C:\\a\\alone.exe")}};
+    family[11] = {1, 9, 0, "spooler", "C:\\s.exe"};
+    const auto top = [&](int pid) { return whose(family, pid); };
+    check("the same program", top(3) == 2 && top(2) == 2 && top(1) == 1);
+    check("a piece of another, with the window", top(5) == 4);
+    check("a game is its own", top(6) == 6 && top(7) == 6);
+    check("a window of its own", top(8) == 8);
+    check("a number used again, and one whose parent ended", top(9) == 9 && top(10) == 10);
+    check("their kinds", kindOf(family[1], true) == "session" && kindOf(family[2], true) == "app" && kindOf(family[4], false) == "service" && kindOf(family[11], false) == "system" && kindOf({0, 0, 0, "System"}, false) == "kernel");
+
     // for real: a process that spins, found, stopped, let go and ended
     QProcess spin;
+#ifdef Q_OS_WIN
+    const char *const end = "kill";          // it has no window to be asked through
+    spin.start("cmd", {"/d", "/c", "for /l %i in (0,0,1) do @rem"});
+#else
+    const char *const end = "end";
     spin.start("sh", {"-c", "while :; do :; done"});
+#endif
     spin.waitForStarted();
     const int pid = int(spin.processId());
     Sampler sampler;
@@ -87,8 +109,19 @@ int main(int argc, char **argv) {
         const Look now = sampler.look();
         check("it says so", std::any_of(now.all.cbegin(), now.all.cend(), [&](const Process &x) { return x.pid == pid && x.stat.state == 'T'; }));
         act(pid, it->stat.start, "go");
-        check("ended", act(pid, it->stat.start, "end").isEmpty() && spin.waitForFinished(2000));
+        check("ended", act(pid, it->stat.start, end).isEmpty() && spin.waitForFinished(2000));
     }
+#ifdef Q_OS_WIN
+    const HWND window = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"BArch's own test", WS_POPUP | WS_VISIBLE, -300, -300, 10, 10, nullptr, nullptr, nullptr, nullptr);
+    const auto me = std::find_if(l.all.cbegin(), l.all.cend(), [](const Process &x) { return x.pid == int(GetCurrentProcessId()); });
+    check("asked through its window, and still there", me != l.all.cend() && act({*me}, "end").isEmpty());
+    MSG asked{};
+    check("told to close", PeekMessageW(&asked, window, WM_CLOSE, WM_CLOSE, PM_REMOVE));
+    DestroyWindow(window);
+    check("with no window it is not ended by itself", me != l.all.cend() && !act({*me}, "end").isEmpty());
+    check("Windows says who it is", me != l.all.cend() && me->exe.endsWith("test_monitor.exe") && me->title.contains("test_monitor") && mine(*me) && me->use.memory > 1e6);
+    check("who runs a service", std::any_of(l.all.cbegin(), l.all.cend(), [](const Process &x) { return x.owner.name == "Windows services" && x.owner.kind == "system"; }));
+#endif
     // ---- the sensors
     const auto ticks = parseTicks(" 259 0 nvme0n1 1 0 10 5 1 0 20 5 0 40 10 0 0\n 259 1 nvme0n1p1 1 0 10 0 1 0 20 0 0 9 0 0 0\n 253 0 dm-0 1 0 99 0 1 0 99 0 0 9 0 0 0\n");
     check("disks' ticks", ticks.size() == 1 && ticks["nvme0n1"].read == 5120 && ticks["nvme0n1"].write == 10240 && ticks["nvme0n1"].busy == 40);
@@ -153,9 +186,43 @@ int main(int argc, char **argv) {
     check("pcie", pcieSaid("32.0 GT/s PCIe", "16") == "PCIe 5.0 x16" && pcieSaid("Unknown", "63").isEmpty());
     const auto modules = parseModules("E: MEMORY_DEVICE_0_LOCATOR=A1\nE: MEMORY_DEVICE_0_PART_NUMBER=Unknown\nE: MEMORY_DEVICE_1_LOCATOR=A2\nE: MEMORY_DEVICE_1_SIZE=34359738368\nE: MEMORY_DEVICE_1_PART_NUMBER=X Y\nE: MEMORY_DEVICE_1_CONFIGURED_SPEED_MTS=6000\n");
     check("modules", modules.size() == 2 && modules[0]["part"].toString().isEmpty() && modules[1]["size"].toDouble() == 34359738368.0 && modules[1]["runs"].toInt() == 6000);
+    const auto entry = [](int type, QByteArray body, const QByteArray &words) { return QByteArray(1, char(type)) + QByteArray(1, char(body.size() + 4)) + QByteArray(2, 0) + body + words + QByteArray(words.isEmpty() ? 2 : 1, 0); };
+    QByteArray stick(0x24, 0);          // 32 GB of DDR5, made for 6400 and running at 6000, one rank
+    stick[0x0C - 4] = char(0xFF); stick[0x0D - 4] = 0x7F; stick[0x1D - 4] = char(0x80); stick[0x12 - 4] = 0x22;
+    stick[0x15 - 4] = 0x00; stick[0x16 - 4] = 0x19; stick[0x20 - 4] = 0x70; stick[0x21 - 4] = 0x17; stick[0x10 - 4] = 1; stick[0x1A - 4] = 2; stick[0x1B - 4] = 1;
+    const Firmware fw = parseSmbios(entry(2, QByteArray::fromHex("010200"), QByteArray("Maker\0The Board\0", 16)) + entry(17, stick, QByteArray("A2\0Part \0", 9)) + entry(17, QByteArray(0x24, 0), {}) + entry(127, {}, {}));
+    check("the firmware's tables", fw.maker == "Maker" && fw.board == "The Board" && fw.modules.size() == 2 && fw.modules[0]["slot"] == "A2" && fw.modules[0]["part"] == "Part" && fw.modules[0]["size"].toDouble() == 34359738368.0 && fw.modules[0]["type"] == "DDR5" && fw.modules[0]["speed"].toInt() == 6400 && fw.modules[0]["runs"].toInt() == 6000 && fw.modules[1]["size"].toDouble() == 0);
+    check("a table cut short", parseSmbios(QByteArray::fromHex("1128000041")).modules.size() <= 1);
+    const Firmware more = parseSmbios(entry(0, QByteArray::fromHex("010200f003ff8098fb7701000000030d0529ffff2000"), QByteArray("AMI\0" "1.A77\0" "11/16/2026", 21)) + entry(9, QByteArray::fromHex("01aa0d04030100040100000009"), QByteArray("PCIE1\0", 6)) + entry(16, QByteArray::fromHex("030303000000080a0004000000000000000000"), {}) + entry(127, {}, {}));
+    check("the rest of them", more.biosMaker == "AMI" && more.romKb == 32768 && more.major == 5 && more.minor == 41 && more.places.size() == 1 && more.places[0].lanes == 16 && more.places[0].bus == 0 && more.places[0].place == 9 && more.memory.most == 137438953472.0 && more.memory.corrects == "None");
+    check("the array", parseArray("E: MEMORY_ARRAY_MAX_CAPACITY=1024\nE: MEMORY_ARRAY_EC_TYPE=None\n").most == 1024);
+    // a G.Skill stick of 32 GB, as it says it (its serial number erased)
+    QByteArray spd(1024, 0);
+    const auto put = [&](int at, const char *hex) { const QByteArray b = QByteArray::fromHex(hex); spd.replace(at, b.size(), b); };
+    put(0, "301212020400206200000000b2120d0000000000a001f203720d000000001a411a411a41007d1abe30752701a00082");
+    put(70, "881308881308204e20102710153420102710c409044c1d0c881308204e20102710");
+    put(192, "11000b1080120b108244");
+    put(230, "111101810822");
+    put(510, "a76f04cd0025400000000046352d363030304a333034304733324720202020202020202020202020200080adff");
+    put(640, "0c4a3001000b10010311000000004c76312d363030304333302020202020");
+    put(702, "a25430282800284d01feef02000000062708340834e07ce8b012752701a00082");
+    put(763, "030000b972");
+    put(832, "4558504f110300010000282830004d0109270d340d34ec7cfab01d752701a00082");
+    put(958, "b6df");
+    Spd st;
+    check("a stick", parseSpd(spd, &st) && st.maker == "G.Skill" && st.chips == "SK hynix" && st.part == "F5-6000J3040G32G" && st.made == "week 40 of 2025" && st.kind == "UDIMM" && st.ranks == 2 && st.wide == 8 && st.channels == 2 && st.bits == 32 && st.bytes == 34359738368.0 && st.power == "Anpec PMIC5100");
+    check("its profiles", st.profiles.size() == 3 && st.profiles[0].speed == 4800 && st.profiles[0].cl == 40 && st.profiles[0].ras == 77 && st.profiles[1].name == "EXPO 1" && st.profiles[1].speed == 6000 && st.profiles[1].cl == 30 && st.profiles[1].rcd == 40 && st.profiles[1].ras == 96 && std::abs(st.profiles[1].vdd - 1.4) < 0.001 && st.profiles[2].name == "XMP 1" && st.profiles[2].cl == 30);
+    { QList<Part> l{Part("Memory", 0)}; sticks(&l[0], fw.modules, {{0, spd}}); QString all; for (const QVariant &r : l[0].rows) all += r.toMap()["k"].toString() + r.toMap()["v"].toString() + '|'; check("in its slot", all.startsWith("A2: G.Skill") && all.contains("2Rx8") && all.contains("|IsEmpty|")); }
+    spd[30] = 1;
+    check("a stick misread", !parseSpd(spd, &st) && !parseSpd({}, &st));
+    QByteArray log(512, 0);
+    log[1] = 0x3D; log[2] = 1; log[3] = 100; log[4] = 10; log[5] = 3; log[48] = 2; log[128] = 24;
+    Health hp;
+    check("an NVMe's health", parseSmart(log, &hp) && hp.temperature == 44 && hp.spare == 100 && hp.worn == 3 && hp.written == 1024000 && hp.hours == 24 && !parseSmart(QByteArray(512, 0), &hp));
     const QByteArray edid = QByteArray::fromHex("00ffffffffffff0010ac46a2535338301f220104b5462878" "3b0321af4e3eb5250d5054a54b00714f8180a9c0d1c00101010101010101" "4dd000a0f0703e8030203500bb8b2100001a" "000000ff0048434b3559 5a330a2020202020" "000000fc004157333232355146 0a20202020" "000000fd0c30f0ffffea010a202020202020" "02c1" "020331b1527661605f5e5d3f2221201f131211" "0403020 1e305c301e60605016 34d02").leftJustified(384, 0);
     Screen e;
     check("a screen", parseEdid(edid, &e) && e.maker == "Dell" && e.name == "AW3225QF" && e.wide == 3840 && e.high == 2160 && e.hz == 240 && e.bits == 10 && e.year == 2024);
+    check("its colors", e.srgb > 0.98 && e.p3 > 0.9 && e.p3 <= 1.001 && e.slowest == 48 && std::abs(e.gamma - 2.2) < 0.01);
     check("its HDR", e.hdr && std::abs(e.nits - 427) < 2);
     check("not a screen", !parseEdid("nothing", &e));
 

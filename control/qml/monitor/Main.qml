@@ -14,6 +14,7 @@ Window {
     readonly property var t: table.machine
     function past(key) { readings.machine; return readings.values(key, 90) }
     property string chosen: ""
+    readonly property bool windows: Qt.platform.os === "windows"
     readonly property var row: { table.count; t; return chosen === "" ? null : table.at(chosen) }
     readonly property bool some: !!row && row.name !== undefined
     readonly property bool calm: !finder.activeFocus && !sensors.typing && !parts.typing && !sure.opened && !menu.opened
@@ -97,7 +98,7 @@ Window {
             UiButton { required property var modelData; required property int index; icon: modelData[1]; label: modelData[0]; primary: win.page === index; tooltip: "Ctrl+" + (index + 1); onClicked: win.go(win.pages[index]) }
         }
     }
-    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.alone ? "barch-sensors is not running: this window reads by itself" : readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
+    Txt { anchors { right: parent.right; rightMargin: 16 } y: 18; visible: win.width > 760; font.pixelSize: 12; color: readings.hot > 0 ? Ui.red : Ui.subtext; text: readings.alone && !win.windows ? "barch-sensors is not running: this window reads by itself" : readings.log !== "" ? "recording" : readings.hot > 0 ? (readings.hot === 1 ? "one sensor is at its limit" : readings.hot + " sensors are at their limits") : "" }
     Performance { id: charts; onTold: (t, bad) => toast.say(t, bad); visible: win.page === 1; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_ }
     Sensors { id: sensors; visible: win.page === 2; anchors { fill: parent; margins: 14; topMargin: 56 } board: readings; say: say_; onTold: (t, bad) => toast.say(t, bad); onMenuAsked: (l, x, y) => menu.openAt(x, y, l) }
     Parts { id: parts; visible: win.page === 3; anchors { fill: parent; margins: 14; topMargin: 56 } onTold: (t, bad) => toast.say(t, bad) }
@@ -147,7 +148,7 @@ Window {
             }
             UiField { id: finder; Layout.preferredWidth: 260; implicitHeight: 32; placeholderText: "Name, command or number (Ctrl+F)"; onTextChanged: table.filter = text; Keys.onEscapePressed: { text = ""; list.forceActiveFocus() } Keys.onReturnPressed: { list.forceActiveFocus(); win.move(0) } Keys.onDownPressed: { list.forceActiveFocus(); win.move(0) } }
             Item { Layout.fillWidth: true }
-            Txt { color: Ui.subtext; font.pixelSize: 12; text: (win.t.processes || 0) + " processes, " + (win.t.threads || 0) + " threads  ·  load " + (win.t.load || 0).toFixed(2) + (win.m.swap > 1e8 ? "  ·  swap " + Sys.size(win.m.swap) : "") + "  ·  on for " + win.ago(win.t.up || 0) }
+            Txt { color: Ui.subtext; font.pixelSize: 12; text: (win.t.processes || 0) + " processes, " + (win.t.threads || 0) + " threads" + (win.t.load >= 0 ? "  ·  load " + win.t.load.toFixed(2) : "") + (win.m.swap > 1e8 ? "  ·  swap " + Sys.size(win.m.swap) : "") + "  ·  on for " + win.ago(win.t.up || 0) }
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -178,8 +179,8 @@ Window {
                         Head { of: "cpu"; label: "Processor"; hint: "100 % is one thread of the " + (win.m.cores || []).length + ", whole" }
                         Head { of: "memory"; label: "Memory"; hint: "Its own: what it shares with others is not counted" }
                         Head { visible: !!win.m.gpuName; of: "gpu"; label: "Graphics"; hint: "Of the graphics card; the memory it holds there is at the side" }
-                        Head { of: "disk"; label: "Disk"; hint: "Read and written; root's programs do not tell" }
-                        Head { of: "net"; label: "Network"; hint: "Over TCP: video calls and some of the browser's traffic (UDP) are only in the total above" }
+                        Head { of: "disk"; label: "Disk"; hint: win.windows ? "Everything it reads and writes: files, what is already in memory, and what it tells other programs" : "Read and written; root's programs do not tell" }
+                        Head { of: "net"; label: "Network"; hint: win.windows ? "Sent and received, without what stays in this machine. barch-lightsd listens to it: with it off, nothing is here" : "Over TCP: video calls and some of the browser's traffic (UDP) are only in the total above" }
                     }
                     Line { anchors.bottom: parent.bottom; width: parent.width }
                 }
@@ -218,8 +219,8 @@ Window {
                         Item {
                             id: face
                             x: 26 + line.row.depth * 26; width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter
-                            Image { id: pic; anchors.fill: parent; sourceSize: Qt.size(44, 44); source: line.row.icon ? "file://" + line.row.icon : "" }
-                            Glyph { anchors.centerIn: parent; visible: pic.status !== Image.Ready && line.row.depth === 0; font.pixelSize: 17; text: line.row.kind === "app" ? "\u{F08C6}" : line.row.kind === "kernel" ? "\u{F033D}" : "\u{F0493}" }
+                            Image { id: pic; anchors.fill: parent; sourceSize: Qt.size(44, 44); source: !line.row.icon ? "" : line.row.icon.startsWith("image:") ? line.row.icon : "file://" + line.row.icon }
+                            Glyph { anchors.centerIn: parent; visible: pic.status !== Image.Ready && line.row.depth === 0; font.pixelSize: 17; text: line.row.kind === "app" ? "\u{F08C6}" : line.row.kind === "kernel" ? (win.windows ? "\u{F05B3}" : "\u{F033D}") : "\u{F0493}" }
                         }
                         Txt { id: name; anchors.verticalCenter: parent.verticalCenter; x: face.x + 30; width: Math.min(implicitWidth, numbers.x - x - 8); text: line.row.name; opacity: line.row.state === "T" ? 0.5 : 1 }
                         Txt { anchors.verticalCenter: parent.verticalCenter; x: name.x + name.width + 10; width: Math.max(0, numbers.x - x - 8); color: Ui.subtext; font.pixelSize: 11; text: (line.row.state === "T" ? "paused  " : line.row.state === "Z" ? "ended, its parent has not noticed  " : "") + (line.row.count > 1 ? line.row.count + "  " : line.row.depth || table.flat ? line.row.pid + "  " : "") + line.row.about }
@@ -292,7 +293,7 @@ Window {
                 Row {
                     anchors { left: parent.left; bottom: parent.bottom; margins: 14 }
                     spacing: 8
-                    UiButton { label: "Close"; danger: true; tooltip: "Asks it to end, it may save first (Del)"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: win.act("end") }
+                    UiButton { label: "Close"; danger: true; tooltip: win.windows ? "Asks its windows to close, it may save first (Del)" : "Asks it to end, it may save first (Del)"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: win.act("end") }
                     UiButton { label: win.some && win.row.state === "T" ? "Go on" : "Pause"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: win.act(win.row.state === "T" ? "go" : "pause") }
                     UiButton { id: others; label: "More"; enabledBtn: win.some && win.row.kind !== "kernel"; onClicked: { const p = others.mapToItem(root, 0, -210); win.menuFor(p.x, p.y) } }
                 }

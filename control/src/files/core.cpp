@@ -8,6 +8,7 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringDecoder>
 
 #include <algorithm>
 #include <functional>
@@ -142,7 +143,7 @@ QList<Mount> parseMounts(const QString &info) {
 
 bool isNetwork(const QString &t) {
     static const QSet<QString> net{"cifs", "smb3", "nfs", "nfs4", "fuse.sshfs", "fuse.rclone", "9p", "davfs"};
-    return net.contains(t);
+    return net.contains(t.toLower());          // Windows says 9P of WSL's
 }
 
 static QString capital(QString s) {
@@ -224,11 +225,47 @@ QHash<QString, QString> gitTags(const QByteArray &z, const QString &prefix) {
     return out;
 }
 
-bool looksBinary(const QByteArray &head) { return head.left(8192).contains('\0'); }
+Letters lettersOf(const QByteArray &head) {
+    if (head.startsWith("\xFF\xFE") && !head.startsWith(QByteArrayView("\xFF\xFE\0\0", 4))) return Letters::Utf16;
+    if (head.startsWith("\xFE\xFF")) return Letters::Utf16Swapped;
+    QStringDecoder utf8(QStringDecoder::Utf8);          // a letter cut by the end of the piece is no error
+    const QString s = utf8.decode(head);
+    return utf8.hasError() ? Letters::Latin : Letters::Utf8;
+}
+
+QString decoded(const QByteArray &data, Letters l) {
+    QString s;
+    if (l == Letters::Utf8) s = QString::fromUtf8(data);
+    else if (l == Letters::Latin) s = QString::fromLatin1(data);
+    else {
+        s.resize(data.size() / 2);          // one for one, so that a place in the text is a place in the file
+        for (qsizetype i = 0; i < s.size(); ++i) {
+            const uchar a = uchar(data[i * 2]), b = uchar(data[i * 2 + 1]);
+            s[i] = QChar(l == Letters::Utf16 ? ushort(b << 8 | a) : ushort(a << 8 | b));
+        }
+    }
+    return s;
+}
+
+bool looksBinary(const QByteArray &head) {
+    const QByteArray h = head.left(8192);
+    const Letters l = lettersOf(h);
+    return l == Letters::Utf16 || l == Letters::Utf16Swapped ? decoded(h, l).contains(QChar(0)) : h.contains('\0');
+}
+
+bool mostlyText(const QByteArray &head) {
+    qsizetype zeros = 0, odd = 0;
+    for (const char c : head) {
+        if (!c) ++zeros;
+        else if (uchar(c) < 32 && c != '\n' && c != '\r' && c != '\t') ++odd;
+    }
+    const qsizetype rest = head.size() - zeros;
+    return rest > 0 && zeros <= head.size() / 2 && odd * 20 <= rest;
+}
 
 Line findInText(const QByteArray &data, const QString &query) {
     if (query.isEmpty() || looksBinary(data)) return {};
-    const QString text = QString::fromUtf8(data);
+    const QString text = decoded(data, lettersOf(data));
     const qsizetype at = text.indexOf(query, 0, Qt::CaseInsensitive);
     if (at < 0) return {};
     const qsizetype from = at ? text.lastIndexOf('\n', at - 1) + 1 : 0;

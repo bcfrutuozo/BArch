@@ -109,6 +109,33 @@ Owner ownerOf(const QString &cgroup) {
     return {unescape(last), "system"};
 }
 
+// what starts the others, and is not their program
+static const QStringList kShells{"explorer", "svchost", "services", "winlogon", "userinit", "sihost", "taskhostw", "wininit", "smss", "csrss", "runtimebroker"};
+static const QStringList kDesktop{"explorer", "dwm", "csrss", "winlogon", "userinit", "sihost", "fontdrvhost", "ctfmon", "taskhostw", "shellexperiencehost", "startmenuexperiencehost", "searchhost", "textinputhost", "applicationframehost", "shellhost", "lockapp", "logonui"};
+int whose(const QHash<int, Kin> &all, int pid) {
+    const auto folder = [](const QString &exe) { return exe.section('\\', 0, -2).toLower() + '\\'; };
+    for (int i = 0; i < 64; ++i) {
+        const Kin me = all.value(pid);
+        const auto up = all.constFind(me.parent);
+        if (!me.game.isEmpty() && (up == all.cend() || up->game != me.game)) return pid;
+        if (up == all.cend() || me.parent == pid || up->start > me.start || up->session != me.session || me.session == 0) return pid;          // it ended, and the number is another's
+        if (kShells.contains(up->name.toLower()) || kDesktop.contains(me.name.toLower())) return pid;
+        if (me.window && me.name.compare(up->name, Qt::CaseInsensitive) != 0) {          // a window of its own, and not a piece of the one that started it
+            const QString mine = folder(me.exe), theirs = folder(up->exe);
+            if (me.name.startsWith("barch-") || (!mine.startsWith(theirs) && !theirs.startsWith(mine))) return pid;
+        }
+        pid = me.parent;
+    }
+    return pid;
+}
+QString kindOf(const Kin &k, bool app) {
+    static const QStringList own{"system", "registry", "secure system", "memory compression", "memcompression"};
+    const QString n = k.name.toLower();
+    if (own.contains(n)) return "kernel";
+    if (kDesktop.contains(n)) return "session";
+    return k.session == 0 ? "system" : app ? "app" : "service";
+}
+
 QString pretty(const QString &id) {
     if (id == "qs") return "BArch's bar";
     const QStringList p = id.split('.');

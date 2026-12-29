@@ -2,8 +2,10 @@
 // copy engine (engine/operation.h) and the trash (trash.h).
 //
 //   barch-files [folder or file] [--grab file.png] [--size 1400x860] [--mouse "300,60! 200,400"] [--show grid|two|look|commands]
+//   barch-files --on|--off Windows: folders and Win+E open here, or in Explorer again (folders_win.h)
 //   barch-files --pick     another program's file dialog: pick.h
 #include "appwindow.h"
+#include "folders_win.h"
 #include "pick.h"
 #include "thumbs.h"
 
@@ -18,6 +20,9 @@
 #include <QUrl>
 
 int main(int argc, char *argv[]) {
+#ifdef Q_OS_WIN
+    if (argc == 2 && (qstrcmp(argv[1], "--on") == 0 || qstrcmp(argv[1], "--off") == 0)) return files::foldersHere(qstrcmp(argv[1], "--on") == 0);
+#endif
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("BArch Files");
     QGuiApplication::setApplicationVersion("0.1.0");

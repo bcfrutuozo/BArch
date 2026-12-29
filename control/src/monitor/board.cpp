@@ -8,6 +8,13 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
+#ifdef Q_OS_WIN
+#include "reportsettings.h"
+
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrlQuery>
+#endif
 
 namespace monitor {
 
@@ -45,6 +52,13 @@ QVariantMap Track::said(double from, double to) const {
     }
     return n ? QVariantMap{{"low", least}, {"top", most}, {"average", all / double(n)}, {"begin", begin}, {"end", end}} : QVariantMap();
 }
+bool hasHistory(const QString &m) {
+#ifdef Q_OS_WIN
+    return m.startsWith("psu.") || m.startsWith("ups.") || QStringList{"gpu.clock", "gpu.mem_clock", "gpu.power", "gpu.temp", "gpu.util"}.contains(m);
+#else
+    return !m.isEmpty();
+#endif
+}
 double fromMetric(const QString &metric, double v) { return metric.endsWith("_gb") ? v * 1073741824 : metric.endsWith("_mb") ? v * 1e6 : v; }
 QString cell(const QString &t) { return t.contains(',') || t.contains('"') ? '"' + QString(t).replace('"', "\"\"") + '"' : t; }
 
@@ -64,6 +78,11 @@ Board::~Board() { *m_gone = true; m_feed.stop(); m_thread->quit(); m_thread->wai
 void Board::setRunning(bool on) {
     if (on == running()) return;
     m_on = on;
+#ifdef Q_OS_WIN          // there is no service to ask: it reads by itself, and only while it is looked at
+    if (on) { m_timer->start(); ask(); } else m_timer->stop();
+    emit runningChanged();
+    return;
+#endif
     if (on) m_feed.start(m_seen > 0 ? std::min<double>(kKeep, double(QDateTime::currentSecsSinceEpoch()) - m_seen) : kKeep);          // what went by while nobody looked
     else { m_feed.stop(); m_timer->stop(); }
     emit runningChanged();
@@ -181,27 +200,45 @@ QVariantList Board::between(const QString &key, double from, double to) const {
 }
 QVariantList Board::longer(const QString &key, double seconds) {
     const auto t = m_all.constFind(key);
-    if (t == m_all.cend() || t->last.metric.isEmpty()) return {};
+    if (t == m_all.cend() || !hasHistory(t->last.metric)) return {};
     const QString metric = t->last.metric, id = key + '|' + QString::number(seconds);
     Longer &o = m_longer[id];
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     if (!o.busy && now - o.at > 60) {
         o.busy = true;
-        kit::run(this, {"barch", "metrics", "series", metric, "--since", QString::number(int(seconds / 60)) + "m", "--points", "400", "--json"}, [this, id, metric](int, const QByteArray &out, const QByteArray &) {
-            Longer n;
-            const QJsonObject all = QJsonDocument::fromJson(out).object();
-            for (const QJsonValue &v : all["points"].toArray()) n.points << QVariantMap{{"t", v["t"].toDouble()}, {"v", fromMetric(metric, v["v"].toDouble())}};
-            for (const QJsonValue &v : all["points"].toArray()) {
-                const double least = fromMetric(metric, v["min"].toDouble()), most = fromMetric(metric, v["max"].toDouble());
-                n.low = n.at ? std::min(n.low, least) : least; n.top = n.at ? std::max(n.top, most) : most; n.at = 1;
-            }
-            n.average = fromMetric(metric, all["avg"].toDouble());
-            n.at = QDateTime::currentSecsSinceEpoch();
-            m_longer[id] = n;
-            emit longerCame();
-        });
+#ifdef Q_OS_WIN
+        const auto conf = reportsettings::read();
+        QUrl url(conf.url + "/api/series");
+        QUrlQuery ask;
+        for (const auto &[k, v] : {std::pair<QString, QString>{"source", conf.host}, {"metric", metric}, {"range", QString::number(int(seconds / 3600)) + "h"}, {"points", "400"}}) ask.addQueryItem(k, QString::fromLatin1(QUrl::toPercentEncoding(v)));
+        url.setQuery(ask);
+        QNetworkRequest request(url);
+        request.setRawHeader("X-Barch-Token", conf.token.toUtf8());
+        request.setTransferTimeout(10000);
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);          // the token goes nowhere else
+        if (!m_net) m_net = new QNetworkAccessManager(this);
+        QNetworkReply *reply = m_net->get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, id, metric] { reply->deleteLater(); heard(id, metric, reply->readAll()); });
+#else
+        kit::run(this, {"barch", "metrics", "series", metric, "--since", QString::number(int(seconds / 60)) + "m", "--points", "400", "--json"}, [this, id, metric](int, const QByteArray &out, const QByteArray &) { heard(id, metric, out); });
+#endif
     }
     return o.points;
+}
+void Board::heard(const QString &id, const QString &metric, const QByteArray &answer) {
+    Longer n;
+    const QJsonObject all = QJsonDocument::fromJson(answer).object();
+    const QJsonArray points = all["points"].toArray();
+    double sum = 0;
+    for (const QJsonValue &v : points) { const double x = fromMetric(metric, v["v"].toDouble()); sum += x; n.points << QVariantMap{{"t", v["t"].toDouble()}, {"v", x}}; }
+    for (const QJsonValue &v : points) {
+        const double least = fromMetric(metric, v["min"].toDouble()), most = fromMetric(metric, v["max"].toDouble());
+        n.low = n.at ? std::min(n.low, least) : least; n.top = n.at ? std::max(n.top, most) : most; n.at = 1;
+    }
+    n.average = all.contains("avg") ? fromMetric(metric, all["avg"].toDouble()) : points.isEmpty() ? 0 : sum / double(points.size());          // the collector does not say it
+    n.at = QDateTime::currentSecsSinceEpoch();
+    m_longer[id] = n;
+    emit longerCame();
 }
 QVariantMap Board::saidLonger(const QString &key, double seconds) const {
     const auto o = m_longer.constFind(key + '|' + QString::number(seconds));

@@ -20,6 +20,10 @@ QList<Process> meant(const QList<Process> &all, const Programs &programs, const 
 QString danger(const QString &id, const QString &kind);          // what ending it would do to the session, or nothing
 // ends, stops... one process, sure that it is still the same one. Empty, or why not
 QString act(int pid, quint64 start, const QString &what);
+QString act(const QList<Process> &l, const QString &what);          // the same to all of a program's, the oldest first
+QVariantList facts(const QList<Process> &l);          // [{k, v}] of one, or of a program. Slow
+QString userName(uint id);
+bool mine(const Process &p);
 
 class Table : public QAbstractListModel {
     Q_OBJECT

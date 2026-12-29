@@ -14,7 +14,7 @@ class Preview : public QObject {
     QML_ELEMENT
     Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
     Q_PROPERTY(QVariantMap colors READ colors WRITE setColors NOTIFY colorsChanged)
-    Q_PROPERTY(QVariantMap info READ info NOTIFY infoChanged)          // name, kind, facts [{k, v}], html (its beginning), icon, glyph, stamp
+    Q_PROPERTY(QVariantMap info READ info NOTIFY infoChanged)          // name, kind, facts [{k, v}], html (its beginning), note (why there is none), icon, glyph, stamp
     Q_PROPERTY(QStringList pages READ pages NOTIFY pagesChanged)       // of a text: its pieces read so far, html the first
     Q_PROPERTY(QString rest READ rest NOTIFY pagesChanged)             // how much is still unread; empty: all of it is there
 
@@ -42,6 +42,7 @@ private:
     QVariantMap m_colors, m_info;
     QStringList m_pages;
     QString m_look;          // what the highlighting takes it for
+    int m_letters = 0;       // Letters
     qint64 m_next = 0, m_size = 0;
     JobPtr m_job, m_more;
 };

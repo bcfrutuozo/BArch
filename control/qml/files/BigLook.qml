@@ -98,7 +98,7 @@ Rectangle {
                 spacing: 14
                 visible: !page.visible && picture.status !== Image.Ready && picture.status !== Image.Loading && big.info.name !== undefined
                 FileIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 128; icon: big.info.icon || ""; glyph: big.info.glyph || ""; dir: big.info.kind === "folder" }
-                Txt { anchors.horizontalCenter: parent.horizontalCenter; horizontalAlignment: Text.AlignHCenter; color: Ui.subtext; lineHeight: 1.4; text: (big.info.facts || []).map(f => f.k + ":  " + f.v).join("\n") }
+                Txt { anchors.horizontalCenter: parent.horizontalCenter; horizontalAlignment: Text.AlignHCenter; color: Ui.subtext; lineHeight: 1.4; text: (big.info.note ? big.info.note + "\n\n" : "") + (big.info.facts || []).map(f => f.k + ":  " + f.v).join("\n") }
             }
         }
     }

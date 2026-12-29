@@ -16,6 +16,11 @@
 #include <QSGRendererInterface>
 #include <QTimer>
 
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace appwindow {
 
 // the open window's name: a socket in the session's folder, a pipe of this user on Windows
@@ -54,6 +59,9 @@ bool handOver(const QString &app, const QString &where) {
     QLocalSocket s;
     s.connectToServer(instanceName(app));
     if (!s.waitForConnected(300)) return false;
+#ifdef Q_OS_WIN
+    AllowSetForegroundWindow(ASFW_ANY);          // only this program, just started, may come to the front: the open window takes its turn
+#endif
     s.write(where.toUtf8() + '\n');
     s.waitForBytesWritten(1000);
     return s.waitForReadyRead(3000);

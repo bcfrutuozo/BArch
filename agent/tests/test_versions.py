@@ -48,6 +48,7 @@ class Real(unittest.TestCase):
     def tearDown(self):
         versions.CACHE = self.cache
 
+    @unittest.skipIf(versions.WINDOWS, "Snapper's snapshots are Linux's")
     def test_snapshots(self):
         self.file.write_text("now")
         for n, text, t in (("1", "old", 100), ("2", "older one", 200), ("3", "older one", 200)):

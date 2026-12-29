@@ -21,15 +21,25 @@ static QString duration(double s) {
 }
 
 // the next piece of a text, up to the end of a line
-static QByteArray piece(QFile &file, qint64 most, int lines) {
-    QByteArray data = file.read(most);
-    qsizetype end = data.size();
-    if (lines > 0) for (qsizetype at = 0, n = 0; at < data.size(); ++at) if (data[at] == '\n' && ++n == lines) { end = at + 1; break; }
-    if (end == data.size() && !file.atEnd())
-        if (const qsizetype line = data.lastIndexOf('\n'); line >= 0) end = line + 1;
-        else while (end > 0 && (uchar(data[end - 1]) & 0xC0) == 0x80 && data.size() - end < 4) --end;          // not in the middle of a letter
-    file.seek(file.pos() - (data.size() - end));
-    return data.first(end);
+static QString piece(QFile &file, qint64 most, int lines, Letters letters) {
+    const bool wide = letters == Letters::Utf16 || letters == Letters::Utf16Swapped;
+    const qint64 start = file.pos();
+    const QByteArray data = file.read(most);          // `most` is even: no letter of two bytes is cut
+    const QString all = wide ? decoded(data, letters) : QString();
+    const qsizetype size = wide ? all.size() : data.size();
+    const auto ends = [&](qsizetype at) { return wide ? all[at] == '\n' : data[at] == '\n'; };
+    qsizetype end = size;
+    if (lines > 0) for (qsizetype at = 0, n = 0; at < size; ++at) if (ends(at) && ++n == lines) { end = at + 1; break; }
+    if (end == size && !file.atEnd()) {
+        qsizetype line = size - 1;
+        while (line >= 0 && !ends(line)) --line;
+        if (line >= 0) end = line + 1;
+        else if (letters == Letters::Utf8) while (end > 0 && (uchar(data[end - 1]) & 0xC0) == 0x80 && size - end < 4) --end;          // not in the middle of a letter
+    }
+    if (end < size) file.seek(start + (wide ? end * 2 : end));
+    QString s = wide ? all.first(end) : decoded(data.first(end), letters);
+    if (start == 0 && s.startsWith(QChar(0xFEFF))) s.remove(0, 1);
+    return s.remove('\r').remove(QChar(0));
 }
 
 static QVariantMap describe(const QString &path, const QVariantMap &colors) {
@@ -79,12 +89,19 @@ static QVariantMap describe(const QString &path, const QVariantMap &colors) {
             for (const char *k : {"artist", "ARTIST"}) if (tags.contains(QLatin1String(k))) { fact("Artist", tags[QLatin1String(k)].toString()); break; }
             for (const char *k : {"album", "ALBUM"}) if (tags.contains(QLatin1String(k))) { fact("Album", tags[QLatin1String(k)].toString()); break; }
         }
-    } else if (f.isFile() && (kind == "text" || kind == "other") && f.size() > 0) {          // a file of no known type may still be a text
+    } else if (f.isFile() && (kind == "text" || kind == "other") && f.size() == 0) {
+        out["note"] = "This file is empty";
+    } else if (f.isFile() && (kind == "text" || kind == "other")) {          // a file of no known type may still be a text
         QFile file(path);
-        if (file.open(QIODevice::ReadOnly)) {
+        if (!file.open(QIODevice::ReadOnly)) out["note"] = file.errorString();          // Windows holds the memory's file and some logs
+        else {
             const QByteArray head = file.read(48 << 10);
-            if (!looksBinary(head)) {
-                out["kind"] = "text";
+            const bool plain = !looksBinary(head);
+            if (!plain && !(kind == "text" && mostlyText(head))) out["note"] = "Not a text: nothing to show";
+            else {
+                const Letters letters = lettersOf(head);
+                if (plain) out["kind"] = "text";
+                out["letters"] = int(letters);
                 if (f.size() < (8 << 20)) {
                     qsizetype lines = head.count('\n');
                     QByteArray last = head;
@@ -92,7 +109,7 @@ static QVariantMap describe(const QString &path, const QVariantMap &colors) {
                     fact("Lines", QLocale::c().toString(qlonglong(lines + (last.endsWith('\n') ? 0 : 1))));
                 }
                 file.seek(0);
-                const QString text = QString::fromUtf8(piece(file, 48 << 10, 400)).remove('\r');
+                const QString text = piece(file, 48 << 10, 400, letters);
                 out["next"] = file.pos();
                 out["size"] = f.size();
                 // fstab, crypttab: no extension, and their comments still are
@@ -135,6 +152,7 @@ void Preview::read() {
             m_info = info;
             m_pages = info.contains("html") ? QStringList{info["html"].toString()} : QStringList();
             m_look = info["look"].toString();
+            m_letters = info["letters"].toInt();
             m_next = info["next"].toLongLong();
             m_size = info["size"].toLongLong();
             emit infoChanged();
@@ -148,14 +166,14 @@ QString Preview::rest() const { return m_next < m_size ? sizeText(m_size - m_nex
 void Preview::more() {
     if (m_more || m_next >= m_size) return;          // one at a time
     const JobPtr job = renew(m_more);
-    pool()->start([this, job, path = m_path, at = m_next, look = m_look, colors = m_colors] {
+    pool()->start([this, job, path = m_path, at = m_next, look = m_look, letters = Letters(m_letters), colors = m_colors] {
         QFile file(path);
         QString html;
         qint64 next = 0;
         if (file.open(QIODevice::ReadOnly) && file.seek(at)) {
-            QByteArray data = piece(file, 96 << 10, 0);
+            QString data = piece(file, 96 << 10, 0, letters);
             if (data.endsWith('\n') && !file.atEnd()) data.chop(1);          // the next piece is a block of its own
-            html = highlight(QString::fromUtf8(data).remove('\r'), look, colors);
+            html = highlight(data, look, colors);
             next = file.pos();
         }
         Job::deliver(job, [this, html, next, at] {

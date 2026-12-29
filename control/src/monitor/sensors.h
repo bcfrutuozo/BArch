@@ -1,6 +1,6 @@
 // Every sensor this machine lets a program read, with no root: the kernel's hwmon, the processor's clocks, NVIDIA's library, the disks,
 // the network cards, the power supply over USB and the UPS. Slow (some 50 ms, the power supply more). barch-sensors (src/sensors)
-// is the one that reads; every window and service gets it from there (feed.h).
+// is the one that reads; every window and service gets it from there (feed.h). On Windows there is no such service: the Monitor reads by itself.
 #pragma once
 #include "proc.h"
 #include "psu.h"
@@ -44,6 +44,7 @@ public:
 private:
     struct Chip { QString device, name, file, kind; double scale = 1, high = NAN; QString metric; };
     struct Gpu;
+    struct System;          // Windows: what it is asked through
     void find();
     void hwmon();
     QStringList m_there;
@@ -58,6 +59,9 @@ private:
     QElapsedTimer m_clock, m_slow, m_psuClock, m_found;          // the slow one: what only a whole look reads
     quint64 m_energy = 0, m_switches = 0, m_interrupts = 0;
     std::unique_ptr<Gpu> m_gpu;
+#ifdef _WIN32
+    std::unique_ptr<System> m_system;
+#endif
     QString m_slowed;
     QSet<QString> m_removable, m_turned, m_used;          // the board's fans that turned once: the others are headers with nothing in them; the sticks with something to do
     int m_psuFails = 0;

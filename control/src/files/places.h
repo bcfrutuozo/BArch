@@ -1,4 +1,4 @@
-// The sidebar: what is pinned, this machine's disks, what is plugged in and the house's shares, each with its room, live.
+// The sidebar: what is pinned, this machine's disks, what is plugged in and the network's shares, each with its room, live.
 #pragma once
 #include "background.h"
 #include "core.h"
@@ -20,7 +20,7 @@ class Places : public QObject {
     Q_PROPERTY(QVariantList pinned READ pinned NOTIFY changed)
     Q_PROPERTY(QVariantList computer READ computer NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
-    Q_PROPERTY(QVariantList house READ house NOTIFY changed)
+    Q_PROPERTY(QVariantList network READ network NOTIFY changed)
     Q_PROPERTY(QVariantMap trash READ trash NOTIFY changed)          // with `all`: [{ path, label, count }], one per disk
     Q_PROPERTY(QVariantList roots READ roots NOTIFY changed)          // the paths with a name of their own; crumbs() and label() use them
     Q_PROPERTY(QString home READ home CONSTANT)
@@ -31,7 +31,7 @@ public:
     QVariantList pinned() const { return m_pinned; }
     QVariantList computer() const { return m_computer; }
     QVariantList devices() const { return m_devices; }
-    QVariantList house() const { return m_house; }
+    QVariantList network() const { return m_network; }
     QVariantMap trash() const { return m_trash; }
     QVariantList roots() const { QVariantList l; for (const Root &r : m_roots) l.append(r.path); return l; }
     QString home() const;
@@ -55,7 +55,7 @@ private:
     QVariantList basics() const;
     QStringList pins() const;
 
-    QVariantList m_pinned, m_computer, m_devices, m_house;
+    QVariantList m_pinned, m_computer, m_devices, m_network;
     QVariantMap m_trash, m_settings;
     QList<Root> m_roots;
     QFileSystemWatcher m_disks;

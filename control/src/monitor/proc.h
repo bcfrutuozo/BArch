@@ -19,8 +19,13 @@ struct Socket { QString id; QList<int> pids; Flow bytes; };
 QList<Socket> parseSs(const QByteArray &text);          // ss -tinpH: bytes since each connection opened
 
 // the program a process belongs to, by the cgroup the session gave it
-struct Owner { QString id, kind; };          // kind: app, service (the user's), session, system, kernel
+struct Owner { QString id, kind, name = {}, icon = {}; };          // kind: app, service (the user's), session, system, kernel; its name and picture only where nothing else tells them (Windows)
 Owner ownerOf(const QString &cgroup);
+
+// Windows gives a process no program: it is the one that started it, until one that is a program of its own. Pure
+struct Kin { int parent = 0; quint64 start = 0; uint session = 0; QString name, exe, game; bool window = false; };          // name: without .exe; game: Steam's id
+int whose(const QHash<int, Kin> &all, int pid);          // the process at the top of its program
+QString kindOf(const Kin &top, bool app);          // app: it has, or had, a window
 
 struct Program { QString name, icon; };
 class Programs {          // the .desktop entries: by their own name and by what they run

@@ -113,7 +113,7 @@ reusing the widget's own functions.
   `QJSValue` is never copied outside it), and `core.cpp` stays pure (`tests/test_files.cpp`). In QML take the selection with `picks()`: the property itself changes under a question left open.
   `barch-files --pick` is the other programs' dialog (`pick.h`, `bus/`, `barch files integrate`): try it on a bus of its own, never first on the live one.
   Earlier versions are `agent/versions.py`. To look at it: `QT_QPA_PLATFORM=offscreen barch-files <folder> --show grid|two|look|commands --grab out.png`.
-- **The small programs** (`docs/view.md`, `shot`, `monitor`, `notes`, `disks`; `control/src/<name>`, `qml/<name>`, Linux only): `barch_app()` builds each over `BArch.Kit` (`qml/kit`,
+- **The small programs** (`docs/view.md`, `shot`, `monitor`, `notes`, `disks`; `control/src/<name>`, `qml/<name>`, Linux only but for the Monitor): `barch_app()` builds each over `BArch.Kit` (`qml/kit`,
   `src/kit`: the shared controls, `Sys`, `Keep`, `main()`); `src/picture` reads any picture. To look: `QT_QPA_PLATFORM=offscreen barch-<name> [where] --grab out.png`.
   `barch-pin` (`src/pin`) is the captures kept on the screen.
   **Disks erases disks**: what may be written over is `disks::` in `disk.cpp`; any change there or in `change`, `probe`, `raw`, `udisks`, `store` runs `tests/disks-vm.sh <build>` (a VM with fake sticks), never a real disk.
@@ -122,6 +122,7 @@ reusing the widget's own functions.
   network and power supply are read there and nowhere else. A new window, widget or metric that needs one of them listens to its socket (`feed.h` in C++, `agent/sensors.py`,
   a `Socket` in the bar, `barch-sensors --follow` where only a process can run): never a new `nvidia-smi` loop, `/proc/stat` timer or USB read. A new reading goes in
   `src/monitor/sensors.cpp`; to be kept in the history it gets a name in `metricOf()`. `hub.cpp`'s `Sum`, `due()` and `remember()` are pure (`tests/test_monitor.cpp`).
+  On Windows the Monitor reads by itself (`*_win.cpp`), and asks `barch-lightsd` for what takes an Administrator (`src/deep`): only reads (but for the page register of a memory stick), and nothing while nobody asks.
 - **WoW Armory** (`barch armory`): a program of `control/` (`src/armory`, `qml/armory`) on Linux and Windows, its pages in
   `quickshell/armory/` compiled like a section's. `agent/wow_armory.py` works it out and must stay portable: the game's folder
   comes from `agent/wow_place.py`, no Linux-only module. To look at it: `barch-armory raid/gear --size 520x940 --mouse "105,110" --grab out.png`, off screen

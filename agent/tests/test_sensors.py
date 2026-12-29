@@ -23,6 +23,7 @@ class Sensors(unittest.TestCase):
                          {"cpu.pct": 12.5, "cpu.temp": 50.0, "temp.k10temp": 50.0, "ram.used_gb": 16.0, "ram.pct": 25.0, "swap.pct": 50.0, "gpu.vram_gb": 8.0,
                           "gpu.vram_pct": 25.0, "net.rx_mb": 2.0})
 
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "barch-sensors is Linux's")
     def test_ask(self):
         with tempfile.TemporaryDirectory() as d:
             os.environ["BARCH_SENSORS"] = f"{d}/s"

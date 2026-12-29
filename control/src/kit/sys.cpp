@@ -1,6 +1,9 @@
 #include "sys.h"
 #include "background.h"
 #include "trash.h"
+#ifdef Q_OS_WIN
+#include "../reportd/toast.h"
+#endif
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -41,6 +44,9 @@ void run(QObject *owner, const QStringList &command, std::function<void(int, con
     p->closeWriteChannel();
 }
 
+#ifdef Q_OS_WIN
+void launch(const QStringList &command, const QString &dir) { QProcess::startDetached(command.first(), command.mid(1), dir); }
+#else
 void launch(const QStringList &command, const QString &dir) {
     QStringList c = command;
     if (!QStandardPaths::findExecutable("uwsm").isEmpty()) c = QStringList{"uwsm", "app", "--"} + c;
@@ -52,6 +58,7 @@ void launch(const QStringList &command, const QString &dir) {
     p.setStandardErrorFile(QProcess::nullDevice());
     p.startDetached();
 }
+#endif
 
 QString freeName(const QString &path) {
     const QFileInfo f(path);
@@ -90,11 +97,19 @@ QString codeIn(const QImage &image) { return ask(image, "zbarimg", {"-q", "--raw
 QString Sys::home() const { return QDir::homePath(); }
 bool Sys::has(const QString &path) const { return QFileInfo::exists(path); }
 void Sys::copyText(const QString &text) { QGuiApplication::clipboard()->setText(text); }
+#ifdef Q_OS_WIN
+void Sys::open(const QString &path) { QDesktopServices::openUrl(QFileInfo::exists(path) ? QUrl::fromLocalFile(path) : QUrl(path)); }
+#else
 void Sys::open(const QString &path) { launch({"xdg-open", path}); }
+#endif
 void Sys::show(const QString &path) { launch({QCoreApplication::applicationDirPath() + "/barch-files", path}); }
 void Sys::barch(const QStringList &command) { launch(QStringList{"barch"} + command); }
 void Sys::terminal(const QStringList &command) { launch(QStringList{"foot"} + command); }
+#ifdef Q_OS_WIN
+void Sys::notify(const QString &title, const QString &text, const QString &) { static const bool ready = (toast::setup(), true); if (ready) toast::show(title.toStdString(), text.toStdString()); }
+#else
 void Sys::notify(const QString &title, const QString &text, const QString &app) { run(this, {"barch", "notify", "--app", app, "--", title, text}, [](int, const QByteArray &, const QByteArray &) {}, 10); }
+#endif
 
 void Sys::toPhone(const QStringList &paths, const QJSValue &done) {
     run(this, QStringList{"python3", qEnvironmentVariable("BARCH_REPO") + "/agent/drop.py", "offer", "--"} + paths, [this, done](int, const QByteArray &out, const QByteArray &err) {

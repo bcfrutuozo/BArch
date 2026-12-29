@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QFile>
+#include <QNetworkAccessManager>
 #include <QTimer>
 #include <QVariant>
 #include <qqmlregistration.h>
@@ -28,6 +29,7 @@ struct Track {
     bool crossed(double limit);          // true once each time it stays past the limit
 };
 QString cell(const QString &text);          // of a CSV
+bool hasHistory(const QString &metric);          // Windows keeps fewer: what barch-reportd sends to the collector on the NAS
 double fromMetric(const QString &metric, double v);          // what metrics.db keeps, in the unit of the reading
 
 class Board : public QAbstractListModel {
@@ -77,11 +79,11 @@ public:
     Q_INVOKABLE QVariantList of(const QString &device) const;          // its readings, in order
     Q_INVOKABLE QVariantList past(const QString &key, double seconds) const;          // [{t, v}]
     Q_INVOKABLE QVariantList between(const QString &key, double from, double to) const;          // the same of a period
-    // the same from the history barch-events keeps (metrics.db), for more than the hour that is here. It loads by itself
+    // the same from the history barch-events keeps (metrics.db; on Windows the collector on the NAS), for more than the hour that is here. It loads by itself
     // and says longerCame(): an empty list until then. kept(): whether it is in there at all
     Q_INVOKABLE QVariantList longer(const QString &key, double seconds);
     Q_INVOKABLE QVariantMap saidLonger(const QString &key, double seconds) const;
-    Q_INVOKABLE bool kept(const QString &key) const { const auto t = m_all.constFind(key); return t != m_all.cend() && !t->last.metric.isEmpty(); }
+    Q_INVOKABLE bool kept(const QString &key) const { const auto t = m_all.constFind(key); return t != m_all.cend() && hasHistory(t->last.metric); }
     Q_INVOKABLE QVariantMap said(const QString &key, double from, double to) const;
     Q_INVOKABLE QVariantList values(const QString &key, int most) const;          // the last ones, only what they said
     Q_INVOKABLE void reset();
@@ -111,6 +113,8 @@ private:
     QVariantMap map(const Track &t) const;
 
     struct Longer { QVariantList points; double low = 0, top = 0, average = 0; qint64 at = 0; bool busy = false; };
+    void heard(const QString &id, const QString &metric, const QByteArray &answer);
+    QNetworkAccessManager *m_net = nullptr;          // Windows: to the collector
     Feed m_feed;
     Past m_before;          // of what has not said anything here yet
     QHash<QString, Longer> m_longer;          // key and period

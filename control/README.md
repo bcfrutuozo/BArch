@@ -25,7 +25,7 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
   off (`allowed()`, `writeAllowed()`: nothing is ever saved to them; the keyboard keeps the last frame, having no known
   way back to its own lighting but its own Fn + F1 or a replug, so in the rainbow it is sent none). On Windows it runs as the task "BArch Lights" (at logon, elevated: PawnIO opens only as
   Administrator), which BArch Control registers once, asking UAC; declined, it runs from the Run key without the memory.
-  `build-windows.bat` fetches `SmbusPIIX4.bin` (PawnIO.Modules 0.2.12, its hash checked) next to it. On Linux
+  `build-windows.bat` fetches `SmbusPIIX4.bin` and, for the Monitor's temperatures and memory timings, `AMDFamily17.bin` (PawnIO.Modules 0.2.12, its hash checked) next to it. On Linux
   it is the user service `barch-lightsd.service` (`main_linux.cpp`: SIGTERM and logind's sleep instead of the window
   messages, the kernel's uevents for what is plugged in), with no root: udev opens the hidraw nodes, the two I2C buses
   (`smbus_linux.cpp`, i2c-dev) and uinput (`70-barch-control.rules`). A file `rgb-flash.json` next to `rgb.json` makes
@@ -155,7 +155,7 @@ about this Arch: `linux: true` in `qml/sections.js`, neither built nor shown on 
 - `src/appwindow.*`: what the programs with a window share: Vulkan, fonts, the repo's folder, one window per program, `--grab`.
 - `src/files/`, `qml/files/` (`barch-files`, Linux and Windows): the file manager (`docs/files.md`); `core.*` are its pure rules, `folder.*` a pane, `tests/test_files.cpp` covers both
 - `src/kit/`, `qml/kit/` (`BArch.Kit`): what the programs with a window of their own share; `src/picture/`: any picture into a QImage
-- `src/view`, `src/shot`, `src/monitor`, `src/notes`, `src/disks` and their `qml/`: BArch View, Shot, Monitor, Notes and Disks (`docs/`), Linux only, each with its `tests/test_<name>.cpp`
+- `src/view`, `src/shot`, `src/monitor`, `src/notes`, `src/disks` and their `qml/`: BArch View, Shot, Monitor, Notes and Disks (`docs/`), Linux only but for the Monitor, each with its `tests/test_<name>.cpp`
 - `src/armory/`, `qml/armory/` (`barch-armory`, Linux and Windows): the World of Warcraft Armory (`docs/apps.md`), its pages in
   `../quickshell/armory`, its work in `../agent/wow_armory.py`
   and, for the Simulation tab, `../agent/wow_sim.py` (SimulationCraft itself is built by `../agent/wow_simc.py`, outside the repo), and for This week `../agent/wow_week.py`. `barch-armory raid/gear` opens a mode and a tab; with `--grab`, `--size 520x940` and `--mouse "30,26! 105,110"` (`!` clicks) draw any window size and the tooltips.

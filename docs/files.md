@@ -39,8 +39,8 @@ GTK. Programs that draw their own dialog (many GTK 3 and Qt ones) keep it.
 
 ## The window
 
-- **Sidebar**: Pinned (the home's usual folders and what you pin with the right click), This PC (the system, the games' disk), Devices
-  (everything else that is mounted, or plugged in and one click from being so, with an eject button on what can be unplugged), House
+- **Sidebar**: Pinned (the home's usual folders, Nextcloud where there is `~/Nextcloud`, and what you pin with the right click), This PC (the system, the games' disk, and on Windows this PC's Linux), Devices
+  (everything else that is mounted, or plugged in and one click from being so, with an eject button on what can be unplugged), Network
   (the shares of the NAS, what came from the iPhone), Trash. A bar tells how full each disk is, yellow above 85 %. It follows the
   kernel's mounts live. Ejecting one that `/etc/fstab`
   mounts (the Toolkit) only unmounts it, and a click mounts it again; any other is also powered off, and comes back when plugged in again. The Vault has no eject: the system unlocks it and uses it.
@@ -88,5 +88,14 @@ Files only, not folders. Linux only: BArch Drop does not run on Windows.
 
 The same window: drives instead of mounts, glyphs instead of Papirus' icons, video and PDF pictures only with `ffmpeg` and `pdftoppm` in
 the PATH, earlier versions from git and the backup. No eject there.
+The preview also reads UTF-16 and old accents (Latin-1), and a log with zeros in it; with nothing to show (empty, held by Windows as `pagefile.sys`
+is, not a text) it says why.
+
+**Linux (L:)**, in This PC where `~/.local/share/barch/linux-ro` is (kept outside the repo): this PC's Linux partition, read-only. Locked, a
+click asks for the passphrase and opens it; its padlock closes it again, as locking Windows does (`linuxdrive.h`).
+
+`barch-files --on` (in `control\build\windows\dist`) makes Win+E, the drives and the folders opened from the desktop or by other programs open
+here (`folders_win.h`, only this user's registry); `--off` gives them back to Explorer, which goes on being the taskbar and the desktop and
+opens the Recycle Bin and "show in folder". The other programs' open and save dialogs are still Windows'.
 
 `tests/test_files.cpp` covers the rules, the trash, archives, filters and a pane over a real folder, `tests/engine.sh` the copies; `agent/tests/test_versions.py` and `test_drop.py` the rest.

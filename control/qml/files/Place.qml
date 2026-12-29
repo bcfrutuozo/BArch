@@ -35,11 +35,11 @@ Rectangle {
         visible: p.place.removable && p.place.mounted && p.place.device !== ""
         anchors { right: parent.right; rightMargin: 8 }
         y: 5; width: 18
-        text: "\u{F01EA}"
+        text: p.place.locks ? "\u{F033E}" : "\u{F01EA}"
         font.pixelSize: 14
         color: ejectArea.containsMouse ? Ui.accent : Ui.subtext
         MouseArea { id: ejectArea; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; onClicked: p.eject() }
-        Tip { text: "Eject: safe to unplug after it"; when: ejectArea.containsMouse }
+        Tip { text: p.place.locks ? "Lock it: the passphrase opens it again" : "Eject: safe to unplug after it"; when: ejectArea.containsMouse }
     }
     Rectangle {
         visible: p.bar

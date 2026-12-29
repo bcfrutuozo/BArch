@@ -3,22 +3,14 @@
 
 #include <QCollator>
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
 #include <QStandardPaths>
 #include <QThread>
 #include <QtQml>
 
-#include <cerrno>
-#include <csignal>
-#include <pwd.h>
-#include <sys/resource.h>
-#include <sys/syscall.h>
-#include <unistd.h>
 
 #include <algorithm>
+#include <climits>
 #include <utility>
 
 namespace monitor {
@@ -32,33 +24,16 @@ static double weight(const Use &u, const QString &by) {
     return u.cpu * 1e12 + u.memory;          // the same processor: by memory, not by luck
 }
 static void put(QVariantMap &m, const Use &u) { m["cpu"] = u.cpu; m["memory"] = u.memory; m["gpu"] = u.gpu; m["vram"] = u.vram; m["read"] = u.read; m["write"] = u.write; m["down"] = u.down; m["up"] = u.up; }
-static QString userName(uint id) {
-    static QHash<uint, QString> known;
-    if (!known.contains(id)) { const passwd *p = ::getpwuid(id); known[id] = p ? QString::fromLocal8Bit(p->pw_name) : QString::number(id); }
-    return known[id];
-}
-
-QString danger(const QString &id, const QString &kind) {
-    if (id == "Hyprland" || id == "Login") return "This is the desktop itself: every window closes with it.";
-    if (id == "systemd") return "This starts and keeps everything else: the session ends with it.";
-    if (id.startsWith("dbus")) return "Every program talks through this one: the session would not survive it.";
-    if (id == "qs" || id == "quickshell") return "This is the bar, and the lock of the screen lives in it: if it is locked, it cannot be opened again.";
-    if (id == "pipewire" || id == "wireplumber" || id == "pipewire-pulse") return "The sound stops until it starts again.";
-    if (kind == "system") return "This is a service of the system.";
-    if (kind == "session") return "The session depends on this one.";
-    return {};
-}
-
 static QVariantMap one(const Process &p, const Programs &programs) {
     const Program known = programs.of(p.owner.id);
-    QVariantMap m{{"name", p.name}, {"about", p.title}, {"pid", p.pid}, {"count", 1}, {"state", QString(QChar(p.stat.state))}, {"kind", p.owner.kind}, {"owner", p.owner.id}, {"user", userName(p.user)}, {"mine", p.user == ::getuid()}, {"nice", p.stat.nice}, {"open", false}, {"icon", Programs::picture(known.icon)}};
+    QVariantMap m{{"name", p.name}, {"about", p.title}, {"pid", p.pid}, {"count", 1}, {"state", QString(QChar(p.stat.state))}, {"kind", p.owner.kind}, {"owner", p.owner.id}, {"user", userName(p.user)}, {"mine", mine(p)}, {"nice", p.stat.nice}, {"open", false}, {"icon", p.owner.icon.isEmpty() ? Programs::picture(known.icon) : p.owner.icon}};
     put(m, p.use);
     return m;
 }
 
 static bool lets(const Wish &wish, const Programs &programs, const Process &p) {
     for (const QString &w : wish.filter.split(' ', Qt::SkipEmptyParts))
-        if (!p.name.contains(w, Qt::CaseInsensitive) && !p.title.contains(w, Qt::CaseInsensitive) && !p.owner.id.contains(w, Qt::CaseInsensitive) && QString::number(p.pid) != w && !programs.of(p.owner.id).name.contains(w, Qt::CaseInsensitive)) return false;
+        if (!p.name.contains(w, Qt::CaseInsensitive) && !p.title.contains(w, Qt::CaseInsensitive) && !p.owner.id.contains(w, Qt::CaseInsensitive) && QString::number(p.pid) != w && !p.owner.name.contains(w, Qt::CaseInsensitive) && !programs.of(p.owner.id).name.contains(w, Qt::CaseInsensitive)) return false;
     return true;
 }
 QList<Process> meant(const QList<Process> &all, const Programs &programs, const Wish &wish, const QString &key) {
@@ -95,7 +70,7 @@ QList<Row> arrange(const QList<Process> &all, const Programs &programs, const Wi
         g.use.add(p.use);
         g.in << &p;
     }
-    const auto name = [&](const Group &g) { const Program known = programs.of(g.in.first()->owner.id); return g.in.first()->owner.kind == "kernel" ? QString("Linux") : known.name.isEmpty() ? pretty(g.in.first()->owner.id) : known.name; };
+    const auto name = [&](const Group &g) { const Owner &o = g.in.first()->owner; if (!o.name.isEmpty()) return o.name; const Program known = programs.of(o.id); return o.kind == "kernel" ? QString("Linux") : known.name.isEmpty() ? pretty(o.id) : known.name; };
     std::stable_sort(groups.begin(), groups.end(), [&](const Group &a, const Group &b) { return before(a.use, name(a), b.use, name(b)); });
     for (Group &g : groups) {
         const Process &first = *g.in.first();
@@ -116,30 +91,12 @@ QList<Row> arrange(const QList<Process> &all, const Programs &programs, const Wi
     return out;
 }
 
-// ---- doing something to one
-QString act(int pid, quint64 start, const QString &what) {
-    const int fd = int(::syscall(SYS_pidfd_open, pid, 0));
-    if (fd < 0) return errno == ESRCH ? QString() : QString::fromLocal8Bit(std::strerror(errno));          // already gone
-    QFile f("/proc/" + QString::number(pid) + "/stat");
-    Stat s;
-    const bool same = f.open(QIODevice::ReadOnly) && parseStat(f.readAll(), &s) && s.start == start;          // the number may be another's by now
-    int bad = 0;
-    if (same) {
-        if (what == "nicer" || what == "normal") bad = ::setpriority(PRIO_PROCESS, id_t(pid), what == "nicer" ? 10 : 0) ? errno : 0;
-        else {
-            const int sig = what == "kill" ? SIGKILL : what == "pause" ? SIGSTOP : what == "go" ? SIGCONT : what == "end" ? SIGTERM : 0;
-            if (sig && ::syscall(SYS_pidfd_send_signal, fd, sig, nullptr, 0) != 0 && errno != ESRCH) bad = errno;
-        }
-    }
-    ::close(fd);
-    if (bad == EPERM || bad == EACCES) return what == "normal" ? "Only root may give it back its priority" : "It belongs to another user, only root may";
-    return bad ? QString::fromLocal8Bit(std::strerror(bad)) : QString();
-}
-
 // ---- the model
 Table::Table(QObject *parent) : QAbstractListModel(parent), m_sampler(std::make_shared<Sampler>()), m_thread(new QThread), m_there(new QObject), m_timer(new QTimer(this)) {
+#ifndef Q_OS_WIN          // there the sampler names them itself
     m_programs.read(QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation));
     m_programs.games(QDir::homePath() + "/.local/share/Steam");
+#endif
     m_there->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_there, &QObject::deleteLater);
     connect(m_thread, &QThread::finished, m_thread, &QObject::deleteLater);
@@ -220,52 +177,20 @@ QVariantMap Table::at(const QString &key) const {
     return m;
 }
 
-static QByteArray all(const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); }
 void Table::details(const QString &key, const QJSValue &done) {
     const QList<Process> l = of(key);
     if (l.isEmpty()) return;
     auto held = std::make_shared<QJSValue>(done);
     files::pool()->start([this, gone = m_gone, l, held] {
-        QVariantList out;
-        const auto add = [&](const QString &k, const QString &v) { if (!v.isEmpty()) out << QVariantMap{{"k", k}, {"v", v}}; };
-        const Process &p = l.first();
-        const QString at = "/proc/" + QString::number(p.pid);
-        double boot = 0;
-        for (const QByteArray &line : all("/proc/stat").split('\n')) if (line.startsWith("btime ")) boot = line.mid(6).toDouble();
-        const QDateTime since = QDateTime::fromSecsSinceEpoch(qint64(boot + double(p.stat.start) / double(::sysconf(_SC_CLK_TCK))));
-        add("Started", since.toString(since.date() == QDate::currentDate() ? "HH:mm" : "yyyy-MM-dd HH:mm"));
-        if (l.size() == 1) {
-            add("Process", QString::number(p.pid) + ", started by " + QString::number(p.parent) + ' ' + QString::fromUtf8(all("/proc/" + QString::number(p.parent) + "/comm")).trimmed());
-            add("Command", p.title);
-            add("Program", p.exe);
-            add("Works in", QFile::symLinkTarget(at + "/cwd"));
-            add("Threads", QString::number(p.stat.threads));
-            add("Open files", QString::number(QDir(at + "/fd").entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot).size()));
-            for (const QByteArray &line : all(at + "/smaps_rollup").split('\n')) {          // slow for a big one, exact
-                if (line.startsWith("Pss:")) add("Memory, its share", QString::number(line.mid(4).simplified().split(' ').first().toDouble() / 1024, 'f', 1) + " MB");
-                if (line.startsWith("Swap:") && line.mid(5).simplified().split(' ').first().toDouble() > 0) add("In swap", QString::number(line.mid(5).simplified().split(' ').first().toDouble() / 1024, 'f', 1) + " MB");
-            }
-            if (p.stat.nice) add("Priority", QString::number(p.stat.nice) + (p.stat.nice > 0 ? " (gives way to others)" : " (before others)"));
-        } else {
-            int threads = 0;
-            for (const Process &q : l) threads += q.stat.threads;
-            add("Processes", QString::number(l.size()) + ", " + QString::number(threads) + " threads");
-            add("Program", p.exe);
-        }
-        add("User", userName(p.user));
+        const QVariantList out = facts(l);
         QMetaObject::invokeMethod(qApp, [this, gone, held, out] { const QJSValue f = std::exchange(*held, {}); if (!*gone) f.call({qjsEngine(this)->toScriptValue(out)}); }, Qt::QueuedConnection);
     });
 }
 void Table::act(const QString &key, const QString &what, const QJSValue &done) {
-    QString error;
     QList<Process> l = of(key);
-    l.removeIf([](const Process &p) { return p.owner.kind == "kernel"; });
+    l.removeIf([&](const Process &p) { return p.owner.kind == "kernel" || (p.pid == int(QCoreApplication::applicationPid()) && what != "end"); });          // nor itself
     std::sort(l.begin(), l.end(), [](const Process &a, const Process &b) { return a.stat.start < b.stat.start; });          // the first one closes the others in good order
-    for (const Process &p : std::as_const(l)) {
-        if (p.pid == int(QCoreApplication::applicationPid()) && what != "end") continue;          // not itself
-        if (const QString e = monitor::act(p.pid, p.stat.start, what); error.isEmpty()) error = e;
-    }
-    done.call({error});
+    done.call({monitor::act(l, what)});
     QTimer::singleShot(250, this, &Table::ask);
 }
 

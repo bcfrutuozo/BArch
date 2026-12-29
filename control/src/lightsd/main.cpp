@@ -4,6 +4,7 @@
 
 #include "lightsettings.h"
 #include "recorder.h"
+#include "server.h"
 
 #include <QCoreApplication>
 
@@ -39,6 +40,7 @@ int main(int argc, char *argv[]) {
     service = &s;
     perf::Background recording;          // every game's frames and use (src/perf)
     recorder = &recording;
+    const deep::Server deep;          // what only an Administrator may read, while the Monitor asks (src/deep)
 
     WNDCLASSW c{};
     c.lpfnWndProc = onMessage;

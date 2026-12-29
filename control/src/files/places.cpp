@@ -1,5 +1,6 @@
 #include "places.h"
 #include "icons.h"
+#include "linuxdrive.h"
 #include "trash.h"
 
 #include <QDir>
@@ -31,7 +32,7 @@ namespace files {
 
 static QString glyph(uint code) { return QString::fromUcs4(reinterpret_cast<const char32_t *>(&code), 1); }
 static QString statePath() { return QDir::homePath() + "/.local/state/barch/files.json"; }
-static const uint kDisk = 0xF02CA, kGames = 0xF0297, kUsb = 0xF11F0, kNas = 0xF08F3, kPhone = 0xF011C, kTrash = 0xF01B4, kGit = 0xF02A2, kFolder = 0xF024B, kVault = 0xF099D;
+static const uint kDisk = 0xF02CA, kGames = 0xF0297, kUsb = 0xF11F0, kNas = 0xF08F3, kPhone = 0xF011C, kTrash = 0xF01B4, kGit = 0xF02A2, kFolder = 0xF024B, kVault = 0xF099D, kCloud = 0xF015F, kLinux = 0xF033D, kLocked = 0xF033E;
 
 static QVariantMap place(const QString &label, uint icon, const QString &path) {
     return {{"label", label}, {"icon", glyph(icon)}, {"path", path}, {"note", QString()}, {"used", -1.0}, {"device", QString()}, {"removable", false}, {"mounted", true}};
@@ -44,6 +45,14 @@ static void room(QVariantMap &p, const QString &path) {          // may wait on 
     p["used"] = 1.0 - double(s.bytesAvailable()) / double(s.bytesTotal());
     if (s.isReadOnly()) p["note"] = "read-only";
 }
+
+#ifdef Q_OS_WIN
+// this PC's Linux, read-only, as the drive L: (linuxdrive.h): it is asked what the letter leads to, never the drive itself, which would wake WSL
+static bool linuxOpen() {
+    wchar_t to[512]{};
+    return QueryDosDeviceW(L"L:", to, 512) && QString::fromWCharArray(to).contains("wsl.localhost", Qt::CaseInsensitive);
+}
+#endif
 
 Places::Places(QObject *parent) : QObject(parent) {
     QFile f(statePath());
@@ -103,7 +112,10 @@ QVariantList Places::basics() const {
     add("Pictures", 0xF02E9, QStandardPaths::PicturesLocation);
     add("Videos", 0xF0381, QStandardPaths::MoviesLocation);
     add("Music", 0xF0387, QStandardPaths::MusicLocation);
+    const QString cloud = home() + "/Nextcloud";
+    if (QFileInfo::exists(cloud)) out.append(place("Nextcloud", kCloud, cloud));
     for (const QString &p : pins()) {
+        if (p == cloud) continue;
         const bool project = QFileInfo::exists(p + "/.git");
         QVariantMap m = place(QFileInfo(p).fileName().isEmpty() ? p : QFileInfo(p).fileName(), project ? kGit : kFolder, p);
         m["own"] = true;
@@ -112,7 +124,7 @@ QVariantList Places::basics() const {
     return out;
 }
 
-struct Found { QVariantList computer, devices, house; QVariantMap trash; QList<Root> roots; };
+struct Found { QVariantList computer, devices, network; QVariantMap trash; QList<Root> roots; };
 
 static Found look(const QString &home) {
     Found f;
@@ -122,15 +134,25 @@ static Found look(const QString &home) {
         if (p["mounted"].toBool()) f.roots.append({p["label"].toString(), p["path"].toString()});
     };
 #ifdef Q_OS_WIN
+    const bool here = QFileInfo::exists(linuxdrive::script()), linux = here && linuxOpen();
     for (const QStorageInfo &s : QStorageInfo::mountedVolumes()) {
         const QString root = QDir::cleanPath(s.rootPath());          // C:/
+        if (linux && root == "L:/") continue;          // it has its own entry
         const UINT type = GetDriveTypeW(reinterpret_cast<const wchar_t *>(QDir::toNativeSeparators(root).utf16()));
         const QString letter = root.left(2), name = s.name();
         const bool system = QDir::cleanPath(qEnvironmentVariable("SystemDrive")) == letter;
         const QString label = system ? "System (" + letter + ")" : (name.isEmpty() ? QString("Disk") : name) + " (" + letter + ")";
         QVariantMap p = place(label, type == DRIVE_REMOTE ? kNas : type == DRIVE_REMOVABLE || type == DRIVE_CDROM ? kUsb : name.contains("game", Qt::CaseInsensitive) ? kGames : kDisk, root);
         room(p, root);
-        add(type == DRIVE_REMOTE ? f.house : type == DRIVE_REMOVABLE || type == DRIVE_CDROM ? f.devices : f.computer, p);
+        add(type == DRIVE_REMOTE ? f.network : type == DRIVE_REMOVABLE || type == DRIVE_CDROM ? f.devices : f.computer, p);
+    }
+    if (here) {
+        QVariantMap p = place("Linux (L:)", linux ? kLinux : kLocked, "L:/");
+        p["mounted"] = linux;
+        p["note"] = linux ? "read-only" : "locked";
+        p["device"] = linuxdrive::kDevice;
+        p["locks"] = p["removable"] = true;
+        add(f.computer, p);
     }
 #else
     QProcess lsblk;
@@ -154,7 +176,7 @@ static Found look(const QString &home) {
         for (const Root &r : networkPlaces(mounts)) {
             QVariantMap p = place(r.label, kNas, r.path);
             for (const Mount &m : mounts) if (isNetwork(m.type) && m.target.startsWith(r.path)) { room(p, m.target); break; }
-            add(f.house, p);
+            add(f.network, p);
         }
     }
     f.trash = place("Trash", kTrash, homeTrash() + "/files");
@@ -184,7 +206,7 @@ static Found look(const QString &home) {
         if (QFileInfo::exists(dir)) {
             QVariantMap p = place("iPhone", kPhone, dir);
             p["note"] = "received";
-            f.house.append(p);
+            f.network.append(p);
         }
     }
 #endif
@@ -199,11 +221,11 @@ void Places::refresh() {
         Job::deliver(job, [this, job, f = std::move(f)] {
             job->stopped = true;
             const QVariantList pinned = basics();
-            if (pinned == m_pinned && f.computer == m_computer && f.devices == m_devices && f.house == m_house && f.trash == m_trash) return;
+            if (pinned == m_pinned && f.computer == m_computer && f.devices == m_devices && f.network == m_network && f.trash == m_trash) return;
             m_pinned = pinned;
             m_computer = f.computer;
             m_devices = f.devices;
-            m_house = f.house;
+            m_network = f.network;
             m_trash = f.trash;
             m_roots = f.roots;
             emit changed();

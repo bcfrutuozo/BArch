@@ -105,6 +105,13 @@ static void rules() {
     check("a text's line", l.found && l.number == 2 && l.text == "two Three");
     check("not in a binary", !findInText(QByteArray("three\0three", 11), "three").found);
 
+    const QByteArray wide("\xFF\xFEo\0i\0\n\0t\0w\0o\0", 14), swapped("\xFE\xFF\0o\0i", 6);
+    check("Windows' two-byte text", !looksBinary(wide) && lettersOf(wide) == Letters::Utf16 && decoded(wide, Letters::Utf16).mid(1) == "oi\ntwo" && findInText(wide, "TWO").number == 2);
+    check("and the other way round", !looksBinary(swapped) && decoded(swapped, lettersOf(swapped)).mid(1) == "oi");
+    check("an old program's accents", lettersOf("a\xE7\xE3o") == Letters::Latin && decoded("a\xE7\xE3o", Letters::Latin) == QString::fromUtf8("ação"));
+    check("a letter cut at the end is still UTF-8", lettersOf("a\xC3") == Letters::Utf8);
+    check("a log with zeros is looked at, a program is not", looksBinary(QByteArray("LOG\0\0one line", 13)) && mostlyText(QByteArray("LOG\0\0one line", 13)) && !mostlyText(QByteArray("\1\2\3\0\4\5ab", 8)));
+
     const QVariantMap c{{"keyword", "k"}, {"string", "s"}, {"comment", "c"}, {"name", "n"}, {"number", "d"}};
     same("no markup from a file", highlight("<b>&</b>", "txt", c), "&lt;b&gt;&amp;&lt;/b&gt;");
     same("python", highlight("def f(): # <x>", "py", c), "<font color=\"k\">def</font> <font color=\"n\">f</font>(): <font color=\"c\"># &lt;x&gt;</font>");

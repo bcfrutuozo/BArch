@@ -42,7 +42,12 @@ QHash<QString, QString> gitTags(const QByteArray &porcelain, const QString &pref
 struct Line { bool found = false; int number = 0; QString text; };
 Line findInText(const QByteArray &data, const QString &query);   // the first line with it, case ignored; never in a binary
 
+// how a text's letters are written: UTF-8 but for what Windows and its old programs leave behind
+enum class Letters { Utf8, Utf16, Utf16Swapped, Latin };
+Letters lettersOf(const QByteArray &head);
+QString decoded(const QByteArray &data, Letters l);              // the mark at the beginning too, if there is one
 bool looksBinary(const QByteArray &head);
+bool mostlyText(const QByteArray &head);                         // a log with some zeros in it: to be looked at, not edited
 QString highlight(const QString &text, const QString &suffix, const QVariantMap &colors);          // as StyledText
 
 }  // namespace files

@@ -139,10 +139,8 @@ QJsonObject Hub::cardOf(const QList<Reading> &l) const {
 QJsonObject Hub::who() const {
     QJsonArray l;
     for (const auto &[s, c] : m_clients) l << QJsonObject{{"as", c.as}, {"want", c.want}, {"every", c.every}, {"since", double(c.began)}};
-    timespec used{}, up{};
-    ::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &used);
     return {{"k", "who"}, {"clients", l}, {"every", m_clients.empty() ? 0 : m_timer.interval()}, {"small", double(m_small)}, {"whole", double(m_whole)},
-        {"cpu_s", double(used.tv_sec) + double(used.tv_nsec) / 1e9}, {"up_s", double(m_clock.elapsed()) / 1000}, {"kept", int(m_past.size())}};
+        {"cpu_s", double(std::clock()) / CLOCKS_PER_SEC}, {"up_s", double(m_clock.elapsed()) / 1000}, {"kept", int(m_past.size())}};
 }
 
 }  // namespace monitor

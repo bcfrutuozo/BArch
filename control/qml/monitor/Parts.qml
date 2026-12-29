@@ -23,8 +23,15 @@ Item {
         if (!words.length && at > 0) return page.list[at] ? page.list[at].rows : []
         const l = []
         for (const p of parts.parts) {
-            const hits = p.rows.filter(r => !r.head && words.every(w => (p.title + " " + r.k + " " + r.v).toLowerCase().includes(w)))
-            if (hits.length) l.push({ k: p.title, v: "", head: true }, ...hits)
+            let under = "", said = ""          // the disk or the stick a row is of
+            for (const r of p.rows) {
+                if (r.head) { under = r.k; continue }
+                if (!words.every(w => (p.title + " " + under + " " + r.k + " " + r.v).toLowerCase().includes(w))) continue
+                const head = under ? p.title + ": " + under : p.title
+                if (head !== said) l.push({ k: head, v: "", head: true })
+                said = head
+                l.push(r)
+            }
         }
         return l
     }

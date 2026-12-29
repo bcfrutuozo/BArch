@@ -1,4 +1,5 @@
 #include "desk.h"
+#include "linuxdrive.h"
 #include "background.h"
 #include "core.h"
 #include "icons.h"
@@ -178,11 +179,29 @@ static QString reason(int code, const QByteArray &err) {
     return e.isEmpty() ? QString("It did not work") : e;
 }
 
+#ifdef Q_OS_WIN
+static QString linuxDrive(const char *what) {
+    QProcess p;          // it stays while the drive is open: nothing of this program's may be held by it
+    p.setProgram("pythonw");
+    p.setArguments({linuxdrive::script(), what});
+    p.setStandardInputFile(QProcess::nullDevice());
+    p.setStandardOutputFile(QProcess::nullDevice());
+    p.setStandardErrorFile(QProcess::nullDevice());
+    return p.startDetached() ? QString() : QString("Python is not installed");
+}
+#endif
+
 void Desk::mount(const QString &device, const QJSValue &done) {
+#ifdef Q_OS_WIN
+    if (device == linuxdrive::kDevice) { done.call({linuxDrive("unlock")}); return; }
+#endif
     run({"udisksctl", "mount", "-b", device}, [done](int code, const QByteArray &, const QByteArray &err) { done.call({reason(code, err)}); });
 }
 
 void Desk::eject(const QString &device, const QJSValue &done) {
+#ifdef Q_OS_WIN
+    if (device == linuxdrive::kDevice) { done.call({linuxDrive("lock")}); return; }
+#endif
     // One the system mounts by itself (fstab: the Toolkit) lives in this machine: it stays in the list, a click from being back.
     // The power goes only from a visitor, since only unplugging and plugging it again brings a disk back from that.
     run({"findmnt", "-sn", "-o", "TARGET", "-S", device}, [this, device, done](int, const QByteArray &resident, const QByteArray &) {

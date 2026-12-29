@@ -32,6 +32,7 @@ Window {
     // another start of the program asks this one instead (appwindow.cpp)
     function summon(to) {
         leaving = false
+        Places.refresh()          // the drive that asked for it may be new
         if (visibility === Window.Minimized || !visible) showNormal()
         raise()
         requestActivate()
@@ -228,12 +229,13 @@ Window {
         const own = p.own === true
         const list = [{ label: "Open", icon: "\u{F03CC}", run: () => win.go(p.path) }, { label: "Open in a new tab", icon: "\u{F0415}", run: () => win.newTab(p.path) },
             { label: "Open in the second pane", icon: "\u{F0728}", run: () => win.beside(p.path) }]
+        if (p.locks) list.push({ line: true }, { label: "Lock", icon: "\u{F033E}", run: () => sidebar.lock(p) })
         if (own) list.push({ line: true }, { label: "Unpin", icon: "\u{F0404}", run: () => Places.unpin(p.path) })
         menu.openAt(hover.point.position.x, hover.point.position.y, list)
     }
     function palette() {
         const list = []
-        for (const group of [Places.pinned, Places.computer, Places.devices, Places.house]) for (const p of group)
+        for (const group of [Places.pinned, Places.computer, Places.devices, Places.network]) for (const p of group)
             if (p.mounted) list.push({ label: p.label, icon: p.icon, also: "go to " + p.path, run: () => win.go(p.path) })
         list.push({ label: "List", icon: "\u{F0572}", keys: "Ctrl+1", also: "view", run: () => win.setView(false) }, { label: "Grid with pictures", icon: "\u{F0570}", keys: "Ctrl+2", also: "view thumbnails", run: () => win.setView(true) },
             { label: "What takes room", icon: "\u{F0126}", keys: "Ctrl+3", also: "size space disk usage biggest", run: () => win.folder.measuring = !win.folder.measuring }, { label: "Filters", icon: "\u{F0232}", also: "search kind type size date", run: () => filters.open() },
@@ -305,6 +307,7 @@ Window {
             anchors.fill: parent
             spacing: 0
             SideBar {
+                id: sidebar
                 Layout.fillHeight: true; Layout.preferredWidth: 214
                 here: win.folder ? win.folder.path : ""
                 onGo: (path, newTab) => newTab ? win.newTab(path) : win.go(path)
