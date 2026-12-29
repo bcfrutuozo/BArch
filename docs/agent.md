@@ -93,6 +93,10 @@ without any AI:
   disk, so it leaves `BArch/needs-chkdsk` there and Windows asks for a `chkdsk`. On **Windows** `barch-reportd` runs
   `agent/disk_win.py`: the disk, NVMe and NTFS errors of the System log, once a minute, and the games' disk when it is
   not there. Windows cannot see btrfs, but it shares the SSD with it: a disk error there counts for both.
+- **A card that vanished** (`agent/parts.py`): the kernel says nothing of a device it does not find, and the Wi-Fi card was
+  gone for three days unseen. Every sample counts what is on PCIe (by ids, since addresses change when one goes); one that
+  was there and is not is `part.missing`, said once in each boot for 14 days, then taken as removed on purpose, and
+  `part.back` when it returns. For the Wi-Fi card the notification says what brings it back: no power at all for a minute.
   The **power supply** too (`agent/psu.py`, `barch psu status|watch`): the MSI MPG Ai1300TS over its USB
   cable (JUSB1), read only. `psu.out_w|in_w|eff|temp|fan`, the rails (`psu.12v.v|a`...) and, for each
   12V-2x6 connector carrying current, `psu.c<n>.p1..p6` (amps per wire), `max`, `spread`, `avg` and `watts`;

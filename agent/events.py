@@ -57,6 +57,7 @@ import agenda  # noqa: E402  agent/agenda.py
 import nas  # noqa: E402  agent/nas.py
 import disk  # noqa: E402  agent/disk.py
 import pfsense  # noqa: E402  agent/pfsense.py
+import parts  # noqa: E402  agent/parts.py
 import psu  # noqa: E402  agent/psu.py
 import sensors  # noqa: E402  agent/sensors.py
 import ups  # noqa: E402  agent/ups.py
@@ -1030,6 +1031,27 @@ class Daemon:
             self.disk_mtime = mtime
         return self.disk_rows
 
+    def sample_parts(self) -> list[tuple[str, float]]:
+        """The cards of this machine (agent/parts.py): part.missing when one it had is not on PCIe, part.back."""
+        state = self.rules.state.setdefault("parts", {})
+        had = {k: v["n"] for k, v in state.get("parts", {}).items()}
+        told = parts.changes(parts.present(), state, parts.boot_id(), time.time())
+        if had != {k: v["n"] for k, v in state["parts"].items()}:          # learned: kept at once, or a stop now would lose it
+            self.rules.save_state()
+        for name, data in told:
+            what = parts.name(data["id"] + " 0000")
+            data["name"] = what
+            if name == "part.back":
+                data["text"] = f"{what} is back"
+            elif data["wifi"] == "yes":
+                data["text"] = (f"The Wi-Fi card ({what}) is not on the machine. Shut down, switch the power supply off at its back, hold the power "
+                                "button for 10 seconds and wait a minute")
+            else:
+                data["text"] = f"{what} ({data['kind']}) was here and is not on the machine any more"
+            self.emit(name, data)
+            self.rules.save_state()
+        return []
+
     def psu_raw(self) -> dict:
         if not self.sensed:
             return psu.read()
@@ -1457,7 +1479,7 @@ class Daemon:
                 self.cfg = self.rules.cfg
                 rows = []
                 for fn in (self.sample_system, self.sample_gpu, self.sample_net, self.sample_bar, self.sample_pods,
-                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_psu, self.sample_ups, self.sample_claude, self.sample_wow):
+                           self.sample_nas, self.sample_fw, self.sample_disk, self.sample_parts, self.sample_psu, self.sample_ups, self.sample_claude, self.sample_wow):
                     try:
                         rows += fn()
                     except Exception as e:  # noqa: BLE001
