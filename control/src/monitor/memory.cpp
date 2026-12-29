@@ -79,16 +79,21 @@ void sticks(Part *p, const QList<QVariantMap> &l, const QMap<int, QByteArray> &s
     for (int i = 0; i < l.size(); ++i) if (l[i]["size"].toDouble() > 0) used << i;
     const QList<int> at = spd.keys();
     const bool same = std::all_of(at.begin(), at.end(), [&](int i) { return used.contains(i); });
+    QString maker;          // its logo, shown for the whole part, but only when every stick fitted is the same brand
+    bool mixed = false;
     for (int i = 0; i < l.size(); ++i) {
         const QVariantMap &m = l[i];
+        if (m["size"].toDouble() <= 0) continue;
         const QString slot = m["slot"].toString();
-        if (m["size"].toDouble() <= 0) { p->head(slot.isEmpty() ? QString("Slot %1").arg(i + 1) : slot).row("Is", "Empty"); continue; }
         Spd s;
         const bool told = parseSpd(spd.value(same ? i : at.value(used.indexOf(i), -1)), &s);
         const int runs = m["runs"].toInt();
         int speed = m["speed"].toInt();
         for (const auto &x : std::as_const(s.profiles)) speed = std::max(speed, x.speed);
-        p->head(slot + (told ? ": " + s.maker + " " + s.part : ": " + m["part"].toString()));
+        if (told) {
+            p->head(slot + ": " + s.maker + " " + s.part, s.maker, s.part, "memory");
+            if (maker.isEmpty()) maker = s.maker; else if (s.maker != maker) mixed = true;
+        } else p->head(slot + ": " + m["part"].toString());
         p->row("Part number", told ? s.part : m["part"].toString());
         p->row("Size", QString("%1 GB of %2").arg(m["size"].toDouble() / 1073741824.0).arg(m["type"].toString()) + (told ? " " + s.kind : m["form"].toString().isEmpty() ? QString() : " " + m["form"].toString()));
         p->row("Runs at", runs ? QString("%1 MT/s").arg(runs) : QString(), runs && speed && runs < speed ? QString("It is made for %1 MT/s: its EXPO or XMP profile is off in the BIOS").arg(speed) : "");
@@ -101,6 +106,7 @@ void sticks(Part *p, const QList<QVariantMap> &l, const QMap<int, QByteArray> &s
             p->row(x.name, QString("%1 MT/s at %2-%3-%4-%5, tRC %6, tRFC %7 ns, %8 V").arg(x.speed).arg(x.cl).arg(x.rcd).arg(x.rp).arg(x.ras).arg(x.rc).arg(x.rfc).arg(x.vdd, 0, 'f', 2) + (x.vddq != x.vdd ? QString(", VDDQ %1 V").arg(x.vddq, 0, 'f', 2) : "") + (x.vpp != 1.8 ? QString(", VPP %1 V").arg(x.vpp, 0, 'f', 2) : ""));
         p->row("Power regulator", s.power).row("Hub", s.hub.isEmpty() ? QString() : s.hub + ", with its own thermometer").row("Its SPD", "revision " + s.revision);
     }
+    if (!maker.isEmpty() && !mixed) p->pictured(maker, maker, "memory");          // every stick is the one brand: its logo for the whole part, not just each one
 }
 
 }  // namespace monitor

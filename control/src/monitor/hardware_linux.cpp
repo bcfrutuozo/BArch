@@ -60,12 +60,15 @@ QVariantList inventory() {
         utsname u{};
         ::uname(&u);
         Part p("System", 0xF0379, os["PRETTY_NAME"]);
+        p.pictured("Arch Linux", "Arch Linux", "system");
         p.row("Distribution", os["PRETTY_NAME"]).row("Kernel", QString::fromUtf8(u.release)).row("Built", QString::fromUtf8(u.version));
         if (const QString v = QString::fromUtf8(ran("hyprctl", {"version"})).section('\n', 0, 0).section(" built", 0, 0); v.startsWith("Hyprland")) p.row("Desktop", v);
         p.row("Starts by", QFileInfo::exists("/sys/firmware/efi") ? "UEFI" : "BIOS");
         for (const QString &f : QDir("/sys/firmware/efi/efivars").entryList({"SecureBoot-*"}, QDir::Files)) { const QByteArray v = slurp(("/sys/firmware/efi/efivars/" + f).toLocal8Bit()); if (v.size() == 5) p.row("Secure Boot", v[4] ? "On" : "Off"); }
         if (const QString v = line("/sys/class/tpm/tpm0/tpm_version_major"); !v.isEmpty()) p.row("TPM", v + ".0");
-        p.row("Kernel tainted by", line("/proc/sys/kernel/tainted") == "0" ? "Nothing" : QString::fromUtf8(ran("sh", {"-c", "cat /sys/module/*/taint 2>/dev/null | tr -d '\\n' | grep -q O && echo 'Modules from outside the kernel, such as NVIDIA’s'"})).trimmed());
+        QStringList tainted;
+        for (const QString &m : QDir("/sys/module").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) if (!line("/sys/module/" + m + "/taint").isEmpty()) tainted << m;
+        p.row("Kernel tainted by", line("/proc/sys/kernel/tainted") == "0" ? "Nothing" : tainted.isEmpty() ? "Something, by no module's own word" : tainted.join(", "));
         out << p;
     }
     // ---- the processor
@@ -74,6 +77,7 @@ QVariantList inventory() {
         for (const QByteArray &l : slurp("/proc/cpuinfo").split('\n')) { const QString k = QString::fromUtf8(l).section(':', 0, 0).trimmed(); if (!f.contains(k)) f[k] = QString::fromUtf8(l).section(':', 1).trimmed(); }
         const QString name = QString(f["model name"]).remove(QRegularExpression(" \\d+-Core Processor|\\(R\\)|\\(TM\\)"));
         Part p("Processor", 0xF061A, name);
+        p.pictured(f["vendor_id"] == "GenuineIntel" ? "Intel" : f["vendor_id"] == "AuthenticAMD" ? "AMD" : QString(), name, "cpu");
         const int threads = line(cpu + "present").section('-', -1).toInt() + 1;
         p.row("Name", f["model name"]).row("Cores and threads", f["cpu cores"] + " cores, " + QString::number(threads) + " threads");
         p.row("Microcode", f["microcode"]);
@@ -112,6 +116,7 @@ QVariantList inventory() {
     // ---- the board
     {
         Part p("Board", 0xF0697, line(dmi + "board_name"));
+        p.pictured(shorter(line(dmi + "board_vendor")), line(dmi + "board_name"), "board");
         const QString date = line(dmi + "bios_date");
         const auto real = [](const QString &s) { return s.contains("filled by", Qt::CaseInsensitive) || s.contains("default string", Qt::CaseInsensitive) ? QString() : s; };
         p.row("Maker", line(dmi + "board_vendor")).row("Model", line(dmi + "board_name")).row("Revision", real(line(dmi + "board_version"))).row("Product", real(line(dmi + "product_name"))).row("BIOS", line(dmi + "bios_version") + " of " + date.section('/', 2, 2) + "-" + date.section('/', 0, 0) + "-" + date.section('/', 1, 1));
@@ -152,7 +157,8 @@ QVariantList inventory() {
             const double size = line(at + "size").toDouble() * 512;
             if (model.isEmpty() || size <= 0) continue;
             ++n;
-            p.head(line(at + "device/vendor").startsWith("0x") ? model : (line(at + "device/vendor") + " " + model).simplified()).row("Is", "/dev/" + d + ", " + kit::Sys::size(size));
+            const QString shown = line(at + "device/vendor").startsWith("0x") ? model : (line(at + "device/vendor") + " " + model).simplified();
+            p.head(shown, "", model, "disk").row("Is", "/dev/" + d + ", " + kit::Sys::size(size));
             p.row("Firmware", line(at + (d.startsWith("nvme") ? "device/firmware_rev" : "device/rev")));
             const QString bus = QFileInfo(at + "device").canonicalFilePath();
             for (auto i = smart.begin(); i != smart.end(); ++i) if (const QString disk = i.key().section('/', -1); disk == d || (disk.startsWith("nvme") && d.startsWith(disk + "n"))) {
@@ -181,7 +187,7 @@ QVariantList inventory() {
             for (const Pci &x : cards) if (dev.endsWith(x.at)) { name = shorter(x.maker) + " " + x.name; mine = x; }
             const bool on = line(at + "operstate") == "up";
             const double s = line(at + "speed").toDouble();
-            p.head(name).row("Is", c + (on ? "" : ", with nothing plugged in")).row("Driver", version(QFileInfo(at + "device/driver").canonicalFilePath().section('/', -1)));
+            p.head(name, mine.at.isEmpty() ? QString() : shorter(mine.maker), name, "network").row("Is", c + (on ? "" : ", with nothing plugged in")).row("Driver", version(QFileInfo(at + "device/driver").canonicalFilePath().section('/', -1)));
             if (!mine.at.isEmpty()) p.row("PCI", mine.ids + ", at " + mine.at.section(':', 1));
             for (const QByteArray &l : ran("ethtool", {"-i", c}).split('\n')) if (l.startsWith("firmware-version:")) p.row("Firmware", QString::fromUtf8(l).section(':', 1).trimmed().remove("N/A"));
             if (on && s > 0) { p.row("Speed", (s >= 1000 ? QString::number(s / 1000) + " Gb/s" : QString::number(s) + " Mb/s") + (line(at + "duplex") == "full" ? "" : ", one way at a time")); up << c; }
@@ -201,8 +207,13 @@ QVariantList inventory() {
             return s;
         };
         const QList<QByteArray> l = slurp("/proc/asound/cards").split('\n');
-        for (qsizetype i = 0; i + 1 < l.size(); i += 2) p.row(QString::fromUtf8(l[i]).section(" - ", 1), QString::fromUtf8(l[i + 1]).trimmed().section(" at ", 0, 0) + ", " + (l[i].contains("USB-Audio") ? "USB" : "PCIe") + codecs(QString::fromUtf8(l[i]).trimmed().section(' ', 0, 0)));
-        if (!p.rows.isEmpty()) p.at["about"] = QString::number(p.rows.size()) + (p.rows.size() == 1 ? " device" : " devices");
+        int n = 0;
+        for (qsizetype i = 0; i + 1 < l.size(); i += 2) {
+            const QString title = QString::fromUtf8(l[i]).section(" - ", 1), chips = codecs(QString::fromUtf8(l[i]).trimmed().section(' ', 0, 0));
+            p.head(title, "", title + chips, "sound").row("Is", QString::fromUtf8(l[i + 1]).trimmed().section(" at ", 0, 0) + ", " + (l[i].contains("USB-Audio") ? "USB" : "PCIe") + chips);
+            ++n;
+        }
+        if (n) p.at["about"] = QString::number(n) + (n == 1 ? " device" : " devices");
         out << p;
     }
     // ---- what is plugged into USB
@@ -216,7 +227,8 @@ QVariantList inventory() {
             QString name = (line(u + "manufacturer") + " " + line(u + "product")).simplified();
             if (name.isEmpty()) name = QString::fromUtf8(ran("lsusb", {"-d", line(u + "idVendor") + ":" + line(u + "idProduct")})).section(line(u + "idProduct"), 1).section('\n', 0, 0).trimmed();
             const double s = line(u + "speed").toDouble();
-            p.row(name.isEmpty() ? line(u + "idVendor") + ":" + line(u + "idProduct") : name, QString("%1, USB %4, port %2%3, %5").arg(s >= 1000 ? QString::number(s / 1000) + " Gb/s" : QString::number(s) + " Mb/s", d, line(u + "bMaxPower") == "0mA" ? "" : ", may take " + line(u + "bMaxPower").replace("mA", " mA")).arg(line(u + "version").trimmed(), line(u + "idVendor") + ":" + line(u + "idProduct")));
+            const QString shown = name.isEmpty() ? line(u + "idVendor") + ":" + line(u + "idProduct") : name;
+            p.head(shown, "", shown, "usb").row("Is", QString("%1, USB %4, port %2%3, %5").arg(s >= 1000 ? QString::number(s / 1000) + " Gb/s" : QString::number(s) + " Mb/s", d, line(u + "bMaxPower") == "0mA" ? "" : ", may take " + line(u + "bMaxPower").replace("mA", " mA")).arg(line(u + "version").trimmed(), line(u + "idVendor") + ":" + line(u + "idProduct")));
             ++n;
         }
         p.at["about"] = QString("%1").arg(n);
@@ -228,7 +240,7 @@ QVariantList inventory() {
         int n = 0;
         for (const Pci &c : cards) {
             if (c.kind == "Host bridge" || c.kind == "PCI bridge" || c.name.contains("Dummy")) continue;
-            p.row(shorter(c.maker) + " " + c.name, QStringList{c.kind, c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, version(c.driver), "at " + c.at.section(':', 1), c.ids}.filter(QRegularExpression(".")).join(", "), c.kind.contains("VGA") ? "" : slow(c));
+            p.head(shorter(c.maker) + " " + c.name, shorter(c.maker), c.name, "pcie").row("Is", QStringList{c.kind, c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, version(c.driver), "at " + c.at.section(':', 1), c.ids}.filter(QRegularExpression(".")).join(", "), c.kind.contains("VGA") ? "" : slow(c));
             ++n;
         }
         p.at["about"] = QString("%1").arg(n);

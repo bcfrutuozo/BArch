@@ -64,6 +64,7 @@ header with nothing in it is left out, and so is a card reader or a stick until 
 ## Hardware
 
 What the machine is made of, all of it one below the other (**Everything**) or a part alone. It can be searched, copied or saved, to ask for help or compare; no serial number nor address is in it.
+A click picks a row, the arrows move between them, **Ctrl+C** (or a right click) copies the value under it.
 
 - **Processor:** design, caches and their ways, chiplets, its best cores, every instruction set and protection it has, by its own word (CPUID, `chip.cpp`).
 - **Memory:** what runs now, and each DDR5 stick by its SPD (`memory.cpp`): who made it and when, whose chips are in it and how they are organized, its regulator, and its JEDEC, EXPO and XMP profiles with
@@ -75,6 +76,17 @@ What the machine is made of, all of it one below the other (**Everything**) or a
 - **Disks:** the health of each NVMe (`nvme.cpp`): life used, written and read, hours, temperature, spare blocks, errors; on Windows also its power, its limits of heat and what it can do. On Linux they are the
   numbers `barch-disk-health` wrote in the last hour.
 - **Network, sound, USB, PCIe:** each device with its driver and version, its ids, where it is and at which speed.
+
+**A logo** sits above the system, the processor, the board, the graphics card, each screen and (where the maker is known) a memory stick, disk, network card, sound or USB or PCIe device
+(`picture.cpp`, `agent/hardware_pics.py`): its maker's or product line's own mark (Arch Linux, Ryzen, GeForce, MSI, Dell, Realtek, Logitech…), not a photo of the exact item — nobody's exact
+board, stick or disk has a reliable, unblocked photo online, and even an article that names the exact model is no guarantee its own photo is the right variant (a real case: Wikipedia's
+picture for "AMD Ryzen 9 9950X3D" was of a different, rare dual-die SKU). A logo has no such risk. It is looked for once per brand or product line ever seen here and kept in
+`~/.local/share/barch/hardware-pics/` (never in the repo), one file per brand in its `manifest.json`; opening the page again never fetches it twice, and every part of the same brand
+shares the one logo. The source is Wikidata's own "logo image" property, picked by hand once per brand rather than found by a loose search (`WIKIDATA_SUBJECTS`; G.Skill has none there, so
+its own site's header logo is used instead) — a short list, so an unfamiliar maker (an ASMedia controller, the UPS's own brand…) is simply left without one; there is no way to set one by
+hand. The sidebar's own icon becomes the logo too, for a part that is a single thing (the system, the processor, the board, the card) and for Memory when every stick fitted happens to be
+the one brand; one made of several possibly different brands, such as Disks, Screens, Network, Sound, USB or PCIe, keeps its plain icon in the sidebar, with the logo only beside each of
+its own rows.
 
 ## On Windows
 

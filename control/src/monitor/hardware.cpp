@@ -191,6 +191,7 @@ bool nvidia(QList<Part> *out, const QString &driver) {
             const auto version = [&] { char b[80]{}; const auto f = reinterpret_cast<int (*)(char *, unsigned)>(library::symbol(lib, "nvmlSystemGetDriverVersion")); return f && f(b, sizeof b) == 0 ? QString::fromUtf8(b) : QString(); };
             const QString name = text("nvmlDeviceGetName");
             Part p("Graphics card", 0xF08AE, QString(name).remove("NVIDIA "));
+            p.pictured("NVIDIA", QString(name).remove("NVIDIA "), "gpu");
             p.row("Name", name).row("Driver", driver.isEmpty() ? version() : driver).row("VBIOS", text("nvmlDeviceGetVbiosVersion"));
             struct { char old[16]; unsigned domain, bus, device, id, sub; char at[32]; } where{};
             if (const auto f = reinterpret_cast<int (*)(void *, void *)>(library::symbol(lib, "nvmlDeviceGetPciInfo_v3")); f && f(card, &where) == 0) {
@@ -229,7 +230,7 @@ bool nvidia(QList<Part> *out, const QString &driver) {
 }
 QString screen(Part *p, Screen s, const QString &at, const QString &now) {
     if (s.name.startsWith(s.maker, Qt::CaseInsensitive)) s.name = s.name.mid(s.maker.size()).trimmed();
-    p->head(s.maker + " " + s.name).row("On", at);
+    p->head(s.maker + " " + s.name, s.maker, s.name, "screen").row("On", at);
     const double inches = std::hypot(s.cmWide, s.cmHigh) / 2.54;
     p->row("Panel", QString("%1 x %2, %3 inches, %4 dots an inch").arg(s.wide).arg(s.high).arg(inches, 0, 'f', 1).arg(inches > 0 ? std::hypot(s.wide, s.high) / inches : 0, 0, 'f', 0));
     p->row("Up to", QString::number(s.hz, 'f', 0) + " Hz" + (s.bits ? QString(", %1 bits a color").arg(s.bits) : ""));

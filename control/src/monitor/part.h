@@ -1,6 +1,7 @@
 // What the two inventories (hardware_linux.cpp, hardware_win.cpp) are written with, and the parts that read the same on both
 #pragma once
 #include "hardware.h"
+#include "picture.h"
 
 #include <QMap>
 
@@ -14,6 +15,22 @@ struct Part {
     Part(const QString &title, uint icon, const QString &about = {}) : at{{"title", title}, {"icon", glyph(icon)}, {"about", about}} {}
     Part &row(const QString &k, const QString &v, const QString &bad = {}) { if (!v.trimmed().isEmpty()) rows << QVariantMap{{"k", k}, {"v", v.trimmed()}, {"bad", bad}}; return *this; }
     Part &head(const QString &t) { rows << QVariantMap{{"k", t}, {"v", ""}, {"head", true}}; return *this; }
+    // the same, for a sub-item (a stick, a disk, a screen, a network card, a sound or USB or PCIe device) with a logo looked for by
+    // vendor and model (kind: cpu, board, gpu, memory, disk, system, screen, network, sound, usb, pcie)
+    Part &head(const QString &t, const QString &vendor, const QString &model, const QString &kind) {
+        QVariantMap m{{"k", t}, {"v", ""}, {"head", true}, {"vendor", vendor}, {"model", model}, {"kind", kind}};
+        if (const QString pic = picture(vendor, model, kind); !pic.isEmpty()) m["picture"] = pic;
+        rows << m;
+        return *this;
+    }
+    // the whole part's own photo (the Processor, the Board, the Graphics card), not a sub-item's
+    Part &pictured(const QString &vendor, const QString &model, const QString &kind) {
+        at["vendor"] = vendor;
+        at["model"] = model;
+        at["kind"] = kind;
+        if (const QString pic = picture(vendor, model, kind); !pic.isEmpty()) at["picture"] = pic;
+        return *this;
+    }
 };
 struct Pci { QString at, kind, maker, name, driver, now, best, ids; };          // ids: 10de:2b85, who assembled it, its revision
 QString shorter(QString maker);          // without its Inc. and Co.

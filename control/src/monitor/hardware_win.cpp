@@ -188,6 +188,7 @@ QVariantList inventory() {
         // the registry still says Windows 10 of what is 11
         const QString name = registry(at, "ProductName").toString().replace("Windows 10", build.toInt() >= 22000 ? "Windows 11" : "Windows 10");
         Part p("System", 0xF05B3, name);
+        p.pictured("Microsoft", "Microsoft Windows", "system");
         p.row("Edition", name).row("Version", registry(at, "DisplayVersion").toString()).row("Build", build + "." + registry(at, "UBR").toString());
         if (const qint64 when = registry(at, "InstallDate").toLongLong()) p.row("Installed on", QDateTime::fromSecsSinceEpoch(when).toString("yyyy-MM-dd"));
         FIRMWARE_TYPE type{};

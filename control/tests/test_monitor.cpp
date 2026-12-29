@@ -212,7 +212,7 @@ int main(int argc, char **argv) {
     Spd st;
     check("a stick", parseSpd(spd, &st) && st.maker == "G.Skill" && st.chips == "SK hynix" && st.part == "F5-6000J3040G32G" && st.made == "week 40 of 2025" && st.kind == "UDIMM" && st.ranks == 2 && st.wide == 8 && st.channels == 2 && st.bits == 32 && st.bytes == 34359738368.0 && st.power == "Anpec PMIC5100");
     check("its profiles", st.profiles.size() == 3 && st.profiles[0].speed == 4800 && st.profiles[0].cl == 40 && st.profiles[0].ras == 77 && st.profiles[1].name == "EXPO 1" && st.profiles[1].speed == 6000 && st.profiles[1].cl == 30 && st.profiles[1].rcd == 40 && st.profiles[1].ras == 96 && std::abs(st.profiles[1].vdd - 1.4) < 0.001 && st.profiles[2].name == "XMP 1" && st.profiles[2].cl == 30);
-    { QList<Part> l{Part("Memory", 0)}; sticks(&l[0], fw.modules, {{0, spd}}); QString all; for (const QVariant &r : l[0].rows) all += r.toMap()["k"].toString() + r.toMap()["v"].toString() + '|'; check("in its slot", all.startsWith("A2: G.Skill") && all.contains("2Rx8") && all.contains("|IsEmpty|")); }
+    { QList<Part> l{Part("Memory", 0)}; sticks(&l[0], fw.modules, {{0, spd}}); QString all; for (const QVariant &r : l[0].rows) all += r.toMap()["k"].toString() + r.toMap()["v"].toString() + '|'; check("in its slot", all.startsWith("A2: G.Skill") && all.contains("2Rx8") && !all.contains("Empty")); }
     spd[30] = 1;
     check("a stick misread", !parseSpd(spd, &st) && !parseSpd({}, &st));
     QByteArray log(512, 0);
