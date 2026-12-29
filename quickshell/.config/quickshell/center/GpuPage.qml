@@ -262,9 +262,9 @@ Item {
                 columns: width > 1100 ? 3 : 1
                 columnSpacing: 12; rowSpacing: 12
                 LiveChart { title: "Load, last 2 min"; unit: "%"; fixedMin: 0; fixedMax: 100
-                            series: [{ label: "GPU", color: Ui.accent, points: page.hist.util }, { label: "memory", color: Ui.green, points: page.hist.mem }] }
-                LiveChart { title: "Temperature, last 2 min"; unit: "°C"; series: [{ label: "GPU", color: Ui.yellow, points: page.hist.temp }] }
-                LiveChart { title: "Power, last 2 min"; unit: "W"; fixedMin: 0; series: [{ label: "GPU", color: Ui.red, points: page.hist.power }] }
+                            series: [{ label: "GPU", color: Ui.parts.gpu, points: page.hist.util }, { label: "memory", color: Ui.parts.memory, points: page.hist.mem }] }
+                LiveChart { title: "Temperature, last 2 min"; unit: "°C"; series: [{ label: "GPU", color: Ui.parts.gpu, points: page.hist.temp }] }
+                LiveChart { title: "Power, last 2 min"; unit: "W"; fixedMin: 0; series: [{ label: "GPU", color: Ui.parts.gpu, points: page.hist.power }] }
             }
 
             // ---------- processes and tuning ----------

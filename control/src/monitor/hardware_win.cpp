@@ -369,7 +369,7 @@ QVariantList inventory() {
         }
         if (set != INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(set);
         for (const Part &o : std::as_const(found)) { p.rows += o.rows; ++n; }
-        p.at["about"] = QString("%1").arg(n);
+        p.at["about"] = QString("%1 disks").arg(n);
         out << p;
     }
     // ---- network
@@ -399,8 +399,12 @@ QVariantList inventory() {
     // ---- sound
     {
         Part p("Sound", 0xF057E);
-        for (const Device &d : devices(nullptr, &GUID_DEVCLASS_MEDIA)) if (!d.id.startsWith("ROOT\\") && !d.id.startsWith("SW") && !d.id.startsWith("BTHHF")) p.row(d.name, (d.id.startsWith("USB\\") ? "USB" : d.id.startsWith("BTH") ? "Bluetooth" : d.id.startsWith("HDAUDIO\\") || d.id.startsWith("PCI\\") ? "PCIe" : d.id.section('\\', 0, 0)) + (d.maker.startsWith('(') ? "" : ", " + d.maker) + (d.version.isEmpty() ? "" : ", " + d.driver + " " + d.version));
-        if (!p.rows.isEmpty()) p.at["about"] = QString::number(p.rows.size()) + (p.rows.size() == 1 ? " device" : " devices");
+        int n = 0;
+        for (const Device &d : devices(nullptr, &GUID_DEVCLASS_MEDIA)) if (!d.id.startsWith("ROOT\\") && !d.id.startsWith("SW") && !d.id.startsWith("BTHHF")) {
+            p.head(d.name).sort(sortOf(d.name + " audio")).row("Connected by", d.id.startsWith("USB\\") ? "USB" : d.id.startsWith("BTH") ? "Bluetooth" : d.id.startsWith("HDAUDIO\\") || d.id.startsWith("PCI\\") ? "PCIe" : d.id.section('\\', 0, 0)).row("Made by", d.maker.startsWith('(') ? QString() : d.maker).row("Driver", d.version.isEmpty() ? QString() : d.driver + " " + d.version);
+            ++n;
+        }
+        if (n) p.at["about"] = QString::number(n) + (n == 1 ? " device" : " devices");
         out << p;
     }
     // ---- what is plugged into USB
@@ -412,14 +416,12 @@ QVariantList inventory() {
             if (d.id.contains("&MI_") || d.id.contains("ROOT_HUB") || d.driver.startsWith("USBHUB", Qt::CaseInsensitive)) continue;          // a part of one, or a hub
             const auto at = QRegularExpression("Port_#0*(\\d+)\\.Hub_#0*(\\d+)").match(d.where);
             const QString id = d.id.section('\\', 1, 1).left(17).toUpper();
-            QStringList said;
-            for (const Plugged &x : ports) if (x.id == id && said.isEmpty()) said << x.speed << QString("USB %1.%2").arg(x.version >> 8).arg(x.version >> 4 & 15);
-            said << (at.hasMatch() ? QString("port %1 of hub %2").arg(at.captured(1), at.captured(2)) : d.kind) << QString(id).remove("VID_").replace("&PID_", ":").toLower() << d.driver;
-            said.removeAll(QString());
-            p.row(d.name, said.join(", "));
+            p.head(d.name).group(at.hasMatch() ? "Hub " + at.captured(2) : QString()).sort(sortOf(d.name + ' ' + d.kind));
+            for (const Plugged &x : ports) if (x.id == id) { p.row("Speed", x.speed).row("Speaks", QString("USB %1.%2").arg(x.version >> 8).arg(x.version >> 4 & 15)); break; }
+            p.row("Port", at.hasMatch() ? QString("%1 of hub %2").arg(at.captured(1), at.captured(2)) : QString()).row("ID", QString(id).remove("VID_").replace("&PID_", ":").toLower()).row("Driver", d.driver);
             ++n;
         }
-        p.at["about"] = QString("%1").arg(n);
+        p.at["about"] = QString("%1 devices").arg(n);
         out << p;
     }
     // ---- everything on PCIe
@@ -429,10 +431,11 @@ QVariantList inventory() {
         for (const Device &d : cards) {
             const Pci &c = d.pci;
             if (d.driver.compare("pci", Qt::CaseInsensitive) == 0 || c.driver.isEmpty()) continue;          // bridges, and what nothing drives
-            p.row(c.name, QStringList{c.maker.startsWith("Generic") || c.maker.startsWith("Standard") ? QString() : shorter(c.maker), c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, c.driver + (d.version.isEmpty() ? "" : " " + d.version), "at " + monitor::at(d), c.ids}.filter(QRegularExpression(".")).join(", "), d.kind == "Display" ? "" : slow(c));
+            p.head(c.name).sort(sortOf(c.name + ' ' + d.kind)).row("Made by", c.maker.startsWith("Generic") || c.maker.startsWith("Standard") ? QString() : shorter(c.maker)).row("Link", c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, d.kind == "Display" ? "" : slow(c))
+                .row("Driver", c.driver + (d.version.isEmpty() ? "" : " " + d.version)).row("At", monitor::at(d)).row("ID", c.ids);
             ++n;
         }
-        p.at["about"] = QString("%1").arg(n);
+        p.at["about"] = QString("%1 devices").arg(n);
         out << p;
     }
     QVariantList l;

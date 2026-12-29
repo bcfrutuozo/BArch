@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QFile>
+#include <QJsonArray>
 #include <QNetworkAccessManager>
 #include <QTimer>
 #include <QVariant>
@@ -29,6 +30,7 @@ struct Track {
     bool crossed(double limit);          // true once each time it stays past the limit
 };
 QString cell(const QString &text);          // of a CSV
+QVariantList marksOf(const QJsonArray &events);          // of what barch-events noted, what explains a chart: [{t, label, bad}], the oldest first
 bool hasHistory(const QString &metric);          // Windows keeps fewer: what barch-reportd sends to the collector on the NAS
 double fromMetric(const QString &metric, double v);          // what metrics.db keeps, in the unit of the reading
 
@@ -40,6 +42,7 @@ class Board : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCount NOTIFY changed)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY wishChanged)
     Q_PROPERTY(QStringList closed READ closed WRITE setClosed NOTIFY wishChanged)          // the devices folded
+    Q_PROPERTY(QStringList first READ first WRITE setFirst NOTIFY wishChanged)          // the ones kept, before every device
     Q_PROPERTY(QVariantMap limits READ limits WRITE setLimits NOTIFY wishChanged)          // key -> what to warn above
     Q_PROPERTY(double since READ since NOTIFY changed)          // when the counting began
     Q_PROPERTY(QString log READ log NOTIFY logChanged)          // the file being written, or nothing
@@ -48,6 +51,7 @@ class Board : public QAbstractListModel {
     Q_PROPERTY(int hot READ hot NOTIFY changed)          // how many are at their limit
     Q_PROPERTY(QVariantMap machine READ machine NOTIFY changed)          // the few numbers at the top of the processes
     Q_PROPERTY(QVariantMap flows READ flows NOTIFY changed)          // read, write, download, upload: all disks and all networks, the last looks
+    Q_PROPERTY(QVariantList marks READ marks NOTIFY marksChanged)          // [{t, label, bad}]: games opened, the mains gone, the graphics card held back
     Q_PROPERTY(bool alone READ alone NOTIFY runningChanged)          // the shared reader does not answer: it reads by itself
 
 public:
@@ -65,6 +69,8 @@ public:
     void setFilter(const QString &f) { if (f != m_filter) { m_filter = f; arrange(); emit wishChanged(); } }
     QStringList closed() const { return m_closed; }
     void setClosed(const QStringList &c) { if (c != m_closed) { m_closed = c; arrange(); emit wishChanged(); } }
+    QStringList first() const { return m_first; }
+    void setFirst(const QStringList &f) { if (f != m_first) { m_first = f; arrange(); emit wishChanged(); } }
     QVariantMap limits() const { return m_limits; }
     void setLimits(const QVariantMap &l) { m_limits = l; for (Track &t : m_all) t.over = 0; emit wishChanged(); arrange(); }
     double since() const { return m_since; }
@@ -86,6 +92,10 @@ public:
     Q_INVOKABLE bool kept(const QString &key) const { const auto t = m_all.constFind(key); return t != m_all.cend() && hasHistory(t->last.metric); }
     Q_INVOKABLE QVariantMap said(const QString &key, double from, double to) const;
     Q_INVOKABLE QVariantList values(const QString &key, int most) const;          // the last ones, only what they said
+    // rows over time, for a map of them: each row the highest of its keys in every column, -1 where nothing was said
+    Q_INVOKABLE QVariantList rows(const QVariantList &keys, double from, double to, int columns) const;
+    QVariantList marks() const { return m_events + m_held; }
+    Q_INVOKABLE void lookBack(double seconds);          // asks what happened in them: marksChanged()
     Q_INVOKABLE void reset();
     Q_INVOKABLE void fold(const QString &device);
     Q_INVOKABLE void foldAll(bool on) { setClosed(on ? m_devices : QStringList()); }
@@ -97,6 +107,7 @@ signals:
     void runningChanged();
     void changed();
     void longerCame();
+    void marksChanged();
     void wishChanged();
     void logChanged();
     void devicesChanged();
@@ -119,6 +130,8 @@ private:
     Past m_before;          // of what has not said anything here yet
     QHash<QString, Longer> m_longer;          // key and period
     QVariantMap m_machine, m_flows;
+    QVariantList m_events, m_held;          // from the daemon; what the graphics card said here
+    bool m_asking = false;
     bool m_on = false;
     std::shared_ptr<Sources> m_sources;
     QString m_slowed;
@@ -127,7 +140,7 @@ private:
     QTimer *m_timer;
     bool m_busy = false;
     QHash<QString, Track> m_all;
-    QStringList m_order, m_devices, m_closed, m_columns;
+    QStringList m_order, m_devices, m_closed, m_first, m_columns;
     QList<Row> m_rows;
     QString m_filter;
     QVariantMap m_limits;

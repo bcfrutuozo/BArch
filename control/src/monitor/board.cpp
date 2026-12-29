@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
+#include <QMap>
+#include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
@@ -19,6 +21,7 @@
 namespace monitor {
 
 static constexpr int kKeep = 3600;
+static const QString kFirst = "Favorites";
 
 void Track::take(const Reading &r, double at, int keep) {
     last = r;
@@ -51,6 +54,35 @@ QVariantMap Track::said(double from, double to) const {
         least = std::min(least, v); most = std::max(most, v); all += v; end = i->first;
     }
     return n ? QVariantMap{{"low", least}, {"top", most}, {"average", all / double(n)}, {"begin", begin}, {"end", end}} : QVariantMap();
+}
+QVariantList marksOf(const QJsonArray &events) {
+    QMap<double, QJsonObject> l;          // in order, whatever order they came in
+    for (const QJsonValue &v : events) { double t = v["ts"].toDouble(); while (l.contains(t)) t += 0.001; l[t] = v.toObject(); }
+    QVariantList out;
+    QHash<QString, QSet<QString>> open;          // a game opens more than one window
+    QHash<QString, int> shut;          // where its end was written: it is not one if it comes back at once
+    const auto put = [&](double t, const QString &label, bool bad = false) { out << QVariantMap{{"t", t}, {"label", label}, {"bad", bad}}; };
+    for (auto i = l.cbegin(); i != l.cend(); ++i) {
+        const QString e = i.value()["event"].toString();
+        const QJsonObject d = i.value()["data"].toObject();
+        if (e.startsWith("window.")) {
+            const QString c = d["class"].toString(), title = d["title"].toString();
+            if (!c.startsWith("steam_app_") || title.isEmpty()) continue;
+            QSet<QString> &w = open[c];
+            if (e == "window.open") {
+                const bool first = w.isEmpty();
+                w << d["address"].toString();
+                if (!first) continue;
+                if (const int at = shut.value(c, -1); at >= 0 && i.key() - out[at].toMap()["t"].toDouble() < 90) { out[at] = QVariant(); shut.remove(c); continue; }
+                put(i.key(), title + " opened");
+            } else if (e == "window.close" && w.remove(d["address"].toString()) && w.isEmpty()) { shut[c] = int(out.size()); put(i.key(), title + " closed"); }
+        } else if (e == "ups.battery") put(i.key(), "the mains went out", true);
+        else if (e == "ups.mains") put(i.key(), "the mains are back");
+        else if (e == "boot") put(i.key(), "started");
+        else if (e == "failure") put(i.key(), d["unit"].toString().section('.', 0, 0) + " failed", true);
+    }
+    out.removeIf([](const QVariant &v) { return !v.isValid(); });
+    return out;
 }
 bool hasHistory(const QString &m) {
 #ifdef Q_OS_WIN
@@ -124,6 +156,11 @@ void Board::sum(const QList<Reading> &l) {
 }
 void Board::take(const QList<Reading> &l, double at) {
     m_seen = at;
+    // only what holds it back at work: at rest it is always at some limit
+    if (const bool held = m_slowed.contains("power") || m_slowed.contains("heat") || m_slowed.contains("hot"); held && m_machine["gpu"].toDouble() > 50) {
+        if (m_held.isEmpty() || at - m_held.last().toMap()["until"].toDouble() > 60) { m_held << QVariantMap{{"t", at}, {"label", "graphics card " + m_slowed}, {"bad", true}, {"until", at}}; emit marksChanged(); }
+        else { QVariantMap m = m_held.last().toMap(); m["until"] = at; m_held.last() = m; }
+    }
     sum(l);
     if (m_since == 0) m_since = at;
     QStringList order, devices;
@@ -147,6 +184,11 @@ void Board::take(const QList<Reading> &l, double at) {
 void Board::arrange() {
     QList<Row> rows;
     const QStringList words = m_filter.simplified().split(' ', Qt::SkipEmptyParts);
+    if (words.isEmpty()) {
+        QList<Row> kept;
+        for (const QString &k : std::as_const(m_first)) if (m_order.contains(k)) kept << Row{k, false};
+        if (!kept.isEmpty()) { rows << Row{kFirst, true}; if (!m_closed.contains(kFirst)) rows += kept; }
+    }
     for (const QString &d : std::as_const(m_devices)) {
         QList<Row> mine;
         for (const QString &k : std::as_const(m_order)) {
@@ -172,7 +214,7 @@ QVariant Board::data(const QModelIndex &i, int) const {
     const Row &r = m_rows[i.row()];
     if (!r.head) return map(*m_all.constFind(r.key));
     int worst = 0;
-    for (const QString &k : m_order) if (const Track &t = *m_all.constFind(k); t.last.device == r.key) worst = std::max(worst, t.state());
+    for (const QString &k : m_order) if (const Track &t = *m_all.constFind(k); r.key == kFirst ? m_first.contains(k) : t.last.device == r.key) worst = std::max(worst, t.state());
     return QVariantMap{{"head", true}, {"key", ""}, {"device", r.key}, {"state", worst}, {"closed", m_closed.contains(r.key) && m_filter.isEmpty()}};
 }
 int Board::hot() const { return int(std::count_if(m_order.begin(), m_order.end(), [this](const QString &k) { const Track &t = *m_all.constFind(k); return t.state() == 2 && t.last.kind != "load" && t.last.kind != "data"; })); }
@@ -194,7 +236,9 @@ QVariantList Board::between(const QString &key, double from, double to) const {
     const qsizetype n = end - begin, step = std::max<qsizetype>(1, n / 600);
     for (auto i = begin; i < end; i += std::min<qsizetype>(step, end - i)) {
         const auto j = std::max_element(i, i + std::min<qsizetype>(step, end - i), [](const auto &a, const auto &b) { return a.second < b.second; });
-        l << QVariantMap{{"t", j->first}, {"v", j->second}};
+        QVariantMap m{{"t", j->first}, {"v", j->second}};
+        if (step > 1) m["l"] = std::min_element(i, i + std::min<qsizetype>(step, end - i), [](const auto &a, const auto &b) { return a.second < b.second; })->second;
+        l << m;
     }
     return l;
 }
@@ -250,6 +294,38 @@ QVariantList Board::values(const QString &key, int most) const {
     const auto t = m_all.constFind(key);
     if (t != m_all.cend()) for (qsizetype i = std::max<qsizetype>(0, t->past.size() - most); i < t->past.size(); ++i) l << t->past[i].second;
     return l;
+}
+QVariantList Board::rows(const QVariantList &keys, double from, double to, int columns) const {
+    QVariantList out;
+    if (columns < 1 || to <= from) return out;
+    for (const QVariant &row : keys) {
+        QList<double> most(columns, -1);
+        for (const QString &key : row.toStringList()) {
+            const auto t = m_all.constFind(key);
+            if (t == m_all.cend()) continue;
+            for (auto i = std::lower_bound(t->past.begin(), t->past.end(), from, [](const auto &p, double at) { return p.first < at; }); i != t->past.end() && i->first <= to; ++i) { double &v = most[std::min(columns - 1, int((i->first - from) / (to - from) * columns))]; v = std::max(v, double(i->second)); }
+        }
+        // what was read seldom, before the window opened, holds until the next: a map with stripes says nothing
+        const int hold = int(75 / ((to - from) / columns));
+        for (int i = 1, since = 0; i < columns; ++i) { if (most[i] >= 0) since = 0; else if (++since <= hold) most[i] = most[i - 1]; }
+        QVariantList l;
+        for (const double v : std::as_const(most)) l << v;
+        out << QVariant(l);
+    }
+    return out;
+}
+void Board::lookBack(double seconds) {
+#ifndef Q_OS_WIN          // there nothing keeps them
+    if (m_asking) return;
+    m_asking = true;
+    kit::run(this, {"barch", "events", "log", "600", "--since", QString::number(int(seconds / 60) + 1) + "m", "--json"}, [this](int, const QByteArray &out, const QByteArray &) {
+        m_asking = false;
+        const QVariantList l = marksOf(QJsonDocument::fromJson(out).object()["events"].toArray());
+        if (l != m_events) { m_events = l; emit marksChanged(); }
+    });
+#else
+    Q_UNUSED(seconds)
+#endif
 }
 void Board::reset() { for (Track &t : m_all) t.forget(); m_since = double(QDateTime::currentMSecsSinceEpoch()) / 1000; if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1)); emit changed(); }
 void Board::fold(const QString &d) { QStringList c = m_closed; if (!c.removeAll(d)) c << d; setClosed(c); }

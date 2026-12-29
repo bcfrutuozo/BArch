@@ -87,6 +87,16 @@ Control's **Look** section picks them: **Theme** pins a palette on its side, **W
 same `flavors.json` and `wallpaper.json`; on Linux it goes through `barch theme` and `barch wallpaper`). Explorer,
 menus and classic windows keep Windows' own light or dark: recoloring them would take patched system themes.
 
+## The apps' look
+
+Every program of BArch (Control, Files, View, Shot, Monitor, Notes, Disks, the Armory, the Mixer, the Player, Clip, the palette editor) takes its look from `quickshell/ui/Ui.qml` and the
+controls beside it, and the small programs also from `control/qml/kit`. A change of look is made there, never in one app alone, so all of them keep one identity:
+
+- **Ground and cards:** by day the ground is a shade darker than the palette's and the cards are its white; by night the cards are a little lighter than the ground. A card is `Card` or the kit's `Panel`.
+- **One color for each part of the machine**, in every palette (`Ui.parts`: processor blue, graphics card green, memory violet, disks cyan, network pink, power gold, the board gray); a chart of metrics
+  takes its lines' colors from `Ui.inks(metrics)`. Yellow and red are left for what is near or past its limit.
+- **Movement:** `Ui.quick` (120 ms) for what answers the hand, `Ui.calm` (260 ms) for what changes by itself. Numbers have digits of one width.
+
 ## Room Light
 
 The fourth appearance of the Control Center (`barch theme room`) follows the light in the room instead of the hour: a rainy

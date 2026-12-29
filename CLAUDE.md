@@ -177,6 +177,8 @@ reusing the widget's own functions.
   may poll with no game open, wake more than once a second or write more than once a minute. `barch-perf` tries it in a terminal.
 - **NAS kernel module** (`server/unraid/`): the `i2c-nct6793` build script for OpenRGB on the NAS
   (`docs/nas.md`). It runs on the NAS, never here; the package is per Unraid kernel.
+- **One look for every app** (`docs/theme.md`, "The apps' look"): a change of theme or UI goes in `quickshell/ui` (`Ui.qml`: `parts`, `inks()`, `quick`, `calm`) or `control/qml/kit`, never in one app
+  alone, and is looked at in all of them, light and dark.
 - **Theme:** `quickshell/.config/quickshell/theme/palettes.json` holds the palettes (ten tones
   each) and `theme/Theme.qml` derives everything else from them. Change colors there (or with
   `barch theme edit`), never in the generated files (they are git-ignored and get overwritten).

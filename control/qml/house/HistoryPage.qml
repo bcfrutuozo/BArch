@@ -10,7 +10,6 @@ Item {
     property string range: "24h"
     readonly property var ranges: ["1h", "6h", "24h", "7d", "30d", "1y"]
     readonly property int span: parseInt(range) * ({ h: 3600, d: 86400, y: 366 * 86400 })[range.slice(-1)]
-    readonly property var seriesColors: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.text, Ui.overlay]
     readonly property var mine: Store.metricList.filter(m => m.source === Report.host)
     readonly property real lastMine: mine.reduce((t, m) => Math.max(t, m.ts), 0)
     readonly property var sources: Array.from(new Set(Store.metricList.map(m => m.source)))
@@ -47,7 +46,7 @@ Item {
             if (left === 0) { series = []; return }
             list.forEach((m, i) => Store.seriesOf(source, m, page.range, d => {
                 if (mine !== generation) return
-                out[i] = { label: labels[i] || m, color: page.seriesColors[i % page.seriesColors.length],
+                out[i] = { label: labels[i] || m, color: Ui.inks(list)[i],
                            points: (d.points || []).map(p => ({ t: p.t, v: peaks ? p.max : p.v })) }
                 pending = --left
                 if (left === 0) { axisFrom = from; axisTo = to; series = out }

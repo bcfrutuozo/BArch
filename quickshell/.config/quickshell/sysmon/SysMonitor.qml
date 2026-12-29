@@ -162,6 +162,41 @@ Item {
         onTriggered: sensors.connected = true
     }
 
+    // ---------- os sensores que o BArch Monitor mandou para cá (Sensors, botão direito): [{key, name, kind}] ----------
+    property var chosen: []
+    property var chosenSaid: ({ v: ({}), high: ({}) })
+    FileView {
+        id: monitorKeeps
+        path: Quickshell.env("HOME") + "/.local/state/barch/monitor.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            let l = []
+            try { l = JSON.parse(text()).bar || [] } catch (e) {}
+            if (JSON.stringify(l) !== JSON.stringify(root.chosen)) root.chosen = l
+        }
+    }
+    onChosenChanged: { if (some.connected) some.ask() }
+    Socket {
+        id: some
+        path: sensors.path
+        connected: root.chosen.length > 0 && sensors.connected
+        function ask() { write(JSON.stringify({ as: "the bar, chosen sensors", want: "some", keys: root.chosen.map(o => o.key), every: 3000 }) + "\n"); flush() }
+        onConnectionStateChanged: if (connected) ask()
+        parser: SplitParser {
+            onRead: line => { const o = JSON.parse(line); if (o.k === "some") root.chosenSaid = o }
+        }
+    }
+    function sensorText(o) {
+        const v = chosenSaid.v[o.key]
+        if (v === undefined) return "—"
+        if (o.kind === "rate") return rate(v)
+        if (o.kind === "data") return (v / 1e9).toFixed(1) + " GB"
+        if (o.kind === "clock") return (v / 1000).toFixed(1) + " GHz"
+        return (o.kind === "volt" || o.kind === "amp" ? v.toFixed(2) : Math.round(v)) + ({ temp: "°C", fan: " rpm", volt: " V", amp: " A", watt: " W", load: "%", count: "/s" }[o.kind] || "")
+    }
+
     // ---------- na barra ----------
     // barStyle: "bars" (ícone e barrinhas, padrão), "icon" (só um ícone) ou "numbers" (porcentagens)
     property string barStyle: "bars"
@@ -185,7 +220,7 @@ Item {
     ]
     readonly property string summary: ["CPU " + Math.round(cpuUsage * 100) + "%", "RAM " + Math.round(memUsage * 100) + "%",
         hasGpu ? "GPU " + Math.round(gpuUsage) + "%" : "", hasDisk ? "Disk " + Math.round(diskBusy) + "%" : "",
-        hasNet ? "Net " + rate(Math.max(netRx, netTx)) : ""].filter(s => s).join("  ·  ")
+        hasNet ? "Net " + rate(Math.max(netRx, netTx)) : ""].concat(chosen.map(o => o.name + " " + sensorText(o))).filter(s => s).join("  ·  ")
 
     function barColor(l) { return l === 2 ? crit : l === 1 ? warn : accent }
 
@@ -235,6 +270,21 @@ Item {
                         Behavior on color { ColorAnimation { duration: 200 } }
                     }
                 }
+            }
+        }
+
+        // os sensores escolhidos no BArch Monitor
+        Repeater {
+            model: root.chosen
+            Text {
+                required property var modelData
+                readonly property real high: root.chosenSaid.high[modelData.key] ?? NaN
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.sensorText(modelData)
+                color: high > 0 && root.chosenSaid.v[modelData.key] >= high ? root.crit : root.fg
+                font.family: root.fontFamily
+                font.pixelSize: root.fontSize
+                font.features: { "tnum": 1 }
             }
         }
 

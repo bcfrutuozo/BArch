@@ -20,7 +20,10 @@ Rectangle {
     opacity: enabledBtn ? 1 : 0.4
     color: primary ? Ui.accent : danger ? (mouse.containsMouse || armed ? Ui.red : "transparent") : (mouse.containsMouse ? Ui.surface : "transparent")
     border.width: primary ? 0 : 1
-    border.color: danger ? Ui.red : Ui.surface
+    border.color: danger ? Ui.red : mouse.containsMouse ? Ui.overlay : Ui.surface
+    scale: mouse.pressed ? 0.97 : 1
+    Behavior on color { ColorAnimation { duration: Ui.quick } }
+    Behavior on scale { NumberAnimation { duration: 70 } }
 
     Row {
         id: row

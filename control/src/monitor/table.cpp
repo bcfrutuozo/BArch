@@ -4,6 +4,8 @@
 #include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QThread>
 #include <QtQml>
@@ -24,9 +26,49 @@ static double weight(const Use &u, const QString &by) {
     return u.cpu * 1e12 + u.memory;          // the same processor: by memory, not by luck
 }
 static void put(QVariantMap &m, const Use &u) { m["cpu"] = u.cpu; m["memory"] = u.memory; m["gpu"] = u.gpu; m["vram"] = u.vram; m["read"] = u.read; m["write"] = u.write; m["down"] = u.down; m["up"] = u.up; }
+QString plain(const QString &name, const QString &command) {
+    QStringList l = QProcess::splitCommand(command);
+    if (l.isEmpty()) return {};
+    const auto last = [](QString s) { const bool folder = s.size() > 1 && (s.endsWith('/') || s.endsWith('\\')); if (folder) s.chop(1); return s.mid(std::max(s.lastIndexOf('/'), s.lastIndexOf('\\')) + 1); };
+    const auto value = [&](const QString &flag) { for (const QString &a : std::as_const(l)) if (a.startsWith(flag + '=')) return a.mid(flag.size() + 1); return QString(); };
+    // the browsers, and everything made out of one
+    if (last(l[0]).contains("crashpad", Qt::CaseInsensitive)) return "crash reports";
+    if (const QString type = value("--type"); !type.isEmpty()) {
+        if (type == "renderer") return l.contains("--extension-process") ? "extension" : "tab";
+        if (type == "gpu-process") return "drawing";
+        if (type == "zygote") return "starts the others";
+        if (type == "utility") {
+            const QString of = value("--utility-sub-type").section('.', 0, 0);
+            static const QHash<QString, QString> known{{"network", "network"}, {"audio", "sound"}, {"storage", "storage"}, {"video_capture", "camera"}, {"media", "video"}, {"printing", "printing"}, {"data_decoder", "decoding"}, {"unzip", "unpacking"}};
+            return known.value(of, of.isEmpty() ? "helper" : QString(of).replace('_', ' '));
+        }
+        return QString(type).replace('-', ' ');
+    }
+    if (l.contains("-contentproc")) {
+        static const QHash<QString, QString> known{{"rdd", "video"}, {"socket", "network"}, {"gpu", "drawing"}, {"forkserver", "starts the others"}, {"utility", "helper"}};
+        return known.value(l.last(), l.last());
+    }
+    QString first = last(l.takeFirst());
+    if (first.startsWith('-')) first.remove(0, 1);          // a login shell
+    // whoever runs a script is not what matters: the script is
+    static const QRegularExpression runs("^(python[\\d.]*|bash|sh|zsh|node|perl|ruby|lua|luajit|pwsh|java|dotnet)(\\.exe)?$");
+    if (runs.match(first).hasMatch()) {
+        while (!l.isEmpty() && l[0].startsWith('-') && !QStringList{"-m", "-c", "-lc", "-jar"}.contains(l[0])) l.removeFirst();
+        if (!l.isEmpty() && l[0].startsWith('-')) l.removeFirst();
+        first = l.isEmpty() ? first : last(l.takeFirst());
+    }
+    QStringList out;
+    if (first.compare(name, Qt::CaseInsensitive) && !first.startsWith(name, Qt::CaseInsensitive) && !(first.endsWith(".exe", Qt::CaseInsensitive) && !first.chopped(4).compare(name, Qt::CaseInsensitive))) out << first;
+    for (const QString &a : std::as_const(l)) {
+        const qsizetype eq = a.indexOf('=');
+        out << (a.contains("://") ? a : eq > 0 && a.startsWith('-') ? a.left(eq + 1) + last(a.mid(eq + 1)) : a.startsWith('/') || a.startsWith("./") || a.startsWith('~') || a.mid(1).startsWith(":\\") ? last(a) : a);
+        if (out.join(' ').size() > 160) break;
+    }
+    return out.join(' ').simplified();
+}
 static QVariantMap one(const Process &p, const Programs &programs) {
     const Program known = programs.of(p.owner.id);
-    QVariantMap m{{"name", p.name}, {"about", p.title}, {"pid", p.pid}, {"count", 1}, {"state", QString(QChar(p.stat.state))}, {"kind", p.owner.kind}, {"owner", p.owner.id}, {"user", userName(p.user)}, {"mine", mine(p)}, {"nice", p.stat.nice}, {"open", false}, {"icon", p.owner.icon.isEmpty() ? Programs::picture(known.icon) : p.owner.icon}};
+    QVariantMap m{{"name", p.name}, {"about", plain(p.name, p.title)}, {"command", p.title}, {"pid", p.pid}, {"count", 1}, {"state", QString(QChar(p.stat.state))}, {"kind", p.owner.kind}, {"owner", p.owner.id}, {"user", userName(p.user)}, {"mine", mine(p)}, {"nice", p.stat.nice}, {"open", false}, {"icon", p.owner.icon.isEmpty() ? Programs::picture(known.icon) : p.owner.icon}};
     put(m, p.use);
     return m;
 }
@@ -79,9 +121,10 @@ QList<Row> arrange(const QList<Process> &all, const Programs &programs, const Wi
         m["name"] = name(g);
         m["pid"] = g.in.size() == 1 ? first.pid : 0;
         m["count"] = int(g.in.size());
-        m["about"] = kernel ? "the kernel's own threads" : first.owner.kind == "app" ? (g.in.size() == 1 ? first.title : QString()) : first.owner.kind == "service" ? "in the background" : first.owner.kind == "session" ? "part of the desktop" : "service of the system";
+        m["about"] = kernel ? "the kernel's own threads" : first.owner.kind == "app" ? (g.in.size() == 1 ? plain(first.name, first.title) : QString()) : first.owner.kind == "service" ? "in the background" : first.owner.kind == "session" ? "part of the desktop" : "service of the system";
         m["state"] = std::all_of(g.in.cbegin(), g.in.cend(), [](const Process *p) { return p->stat.state == 'T'; }) ? "T" : "S";
         m["open"] = open;
+        m["command"] = g.in.size() == 1 ? first.title : QString();
         put(m, g.use);
         out << Row{g.key, 0, m};
         if (!open) continue;
@@ -131,7 +174,7 @@ void Table::take(const Look &l) {
         QHash<QString, Use> sums;
         for (const Process &p : l.all) { sums[p.owner.kind + ':' + p.owner.id].add(p.use); sums[QString::number(p.pid)].add(p.use); }
         QHash<QString, QVariantMap> kept;          // what ended is forgotten
-        for (auto i = sums.cbegin(); i != sums.cend(); ++i) { QVariantMap h = m_history.value(i.key()); push(h, "cpu", i->cpu, 60); push(h, "memory", i->memory, 60); push(h, "gpu", i->gpu, 60); kept[i.key()] = h; }
+        for (auto i = sums.cbegin(); i != sums.cend(); ++i) { QVariantMap h = m_history.value(i.key()); push(h, "cpu", i->cpu, 60); push(h, "memory", i->memory, 60); push(h, "gpu", i->gpu, 60); push(h, "disk", i->read + i->write, 60); push(h, "net", i->down + i->up, 60); kept[i.key()] = h; }
         m_history = kept;
     }
     put(arrange(m_last, m_programs, m_wish), m_held);

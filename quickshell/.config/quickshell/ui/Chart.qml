@@ -24,6 +24,8 @@ Item {
     property real to: NaN
     property real markT: NaN
     property string markLabel: ""
+    property var marks: []               // what happened meanwhile: [{ t, label, bad }], a thin line each, with its name where there is room
+    property bool band: false            // what jumps up and down all the time (a clock) as its average, over a band from the least to the most
     property real moment: NaN            // charts side by side: the pointer over one (`looked`) shows the same moment in all
     signal looked(real t)                // NaN when it leaves
     readonly property bool pinned: !isNaN(from) && !isNaN(to) && to > from
@@ -38,8 +40,9 @@ Item {
     readonly property var bounds: {
         let lo = Infinity, hi = -Infinity, t0 = Infinity, t1 = -Infinity
         for (const s of lines) for (const p of s.pts) {
-            if (p.v < lo) lo = p.v
-            if (p.v > hi) hi = p.v
+            const least = p.lo === undefined ? p.v : p.lo, most = p.hi === undefined ? p.v : p.hi
+            if (least < lo) lo = least
+            if (most > hi) hi = most
             if (p.t < t0) t0 = p.t
             if (p.t > t1) t1 = p.t
         }
@@ -59,13 +62,29 @@ Item {
         return { lo: lo, hi: hi, t0: t0, t1: t1 }
     }
     // each line without its holes, and how far apart its samples may be
-    readonly property var lines: series.map(s => { const pts = (s.points || []).filter(p => p.v !== null && p.v !== undefined); return { label: s.label || "", color: s.color || Ui.accent, pts: pts, gap: gapOf(pts) } })
+    readonly property var lines: series.map(s => { const all = (s.points || []).filter(p => p.v !== null && p.v !== undefined), pts = band ? gathered(all) : all; return { label: s.label || "", color: s.color || Ui.accent, pts: pts, gap: gapOf(pts) } })
     onSeriesChanged: canvas.requestPaint()
     onBoundsChanged: { canvas.requestPaint(); if (hoverX >= 0) tell() }          // time goes on under a pointer that rests
     function tell() { const b = bounds, w = width - padL - padR; if (b && w > 0) looked(b.t0 + (hoverX - padL) / w * (b.t1 - b.t0)) }
     onMarkTChanged: canvas.requestPaint()
+    onMarksChanged: canvas.requestPaint()
     Connections { target: Ui; function onThemeChanged() { canvas.requestPaint() } }
 
+    // a handful of samples as one: its average, its least and its most
+    function gathered(pts) {
+        const many = Math.max(12, Math.floor((width - padL - padR) / 9))
+        if (pts.length < many * 2) return pts
+        const t0 = pinned ? from : pts[0].t, wide = ((pinned ? to : pts[pts.length - 1].t) - t0) / many, out = []
+        let at = null, o = null
+        // the edges stay where they are while time goes on, or the whole line would tremble
+        for (const p of pts) {
+            const k = Math.floor(p.t / wide)
+            if (k !== at) { at = k; o = { t: 0, v: 0, lo: Infinity, hi: -Infinity, n: 0 }; out.push(o) }
+            o.t += p.t; o.v += p.v; o.n++
+            o.lo = Math.min(o.lo, p.l !== undefined ? p.l : p.v); o.hi = Math.max(o.hi, p.v)
+        }
+        return out.map(o => ({ t: o.t / o.n, v: o.v / o.n, lo: o.lo, hi: o.hi }))
+    }
     // the first of 1, 2, 2.5, 5, 10... that is not below v
     function round(v) {
         const by = Math.pow(10, Math.floor(Math.log10(v)))
@@ -80,7 +99,7 @@ Item {
         for (let t = Math.ceil((t0 - away) / step) * step + away; t <= t1; t += step) l.push(t)
         return { step: step, at: l }
     }
-    function css(c, a) { return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + (a === undefined ? c.a : a) + ")" }
+    function css(color, a) { const c = Qt.color(color); return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255) + "," + (a === undefined ? c.a : a) + ")" }
     function fmt(v) {
         if (v === undefined || v === null) return ""
         if (format) return format(v)
@@ -157,6 +176,21 @@ Item {
                 ctx.textAlign = mx > chart.padL + w / 2 ? "right" : "left"
                 ctx.fillText(chart.markLabel, mx + (mx > chart.padL + w / 2 ? -6 : 6), chart.padT + h - 8)
             }
+            // what happened: its name at the top, unless it would run over the one before
+            let free = -Infinity
+            for (const m of chart.marks || []) {
+                if (m.t <= b.t0 || m.t >= b.t1) continue
+                const mx = Math.round(x(m.t)) + 0.5, ink = m.bad ? Ui.red : Ui.subtext, wide = ctx.measureText(m.label).width
+                ctx.strokeStyle = chart.css(ink, 0.55)
+                ctx.beginPath(); ctx.moveTo(mx, chart.padT); ctx.lineTo(mx, chart.padT + h); ctx.stroke()
+                ctx.fillStyle = chart.css(ink)
+                ctx.beginPath(); ctx.moveTo(mx - 4, chart.padT); ctx.lineTo(mx + 4, chart.padT); ctx.lineTo(mx, chart.padT + 6); ctx.closePath(); ctx.fill()
+                const left = mx + 7 + wide > width - chart.padR, tx = left ? mx - 7 - wide : mx + 7
+                if (tx < free || tx < chart.padL) continue
+                free = tx + wide + 10
+                ctx.textAlign = "left"
+                ctx.fillText(m.label, tx, chart.padT + 5)
+            }
             // series: a line stops where the sampling stopped (the machine slept, the service was down)
             // instead of running straight across the hole; a lone sample is a dot
             for (const s of chart.lines) {
@@ -175,11 +209,19 @@ Item {
                         ctx.beginPath(); ctx.arc(x(run[0].t), y(run[0].v), runs.length === 1 ? 3 : 1.2, 0, 2 * Math.PI); ctx.fill()
                         continue
                     }
+                    if (run[0].lo !== undefined) {
+                        ctx.beginPath()
+                        run.forEach((p, i) => { if (i === 0) ctx.moveTo(x(p.t), y(p.hi)); else ctx.lineTo(x(p.t), y(p.hi)) })
+                        for (let i = run.length - 1; i >= 0; --i) ctx.lineTo(x(run[i].t), y(run[i].lo))
+                        ctx.closePath()
+                        ctx.fillStyle = chart.css(col, 0.18)
+                        ctx.fill()
+                    }
                     ctx.strokeStyle = chart.css(col)
                     ctx.beginPath()
                     run.forEach((p, i) => { if (i === 0) ctx.moveTo(x(p.t), y(p.v)); else ctx.lineTo(x(p.t), y(p.v)) })
                     ctx.stroke()
-                    if (chart.series.length === 1) {
+                    if (chart.series.length === 1 && run[0].lo === undefined) {
                         ctx.lineTo(x(run[run.length - 1].t), chart.padT + h)
                         ctx.lineTo(x(run[0].t), chart.padT + h)
                         ctx.closePath()
@@ -205,9 +247,11 @@ Item {
             const dots = chart.lines.map(s => {
                 const p = chart.nearest(s.pts, t)
                 if (!p || Math.abs(p.t - t) > Math.max(span * 0.03, Math.min(90, s.gap))) return null     // nothing sampled around here
-                text += "   " + (s.label ? s.label + " " : "") + chart.fmt(p.v)
+                text += "   " + (s.label ? s.label + " " : "") + chart.fmt(p.v) + (p.lo === undefined ? "" : " (" + chart.fmt(p.lo) + " to " + chart.fmt(p.hi) + ")")
                 return { x: chart.padL + (p.t - b.t0) / span * w, y: chart.padT + (1 - (p.v - b.lo) / (b.hi - b.lo)) * h, color: s.color }
             })
+            const near = (chart.marks || []).filter(m => Math.abs(m.t - t) < span * 5 / w)          // the pointer is on one of them
+            if (near.length) text = near.map(m => m.label).join(", ") + "   " + text
             return { text: text, dots: dots }
         }
         Rectangle { x: pointer.at; y: chart.padT; width: 1; height: pointer.h; color: Ui.text; opacity: 0.25 }

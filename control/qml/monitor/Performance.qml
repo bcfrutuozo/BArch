@@ -65,6 +65,7 @@ Item {
     }
     function near(item) { return item.visible && item.y + item.parent.y < flick.contentY + flick.height + 300 && item.y + item.parent.y + item.height > flick.contentY - 300 }
     signal told(string text, bool bad)
+    Timer { interval: 30000; repeat: true; triggeredOnStart: true; running: page.visible; onTriggered: page.board.lookBack(Math.max(3600, page.begun ? Date.now() / 1000 - page.begun : page.range)) }          // what happened meanwhile
     Connections { target: page.board; enabled: page.visible; function onChanged() { page.n++; if (!page.old || page.n % 60 === 0) page.c++ } function onLongerCame() { page.c++ } }
     // what each part shows small, and big; the rest of its readings goes below as numbers
     function mainOf(d) { return ({ Processor: "All of it/load", Memory: "Used/data", "Power supply": "Given to the PC/watt", UPS: "Load/load", Board: "Chipset 1/temp" })[d] || (d.startsWith("Network") ? "Received/rate" : d.startsWith("Graphics cable") ? "All of it/watt" : board.at(d + "/Core/load").key ? "Core/load" : "Read/rate") }
@@ -91,7 +92,8 @@ Item {
         return kept.map(id => all.find(g => g.id === id)).filter(g => g).concat(all.filter(g => chosen.includes(g.device) && !kept.includes(g.id)))
     }
     readonly property bool several: new Set(charts.map(c => c.device)).size > 1
-    readonly property var inks: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.text, Ui.overlay]
+    readonly property var inks: ["power", "net", "cpu", "gpu", "memory", "disk", "board"].map(k => Ui.parts[k])
+    function ink(d, i) { const own = say.part(d); return i === 0 ? own : inks.filter(c => c !== own)[(i - 1) % (inks.length - 1)] }          // the part's own first, and always the same after it
 
     RowLayout {
         anchors.fill: parent
@@ -113,7 +115,7 @@ Item {
                 small: warm.value !== undefined && at.kind !== "temp" ? Math.round(warm.value) + " °C" : ""
                 values: { page.n; return page.board.values(key, 90) }
                 full: at.kind === "load" ? 100 : at.kind === "data" && at.high ? at.high : 0
-                tint: page.say.tint(at.kind)
+                tint: page.say.part(modelData); worth: full > 0 ? 0 : page.say.least(at.kind)
                 adds: true
                 on: page.chosen.includes(modelData)
                 onHit: { page.anchor = modelData; page.choose([modelData]) }
@@ -151,7 +153,7 @@ Item {
                     spacing: 12
                     Repeater {
                         model: page.charts
-                        Rectangle {
+                        Panel {
                             id: card
                             required property var modelData
                             required property int index
@@ -170,17 +172,34 @@ Item {
                             readonly property int rest: page.charts.length % page.shape.columns
                             readonly property int beside: index >= page.charts.length - rest ? rest : page.shape.columns          // the last row is shared by those in it
                             width: Math.floor((grid.width - (beside - 1) * grid.spacing) / beside); height: page.shape.height
-                            radius: Ui.cardRadius; color: Ui.raised
+                            
                             Txt { id: title; x: 14; y: 10; width: Math.min(implicitWidth, card.width - now.width - 70); text: (page.several ? card.modelData.device + ": " : "") + card.modelData.title; color: Ui.subtext; font.pixelSize: 12 }
-                            Txt { x: 14; y: 27; width: card.width - 28; text: card.over.average === undefined ? "" : "average " + page.say.value(card.first.kind, card.over.average) + ",  least " + page.say.value(card.first.kind, card.over.low) + ",  most " + page.say.value(card.first.kind, card.over.top); color: Ui.subtext; font.pixelSize: 11 }
+                            Row {          // which line is which
+                                id: legend
+                                visible: card.modelData.keys.length > 1
+                                x: 14; y: 27; spacing: 12
+                                Repeater {
+                                    model: legend.visible ? card.modelData.keys : []
+                                    Row {
+                                        id: entry
+                                        required property string modelData
+                                        required property int index
+                                        spacing: 5
+                                        Rectangle { width: 8; height: 8; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: page.ink(card.modelData.device, entry.index) }
+                                        Txt { text: (page.width > 1100 || card.modelData.keys.length < 4 ? entry.modelData.split("/")[0].replace("Average of the cores", "Average") : String(entry.index + 1)) + " "; color: Ui.subtext; font.pixelSize: 11 }
+                                    }
+                                }
+                            }
+                            Txt { visible: !legend.visible; x: 14; y: 27; width: card.width - 28; text: card.over.average === undefined ? "" : "average " + page.say.value(card.first.kind, card.over.average) + ",  least " + page.say.value(card.first.kind, card.over.low) + ",  most " + page.say.value(card.first.kind, card.over.top); color: Ui.subtext; font.pixelSize: 11 }
                             Tool { anchors { right: parent.right; rightMargin: 6 } y: 2; icon: "\u{F0403}"; on: card.stays; hint: on ? "No longer keep it" : "Keep it here, whatever else is chosen"; onHit: page.keep(card.modelData.id) }
                             Txt { id: now; anchors { right: parent.right; rightMargin: 42 } y: 7; text: { page.n; return card.modelData.keys.slice(0, 2).map(k => { const r = page.board.at(card.modelData.device + "/" + k); return page.say.value(r.kind, r.value) }).join("   ") } font.bold: true; color: page.say.ink(card.first.state || 0) }
                             Chart {
                                 anchors { fill: parent; topMargin: 46; leftMargin: 6; rightMargin: 6; bottomMargin: 4 }
                                 padL: 64
+                                band: card.first.kind === "clock"; marks: page.board.marks
                                 fixedMin: card.modelData.from !== undefined ? card.modelData.from : NaN
                                 fixedMax: card.modelData.to !== undefined ? card.modelData.to : NaN
-                                series: { if (!card.c) return []; return card.modelData.keys.filter(k => !page.old || page.board.kept(card.modelData.device + "/" + k)).map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: i === 0 ? page.say.tint(card.first.kind) : page.inks.filter(c => !Qt.colorEqual(c, page.say.tint(card.first.kind)))[(i - 1) % (page.inks.length - 1)], points: page.points(card.modelData.device + "/" + k) })) }
+                                series: { if (!card.c) return []; return card.modelData.keys.filter(k => !page.old || page.board.kept(card.modelData.device + "/" + k)).map((k, i) => ({ label: card.modelData.keys.length > 1 ? k.split("/")[0] : "", color: page.ink(card.modelData.device, i), points: page.points(card.modelData.device + "/" + k) })) }
                                 from: card.period ? card.period.from : NaN; to: card.period ? card.period.to : NaN
                                 moment: page.moment
                                 onLooked: t => page.moment = t
@@ -194,48 +213,92 @@ Item {
                         }
                     }
                 }
-                Rectangle {          // each thread, by core
+                Panel {          // the cores over time: a row each, the darker the busier
                     id: threads
-                    visible: page.chosen.includes("Processor")
-                    width: parent.width; height: visible ? cells.y + cells.height + 14 : 0
-                    radius: Ui.cardRadius; color: Ui.raised
+                    visible: page.chosen.includes("Processor") && dies.length > 0
+                    width: parent.width; height: visible ? map.y + map.height + 34 : 0
                     readonly property bool near: page.near(threads)
                     property int n: 0
-                    Connections { target: page; enabled: threads.near && !flick.moving; function onNChanged() { threads.n++ } }
+                    Connections { target: page; enabled: threads.near && !flick.moving; function onCChanged() { threads.n++ } }
                     onNearChanged: n++
-                    readonly property var clocks: { n; return visible ? page.board.of("Cores") : [] }
-                    readonly property int cores: clocks.length
-                    Txt { x: 14; y: 10; text: "Each core: its load, and its clock"; color: Ui.subtext; font.pixelSize: 12 }
-                    Grid {
-                        id: cells
-                        x: 14; y: 36
-                        width: parent.width - 28
-                        columns: Math.max(4, Math.min(8, Math.floor(width / 110)))
-                        spacing: 8
-                        Repeater {
-                            model: threads.cores
-                            Rectangle {
-                                id: core
-                                required property int index
-                                readonly property var at: threads.clocks[index] || ({})
-                                readonly property var one: { threads.n; return page.board.values("Threads/Thread " + index + "/load", 60) }
-                                readonly property var two: { threads.n; return page.board.values("Threads/Thread " + (index + threads.cores) + "/load", 60) }
-                                width: (cells.width - (cells.columns - 1) * cells.spacing) / cells.columns; height: 62
-                                radius: 6; color: Ui.base; clip: true
-                                Spark { anchors { fill: parent; topMargin: 18; margins: 2 } values: core.one; second: core.two; full: 100; slots: 60; color: (core.at.name || "").endsWith("CCD 1") ? Ui.accent : Ui.green }
-                                Txt { x: 7; y: 3; text: core.index; color: Ui.subtext; font.pixelSize: 11 }
-                                Txt { anchors { right: parent.right; rightMargin: 7 } y: 3; text: core.at.value ? (core.at.value / 1000).toFixed(2) + " GHz" : ""; font.pixelSize: 11 }
-                                MouseArea { id: coreOver; anchors.fill: parent; hoverEnabled: true }
-                                Tip { text: (core.at.name || "") + ": " + Math.round(core.one[core.one.length - 1] || 0) + " %" + (core.two.length ? " and " + Math.round(core.two[core.two.length - 1]) + " %" : ""); when: coreOver.containsMouse }
-                            }
+                    // [{name, clock, keys}], and the rows where another chiplet begins
+                    readonly property var dies: {
+                        page.devices
+                        const cores = page.board.of("Cores"), all = cores.length ? cores : page.board.of("Threads"), two = page.board.of("Threads").length >= cores.length * 2
+                        return all.map((r, i) => ({ name: r.name, die: r.name.split(", ")[1] || "", clock: cores.length ? r.key : "", keys: cores.length && two ? ["Threads/Thread " + i + "/load", "Threads/Thread " + (i + cores.length) + "/load"] : ["Threads/Thread " + i + "/load"] }))
+                    }
+                    readonly property real tall: dies.length > 24 ? 11 : 17
+                    function rowAt(i) { let y = i * (tall + 2); for (let k = 1; k <= i; ++k) if (dies[k].die !== dies[k - 1].die) y += 12; return y }
+                    readonly property var span: { n; const now = page.ended || Date.now() / 1000, most = Math.min(3600, page.period.to - page.period.from); return { from: now - most, to: now } }
+                    readonly property int columns: Math.max(20, Math.floor((width - 150) / 6))
+                    readonly property var seen: { n; return visible && near ? page.board.rows(dies.map(d => d.keys), span.from, span.to, Math.min(columns, Math.floor(span.to - span.from))) : [] }
+                    Txt { x: 14; y: 10; text: "Each core over time" + (page.old ? ", its last hour" : "") + ": the stronger, the busier"; color: Ui.subtext; font.pixelSize: 12 }
+                    Row {          // what a color means
+                        anchors { right: parent.right; rightMargin: 14 } y: 10; spacing: 6
+                        Txt { text: "0 %"; color: Ui.subtext; font.pixelSize: 11 }
+                        Row { anchors.verticalCenter: parent.verticalCenter; Repeater { model: 12; Rectangle { required property int index; width: 9; height: 9; color: map.ink(index / 11) } } }
+                        Txt { text: "100 %"; color: Ui.subtext; font.pixelSize: 11 }
+                    }
+                    Repeater {
+                        model: threads.dies.length
+                        Item {
+                            id: label
+                            required property int index
+                            readonly property var d: threads.dies[index] || ({ name: "", die: "", clock: "" })
+                            readonly property bool begins: index === 0 || threads.dies[index - 1]?.die !== d.die
+                            y: map.y + threads.rowAt(index); width: threads.width; height: threads.tall
+                            Txt { x: 14; width: 50; height: parent.height; visible: label.begins && label.d.die !== ""; text: label.d.die; font.pixelSize: 10; color: Ui.subtext }
+                            Txt { x: 56; width: 20; height: parent.height; horizontalAlignment: Text.AlignRight; text: label.index; font.pixelSize: 10; color: Ui.subtext }
+                            Txt { anchors { right: parent.right; rightMargin: 14 } height: parent.height; font.pixelSize: 11; text: { threads.n; const c = label.d.clock ? page.board.at(label.d.clock).value : undefined; return c === undefined ? "" : (c / 1000).toFixed(2) + " GHz" } }
                         }
                     }
+                    Canvas {
+                        id: map
+                        x: 84; y: 36; width: threads.width - 84 - 74; height: threads.dies.length ? threads.rowAt(threads.dies.length - 1) + threads.tall : 0
+                        function ink(v) { return Ui.mix(Ui.mix(Ui.raised, Ui.text, 0.06), Ui.parts.cpu, Math.pow(v, 0.7)) }          // what is little is still seen
+                        property var inks: []
+                        Connections { target: threads; function onSeenChanged() { map.requestPaint() } }
+                        Connections { target: Ui; function onThemeChanged() { map.inks = []; map.requestPaint() } }
+                        onPaint: {
+                            const g = getContext("2d"), l = threads.seen
+                            g.reset()
+                            if (!l.length) return
+                            if (!inks.length) { const all = []; for (let i = 0; i <= 20; ++i) all.push(String(ink(i / 20))); inks = all }
+                            const n = l[0].length, w = width / n
+                            for (let r = 0; r < l.length; ++r) {
+                                const y = threads.rowAt(r)
+                                for (let c = 0; c < n; ++c) { const v = l[r][c]; if (v < 0) continue; g.fillStyle = inks[Math.round(Math.min(100, v) / 5)]; g.fillRect(c * w, y, w - (w > 4 ? 1 : 0), threads.tall) }
+                            }
+                        }
+                        MouseArea {
+                            id: mapOver
+                            anchors.fill: parent; hoverEnabled: true
+                            readonly property var at: {
+                                const l = threads.seen
+                                if (!containsMouse || !l.length) return null
+                                let r = 0
+                                while (r + 1 < l.length && threads.rowAt(r + 1) <= mouseY) ++r
+                                const c = Math.min(l[0].length - 1, Math.max(0, Math.floor(mouseX / width * l[0].length)))
+                                return { row: r, v: l[r][c], t: threads.span.from + (c + 0.5) / l[0].length * (threads.span.to - threads.span.from) }
+                            }
+                            onAtChanged: page.moment = at ? at.t : NaN
+                        }
+                        Rectangle {          // what is under the pointer
+                            visible: mapOver.at !== null && mapOver.at.v >= 0
+                            x: Math.min(map.width - width, mapOver.mouseX + 12); y: Math.max(0, mapOver.mouseY - 30)
+                            width: whatIs.implicitWidth + 16; height: 24; radius: 6; color: Ui.raised; border.width: 1; border.color: Ui.overlay
+                            Txt { id: whatIs; anchors.centerIn: parent; font.pixelSize: 11; text: mapOver.at ? threads.dies[mapOver.at.row].name + ": " + Math.round(mapOver.at.v) + " % at " + Qt.formatDateTime(new Date(mapOver.at.t * 1000), "HH:mm:ss") : "" }
+                        }
+                    }
+                    Repeater {
+                        model: [0, 0.25, 0.5, 0.75, 1]
+                        Txt { required property real modelData; y: map.y + map.height + 6; x: map.x + map.width * modelData - (modelData === 0 ? 0 : modelData === 1 ? width : width / 2); font.pixelSize: 10; color: Ui.subtext; text: Qt.formatDateTime(new Date((threads.span.from + (threads.span.to - threads.span.from) * modelData) * 1000), "HH:mm:ss") }
+                    }
                 }
-                Rectangle {          // everything else it says
+                Panel {          // everything else it says
                     id: more
                     visible: page.device !== ""
                     width: parent.width; height: facts.height + 28
-                    radius: Ui.cardRadius; color: Ui.raised
                     Grid {
                         id: facts
                         x: 14; y: 14

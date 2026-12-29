@@ -159,7 +159,7 @@ ColumnLayout {
                     subtitle: "the last ten minutes: output, and from the wall"
                     Chart {
                         Layout.fillWidth: true
-                        series: [{ label: "out", color: Ui.accent, points: page.line("out") }, { label: "wall", color: Ui.subtext, points: page.line("in") }]
+                        series: [{ label: "out", color: Ui.parts.power, points: page.line("out") }, { label: "wall", color: Ui.subtext, points: page.line("in") }]
                         unit: "W"; decimals: 0; padL: 56
                     }
                 }
@@ -196,7 +196,7 @@ ColumnLayout {
                     Layout.fillHeight: true
                     title: "Temperature"
                     subtitle: "the last ten minutes"
-                    Chart { Layout.fillWidth: true; series: [{ label: "", color: Ui.accent, points: page.line("temp") }]; unit: "°C"; decimals: 0; padL: 56 }
+                    Chart { Layout.fillWidth: true; series: [{ label: "", color: Ui.parts.power, points: page.line("temp") }]; unit: "°C"; decimals: 0; padL: 56 }
                 }
             }
         }

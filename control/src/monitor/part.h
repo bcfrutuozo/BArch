@@ -23,6 +23,10 @@ struct Part {
         rows << m;
         return *this;
     }
+    Part &group(const QString &g) { if (!rows.isEmpty()) { QVariantMap m = rows.last().toMap(); m["group"] = g; rows.last() = m; } return *this; }
+    Part &by(const QString &maker) { if (!rows.isEmpty()) { QVariantMap m = rows.last().toMap(); m["maker"] = maker; rows.last() = m; } return *this; }          // written where there is no logo of it
+    // what a device is, on the head it was just given
+    Part &sort(const Sort &s) { if (!rows.isEmpty() && s.icon) { QVariantMap m = rows.last().toMap(); m["glyph"] = glyph(s.icon); rows.last() = m; row("Kind", s.word); } return *this; }
     // the whole part's own photo (the Processor, the Board, the Graphics card), not a sub-item's
     Part &pictured(const QString &vendor, const QString &model, const QString &kind) {
         at["vendor"] = vendor;

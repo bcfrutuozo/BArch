@@ -2,6 +2,7 @@
 # QML checks for quickshell/ (check.sh runs it; on its own: ./scripts/qml-check.sh [-v]).
 # - every qmldir lists each component of its folder, and lists nothing that is missing (a component
 #   left out of an app's qmldir only fails when the app opens)
+# - every component a section of BArch Control uses is in its list of control/CMakeLists.txt
 # - no broken symlink (the shared controls are linked from ui/ into each app)
 # - every file outside lock/ under `pragma ComponentBehavior: Bound`, and no delegate reading
 #   modelData/index without `required property` (scripts/qml-delegates.py)
@@ -43,6 +44,17 @@ for q in */qmldir; do
     [[ -e $d/$f ]] || bad "$q lists $f, which does not exist"
   done < <(awk '$NF ~ /\.(qml|js)$/ {print $NF}' "$q")
 done
+
+# a section of BArch Control is compiled from the list in control/CMakeLists.txt: a file left out only fails when the
+# program opens (the Armory did not open for days, without its Label)
+while read -r d; do
+  listed=$(awk -v d="$d" '/^barch_section\(/ {on = ($3 == d)} on; /\)$/ {on = 0}' ../../../control/CMakeLists.txt)
+  while read -r t; do
+    grep -qwF "$t.qml" <<<"$listed" || bad "$d/$t.qml: used by a page of the section, not in its barch_section() of control/CMakeLists.txt"
+  done < <(for q in "$d"/*.qml; do n=$(basename "$q" .qml); [[ $n == shell ]] && continue
+      grep -qwF "$n.qml" <<<"$listed" && continue
+      for user in "$d"/*.qml; do u=$(basename "$user"); [[ $u == "$n.qml" ]] || ! grep -qwF "$u" <<<"$listed" || ! grep -qE "(^|[^A-Za-z.])$n *\{" "$user" || { echo "$n"; break; }; done; done)
+done < <(awk '/^barch_section\(/ {print $3}' ../../../control/CMakeLists.txt | sort -u | grep -vxE 'ui|')
 
 while IFS= read -r l; do bad "broken symlink: $l"; done < <(find . -xtype l)
 

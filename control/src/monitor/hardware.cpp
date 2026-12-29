@@ -162,6 +162,40 @@ Firmware parseSmbios(const QByteArray &t) {
     return f;
 }
 
+QString usbMaker(const QString &said, const QString &known) {
+    QString m = shorter(said.trimmed());
+    if (m.isEmpty() || m.compare("Generic", Qt::CaseInsensitive) == 0) m = shorter(known.section(" (", 0, 0).trimmed());
+    if (m.startsWith("Micro-Star", Qt::CaseInsensitive) || m.startsWith("Micro Star", Qt::CaseInsensitive)) return "MSI";
+    if (m.startsWith("Genesys", Qt::CaseInsensitive)) return "Genesys";
+    return m.section(QRegularExpression("[ ,/]"), 0, 0);
+}
+QVariantList wiresOf(const QList<Usb> &l, const QMap<QString, QString> &chips) {
+    QMap<QString, QString> twin, first;          // a hub's id -> the one that stands for both
+    QMap<QString, double> fastest;
+    for (const Usb &u : l) if (u.hub) {
+        const QString &one = twin[u.id] = first.value(u.chip + u.vendor + u.id.section('-', 1), u.id);
+        first[u.chip + u.vendor + u.id.section('-', 1)] = one;
+        fastest[one] = std::max(fastest.value(one), u.speed);
+    }
+    QMap<QString, QList<Usb>> under;
+    for (const Usb &u : l) {
+        if (u.hub && twin.value(u.id) != u.id) continue;
+        const QString hub = u.id.contains('.') ? u.id.section('.', 0, -2) : QString();
+        under[hub.isEmpty() ? u.chip : twin.value(hub, u.chip)] << u;
+    }
+    QVariantList out;
+    const auto down = [&](const auto &self, const QString &up, int level) -> void {
+        for (const Usb &u : under.value(up)) {
+            out << QVariantMap{{"id", u.id}, {"up", up}, {"level", level}, {"hub", u.hub}, {"name", u.name}, {"maker", u.maker}, {"glyph", u.icon ? QString::fromUcs4(reinterpret_cast<const char32_t *>(&u.icon), 1) : QString()}, {"speed", u.hub ? fastest.value(u.id) : u.speed}};
+            if (u.hub) self(self, u.id, level + 1);
+        }
+    };
+    for (auto c = chips.cbegin(); c != chips.cend(); ++c) if (under.contains(c.key())) {
+        out << QVariantMap{{"id", c.key()}, {"up", ""}, {"level", 0}, {"hub", true}, {"name", c.value()}, {"maker", ""}, {"glyph", ""}, {"speed", 0}};
+        down(down, c.key(), 1);
+    }
+    return out;
+}
 QString shorter(QString maker) {
     if (const auto m = QRegularExpression("\\[([^\\]]+)\\]$").match(maker); m.hasMatch()) return m.captured(1);
     return maker.remove(QRegularExpression(",? (Inc|Corp|Co|Ltd|Corporation|Technology|Semiconductor|Electronics|International)\\b\\.?,?", QRegularExpression::CaseInsensitiveOption)).simplified();
@@ -253,6 +287,37 @@ void Hardware::look() {
         const QVariantList l = inventory();
         QMetaObject::invokeMethod(qApp, [this, gone, l] { if (*gone) return; m_parts = l; m_busy = false; emit changed(); }, Qt::QueuedConnection);
     });
+}
+Sort sortOf(const QString &name, const QStringList &classes) {
+    const auto called = [&](const char *words) { return QRegularExpression(words, QRegularExpression::CaseInsensitiveOption).match(name).hasMatch(); };
+    const auto is = [&](const char *c) { return std::any_of(classes.begin(), classes.end(), [&](const QString &x) { return x.startsWith(c); }); };
+    // by name first: half of what is on a board says it is a keyboard, or nothing
+    if (called("watch.*charg|magnetic charg")) return {"Watch charger", 0xF0597};
+    if (called("ragtech|\\bups\\b|no-break")) return {"UPS", 0xF0084};
+    if (called("\\bAi1300|power supply|\\bpsu\\b")) return {"Power supply", 0xF06A5};
+    if (called("dashboard|display iii|\\blcd\\b")) return {"Small screen", 0xF0379};
+    if (called("mystic light|\\bargb\\b|\\brgb\\b|aura|led controller")) return {"Lights", 0xF0335};
+    if (called("receiver|slipstream|unifying|dongle")) return {"Wireless receiver", 0xF037D};
+    if (called("micro(ph)?one?\\b|\\bmic\\b")) return {"Microphone", 0xF036C};
+    if (called("keyboard")) return {"Keyboard", 0xF030C};
+    if (called("mouse")) return {"Mouse", 0xF037D};
+    if (called("gamepad|controller for|xbox|dualsense|joystick")) return {"Gamepad", 0xF0297};
+    if (called("iphone|ipad|android|pixel|galaxy")) return {"Phone", 0xF011C};
+    if (called("webcam|camera|\\bbrio\\b") || is("0e")) return {"Camera", 0xF05A0};
+    if (called("bluetooth") || is("e0")) return {"Bluetooth", 0xF00AF};
+    if (called("ethernet|\\bnic\\b|gigabit|network")) return {"Network", 0xF0200};
+    if (called("wi-?fi|wireless|802\\.11")) return {"Wi-Fi", 0xF05A9};
+    if (called("nvme|\\bssd\\b|sata|non-volatile")) return {"Storage", 0xF02CA};
+    if (called("vga|display|3d controller|geforce|radeon")) return {"Graphics", 0xF08AE};
+    if (called("audio|sound|\\bdac\\b") || is("01")) return {"Sound", 0xF057E};
+    if (is("08") || called("mass storage|flash")) return {"Stick or card", 0xF02CA};
+    if (called("usb|thunderbolt|xhci")) return {"USB ports", 0xF0553};
+    if (called("encryption|psp|security")) return {"Security", 0xF0498};
+    if (is("07")) return {"Printer", 0xF042A};
+    if (is("03/01")) return {"Keyboard", 0xF030C};
+    if (is("03/02")) return {"Mouse", 0xF037D};
+    if (is("03")) return {"Control", 0xF0493};
+    return {"Device", 0xF061A};
 }
 bool Hardware::save(const QString &file) const { QSaveFile f(file); return f.open(QIODevice::WriteOnly) && f.write(text().toUtf8()) >= 0 && f.commit(); }
 QString Hardware::text() const {

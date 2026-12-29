@@ -795,6 +795,8 @@ def sheet(who: str | None, spec: str | None, mode: str, fresh: bool) -> dict:
         raiders = pool.submit(quiet, wow_logs.top, cls, spec, role, default={}) if mode == "raid" else None
         top, *guide, meta = [a.result() for a in ask]
         best = read_murlok(top) if top else {}
+        if not best.get("talents"):                            # the site changed its pages: as if it had not answered
+            best = {}
         logs = raiders.result() if raiders else {}
         if logs.get("slots"):                                  # raiders' own pieces instead of Mythic+'s
             best["slots"], best["raiders"] = logs["slots"], True

@@ -17,7 +17,7 @@ Card {
     property real axisFrom: NaN
     property real axisTo: NaN
     property int generation: 0
-    readonly property var seriesColors: [Ui.accent, Ui.green, Ui.yellow, Ui.red, Ui.overlay, Ui.text]
+    readonly property var seriesColors: Ui.inks(metrics)
     Layout.alignment: Qt.AlignTop
 
     // "24h" -> seconds: the chart spans the whole range, the data sitting where it belongs in it
@@ -33,7 +33,7 @@ Card {
         pending = left
         metrics.forEach((m, i) => Store.series(m, mc.range, d => {
             if (mine !== mc.generation) return
-            out[i] = { label: mc.labels[i] || m, color: mc.seriesColors[i % mc.seriesColors.length], points: d.points || [] }
+            out[i] = { label: mc.labels[i] || m, color: mc.seriesColors[i], points: d.points || [] }
             mc.pending = --left
             if (left === 0) { mc.axisFrom = from; mc.axisTo = to; mc.series = out }
         }))

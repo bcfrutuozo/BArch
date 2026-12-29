@@ -148,6 +148,28 @@ int main(int argc, char **argv) {
     check("a spike is not said", !said(90) && !said(70) && !said(90) && !said(90));
     check("said once", said(90) && !said(90) && !said(79));
     check("again only after it went well below", !said(90) && !said(90) && !said(90) && !said(70) && !said(90) && !said(90) && said(90));
+    check("what a device is", sortOf("fifine Microphone", {"01/00", "03/00"}).word == "Microphone" && sortOf("Foxconn / Hon Hai", {"e0/01"}).word == "Bluetooth" && sortOf("CORSAIR SLIPSTREAM WIRELESS USB Receiver", {"03/01"}).word == "Wireless receiver"
+        && sortOf("USB Audio", {"01/00"}).word == "Sound" && sortOf("x", {"03/01"}).word == "Keyboard" && sortOf("x").word == "Device" && sortOf("Ragtech Sistemas de Energia USB Serial Port", {"02/01"}).word == "UPS");
+    const auto says = [](const char *command, const char *name, const char *want) { const QString got = plain(name, command); if (got != want) { std::printf("%s: %s\n", command, qPrintable(got)); ++failed; } };
+    says("/opt/b/brave --type=renderer --x=1", "brave", "tab");
+    says("/opt/b/brave --type=renderer --extension-process", "brave", "extension");
+    says("/opt/b/brave --type=utility --utility-sub-type=audio.mojom.AudioService", "brave", "sound");
+    says("/opt/b/chrome_crashpad_handler --monitor-self", "chrome_crashpad", "crash reports");
+    says("/usr/lib/firefox/firefox -contentproc -isForBrowser 3 tab", "firefox", "tab");
+    says("python3 -u /home/a/BArch/agent/events.py run", "python3", "events.py run");
+    says("/usr/bin/python -m http.server 80", "python", "http.server 80");
+    says("foot -e nvim /a/b/c.txt", "foot", "-e nvim c.txt");
+    says("/usr/bin/qs -p /home/a/.config/quickshell/mixer/", "qs", "-p mixer");
+    says("Z:\\g\\Game.exe -dx12", "Game", "-dx12");
+    says("/usr/lib/polkitd", "polkitd", "");
+    says("", "kthreadd", "");
+    const auto event = [](double t, const char *e, const char *c, const char *w) { return QJsonObject{{"ts", t}, {"event", e}, {"data", QJsonObject{{"class", c}, {"title", "G"}, {"address", w}}}}; };
+    const QVariantList wires = wiresOf({{"10-3", "c", "Realtek hub", "Realtek", "0bda", 480, true}, {"10-3.2", "c", "Mouse", "", "1", 12}, {"10-4", "c", "UPS", "", "2", 12}, {"11-3", "c", "Realtek hub", "Realtek", "0bda", 10000, true}, {"11-3.1", "c", "Disk", "", "3", 5000}, {"11-1", "c", "Camera", "", "4", 5000}},
+        {{"c", "Chipset"}, {"d", "Processor"}});
+    check("USB wires: the halves of a hub are one", wires.size() == 6 && wires[0].toMap()["name"] == "Chipset" && wires[1].toMap()["speed"] == 10000 && wires[3].toMap()["name"] == "Disk" && wires[3].toMap()["up"] == "10-3" && wires[3].toMap()["level"] == 2);
+    check("USB maker", usbMaker("Generic", "Realtek Semiconductor Corp.") == "Realtek" && usbMaker("", "Foxconn / Hon Hai") == "Foxconn" && usbMaker("Micro-Star International Co., Ltd.", "") == "MSI" && usbMaker("Ragtech Sistemas de Energia", "Microchip") == "Ragtech");
+    const QVariantList marks = marksOf({event(400, "window.close", "steam_app_1", "b"), event(100, "window.open", "steam_app_1", "a"), event(110, "window.close", "steam_app_1", "a"), event(115, "window.open", "steam_app_1", "b"), event(120, "window.open", "foot", "c"), event(500, "ups.battery", "", "")});
+    check("marks", marks.size() == 3 && marks[0].toMap()["label"] == "G opened" && marks[1].toMap()["t"] == 400 && marks[2].toMap()["bad"].toBool());
     check("a cell", cell("a,b") == "\"a,b\"" && cell("a\"") == "\"a\"\"\"" && cell("a b") == "a b");
 
     // ---- one reader for all

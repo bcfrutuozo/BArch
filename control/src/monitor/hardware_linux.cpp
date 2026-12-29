@@ -172,7 +172,7 @@ QVariantList inventory() {
             if (bus.contains("/usb")) for (QDir u(bus); u.cdUp() && u.path().contains("/usb");) if (const QString s = line(u.path() + "/speed"); !s.isEmpty()) { p.row("Link", "USB, " + (s.toDouble() >= 1000 ? QString::number(s.toDouble() / 1000) + " Gb/s" : s + " Mb/s"), s.toDouble() < 1000 ? "A slow port or a slow stick: 480 Mb/s is some 40 MB/s" : ""); break; }
             p.row("Blocks", line(at + "queue/logical_block_size") + " bytes, " + line(at + "queue/physical_block_size") + " inside").row("Scheduler", QString(line(at + "queue/scheduler")).section('[', 1).section(']', 0, 0)).row("Trims", line(at + "queue/discard_max_bytes") != "0" ? "Yes" : "No");
         }
-        p.at["about"] = QString("%1").arg(n);
+        p.at["about"] = QString("%1 disks").arg(n);
         out << p;
     }
     // ---- network
@@ -210,7 +210,7 @@ QVariantList inventory() {
         int n = 0;
         for (qsizetype i = 0; i + 1 < l.size(); i += 2) {
             const QString title = QString::fromUtf8(l[i]).section(" - ", 1), chips = codecs(QString::fromUtf8(l[i]).trimmed().section(' ', 0, 0));
-            p.head(title, "", title + chips, "sound").row("Is", QString::fromUtf8(l[i + 1]).trimmed().section(" at ", 0, 0) + ", " + (l[i].contains("USB-Audio") ? "USB" : "PCIe") + chips);
+            p.head(title, "", title + chips, "sound").sort(sortOf(title + " audio")).row("Connected by", l[i].contains("USB-Audio") ? "USB" : "PCIe").row("Chips", chips.mid(2)).row("Is", QString::fromUtf8(l[i + 1]).trimmed().section(" at ", 0, 0));
             ++n;
         }
         if (n) p.at["about"] = QString::number(n) + (n == 1 ? " device" : " devices");
@@ -220,18 +220,43 @@ QVariantList inventory() {
     {
         Part p("USB", 0xF0553);
         int n = 0;
+        QList<Usb> wires;
         QStringList at = QDir("/sys/bus/usb/devices").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         for (const QString &d : std::as_const(at)) {
             const QString u = "/sys/bus/usb/devices/" + d + '/';
-            if (d.contains(':') || d.startsWith("usb") || line(u + "bDeviceClass") == "09") continue;          // interfaces, the controllers, hubs
+            if (d.contains(':') || d.startsWith("usb")) continue;          // interfaces, the controllers
+            const bool hubItself = line(u + "bDeviceClass") == "09";
+            Usb wire{d, QFileInfo("/sys/bus/usb/devices/usb" + d.section('-', 0, 0)).canonicalFilePath().section('/', -2, -2), {}, {}, line(u + "idVendor"), line(u + "speed").toDouble(), hubItself, 0};
+            wire.maker = usbMaker(line(u + "manufacturer"), QString::fromUtf8(ran("udevadm", {"info", "-q", "property", "--property=ID_VENDOR_FROM_DATABASE", "--value", u})));
+            if (hubItself) { wire.name = (wire.maker + " hub").trimmed(); wires << wire; continue; }
             QString name = (line(u + "manufacturer") + " " + line(u + "product")).simplified();
             if (name.isEmpty()) name = QString::fromUtf8(ran("lsusb", {"-d", line(u + "idVendor") + ":" + line(u + "idProduct")})).section(line(u + "idProduct"), 1).section('\n', 0, 0).trimmed();
             const double s = line(u + "speed").toDouble();
             const QString shown = name.isEmpty() ? line(u + "idVendor") + ":" + line(u + "idProduct") : name;
-            p.head(shown, "", shown, "usb").row("Is", QString("%1, USB %4, port %2%3, %5").arg(s >= 1000 ? QString::number(s / 1000) + " Gb/s" : QString::number(s) + " Mb/s", d, line(u + "bMaxPower") == "0mA" ? "" : ", may take " + line(u + "bMaxPower").replace("mA", " mA")).arg(line(u + "version").trimmed(), line(u + "idVendor") + ":" + line(u + "idProduct")));
+            QStringList classes;
+            for (const QString &i : QDir("/sys/bus/usb/devices").entryList({d + ":*"}, QDir::Dirs)) classes << line("/sys/bus/usb/devices/" + i + "/bInterfaceClass") + '/' + line("/sys/bus/usb/devices/" + i + "/bInterfaceProtocol");
+            // the hub it hangs from shares its cable with the others there
+            const QString hub = d.contains('.') ? d.section('.', 0, -2) : QString();
+            p.head(shown, "", shown, "usb").group(hub.isEmpty() ? "On the machine's own ports" : "Behind the hub on port " + hub).by(wire.maker).sort(sortOf(shown, classes))
+                .row("Speed", s >= 1000 ? QString::number(s / 1000) + " Gb/s" : QString::number(s) + " Mb/s").row("Port", d).row("May take", line(u + "bMaxPower") == "0mA" ? QString() : line(u + "bMaxPower").replace("mA", " mA"))
+                .row("Speaks", "USB " + line(u + "version").trimmed()).row("ID", line(u + "idVendor") + ":" + line(u + "idProduct"));
+            const Sort is = sortOf(shown, classes);
+            wire.name = line(u + "product").simplified();          // its maker is beside it; a bare port or no name at all: what it is
+            if (wire.name.isEmpty() || wire.name.startsWith("USB Serial", Qt::CaseInsensitive)) wire.name = is.word;
+            wire.icon = is.icon;
+            wires << wire;
             ++n;
         }
-        p.at["about"] = QString("%1").arg(n);
+        QMap<QString, QString> chips;
+        QMap<QString, int> same, given;
+        for (const Pci &c : cards) if (c.kind.contains("USB") && std::any_of(wires.cbegin(), wires.cend(), [&](const Usb &w) { return w.chip == c.at; })) {
+            const QString what = c.name.contains("Chipset") ? "Chipset" : c.name.contains("USB 4") || c.name.contains("USB4") || c.name.contains("Thunderbolt") || c.name.contains("ASM4242") ? "USB4 chip" : c.maker.contains("AMD") ? "Processor" : shorter(c.maker) + " chip";
+            chips[c.at] = what;
+            ++same[what];
+        }
+        for (QString &c : chips) if (same.value(c) > 1) { const QString what = c; c += " " + QString::number(++given[what]); }
+        p.at["wires"] = wiresOf(wires, chips);
+        p.at["about"] = QString("%1 devices").arg(n);
         out << p;
     }
     // ---- everything on PCIe
@@ -240,10 +265,11 @@ QVariantList inventory() {
         int n = 0;
         for (const Pci &c : cards) {
             if (c.kind == "Host bridge" || c.kind == "PCI bridge" || c.name.contains("Dummy")) continue;
-            p.head(shorter(c.maker) + " " + c.name, shorter(c.maker), c.name, "pcie").row("Is", QStringList{c.kind, c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, version(c.driver), "at " + c.at.section(':', 1), c.ids}.filter(QRegularExpression(".")).join(", "), c.kind.contains("VGA") ? "" : slow(c));
+            p.head(shorter(c.maker) + " " + c.name, shorter(c.maker), c.name, "pcie").sort({c.kind, sortOf(c.kind + ' ' + c.name).icon}).row("Link", c.now.isEmpty() || c.now == c.best ? c.now : c.now + " of " + c.best, c.kind.contains("VGA") ? "" : slow(c))
+                .row("Driver", version(c.driver)).row("At", c.at.section(':', 1)).row("ID", c.ids);
             ++n;
         }
-        p.at["about"] = QString("%1").arg(n);
+        p.at["about"] = QString("%1 devices").arg(n);
         out << p;
     }
     QVariantList l;

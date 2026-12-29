@@ -2,6 +2,7 @@
 // Windows the firmware itself, the registry and the devices). No root.
 #pragma once
 #include <QByteArray>
+#include <QMap>
 #include <QObject>
 #include <QVariant>
 #include <qqmlregistration.h>
@@ -35,6 +36,12 @@ bool parseSpd(const QByteArray &spd, Spd *out);
 QString chipMaker(int bank, int id);          // JEDEC's number of a maker
 struct Health { int warning = 0; double temperature = 0; int spare = 0, spareLow = 0, worn = 0; double read = 0, written = 0, busy = 0, starts = 0, hours = 0, unsafe = 0, errors = 0, logged = 0, hot = 0, critical = 0; };          // bytes, minutes, hours
 bool parseSmart(const QByteArray &log, Health *out);          // an NVMe's log page 2
+struct Sort { QString word; uint icon = 0; };
+Sort sortOf(const QString &name, const QStringList &classes = {});          // what a device is, by the classes USB gives its interfaces ("03/01": a keyboard) and by its name
+struct Usb { QString id, chip, name, maker, vendor; double speed = 0; bool hub = false; uint icon = 0; };          // id: 10-3.2, as Linux says it; chip: the controller's address; vendor: 0bda
+// how they hang from each other: [{id, up, level, hub, name, maker, glyph, speed}], what hangs before what it hangs from never. The two halves of a USB 3 hub, one in each speed's bus, are one
+QVariantList wiresOf(const QList<Usb> &l, const QMap<QString, QString> &chips);          // chips: address -> name
+QString usbMaker(const QString &said, const QString &known);          // by what the device says, or by who has its number when it says nothing
 QVariantList inventory();          // [{title, icon, about, rows: [{k, v, bad}]}]. A second or so
 
 class Hardware : public QObject {

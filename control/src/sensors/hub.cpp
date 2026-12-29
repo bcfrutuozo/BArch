@@ -60,10 +60,12 @@ void Hub::hear(QLocalSocket *s) {
         const QJsonObject o = QJsonDocument::fromJson(s->readLine()).object();
         const QString want = o["want"].toString();
         if (want == "who") { tell(s, who()); continue; }
-        if (want != "all" && want != "basic" && want != "card" && want != "psu") { tell(s, {{"k", "error"}, {"error", "want: all, basic, card, psu or who"}}); continue; }
+        if (want != "all" && want != "basic" && want != "card" && want != "psu" && want != "some") { tell(s, {{"k", "error"}, {"error", "want: all, basic, card, psu, some (with keys) or who"}}); continue; }
         Client &c = m_clients[s];
         if (c.want == want && o["past"].toDouble() <= 0) { c.every = std::clamp(o["every"].toInt(1000), want == "psu" ? 1000 : kFastest, kSlowest); c.told = -1; }          // asked again: at once, and with the average since the last time
-        else c = {o["as"].toString("?"), want, std::clamp(o["every"].toInt(1000), want == "psu" ? 1000 : kFastest, kSlowest), -1, {}, {}, QDateTime::currentSecsSinceEpoch()};
+        else c = {o["as"].toString("?"), want, {}, std::clamp(o["every"].toInt(1000), want == "psu" ? 1000 : kFastest, kSlowest), -1, {}, {}, QDateTime::currentSecsSinceEpoch()};
+        c.keys.clear();
+        for (const QJsonValue &k : o["keys"].toArray()) if (c.keys.size() < 20) c.keys << k.toString();
         if (const double past = o["past"].toDouble(); past > 0) tell(s, pastOf(m_past, double(c.began) - past));
         pace();
         m_soon.start(int(std::max<qint64>(0, 250 - (m_clock.elapsed() - m_last))));          // at once, but not so close to the last look that a second's worth is guessed from nothing
@@ -111,6 +113,12 @@ void Hub::look() {
         const QList<Reading> mine = c.sum.take(l);
         if (c.want == "basic") { tell(s, monitor::basic(mine, m_sources.card(), at)); continue; }
         if (c.want == "card") { tell(s, cardOf(mine)); continue; }
+        if (c.want == "some") {          // the sensors someone keeps in the bar
+            QJsonObject v, high;
+            for (const Reading &r : mine) if (const QString k = r.key(); c.keys.contains(k)) { v[k] = r.value; if (!std::isnan(r.high)) high[k] = r.high; }
+            tell(s, {{"k", "some"}, {"v", v}, {"high", high}});
+            continue;
+        }
         const QJsonObject head = names(mine);
         if (const QByteArray b = QJsonDocument(head).toJson(QJsonDocument::Compact); b != c.names) { c.names = b; tell(s, head); }
         tell(s, monitor::now(mine, at, m_sources.slowed()));

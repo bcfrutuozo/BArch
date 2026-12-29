@@ -18,6 +18,7 @@ struct Wish { QString sort = "cpu", filter; bool down = true, flat = false; QSet
 QList<Row> arrange(const QList<Process> &all, const Programs &programs, const Wish &wish);
 QList<Process> meant(const QList<Process> &all, const Programs &programs, const Wish &wish, const QString &key);          // the processes a row stands for: with a filter, only those it lets through
 QString danger(const QString &id, const QString &kind);          // what ending it would do to the session, or nothing
+QString plain(const QString &name, const QString &command);          // what a command does, said short: "tab", "sound", "sync.py --all"; empty when its name says it all
 // ends, stops... one process, sure that it is still the same one. Empty, or why not
 QString act(int pid, quint64 start, const QString &what);
 QString act(const QList<Process> &l, const QString &what);          // the same to all of a program's, the oldest first
@@ -63,7 +64,7 @@ public:
     Q_INVOKABLE QVariantMap at(const QString &key) const;
     Q_INVOKABLE int indexOf(const QString &key) const;
     Q_INVOKABLE QString keyAt(int i) const { return i >= 0 && i < m_rows.size() ? m_rows[i].key : QString(); }
-    Q_INVOKABLE QVariantMap history(const QString &key) const { return m_history.value(key); }          // {cpu: [], memory: [], gpu: []}
+    Q_INVOKABLE QVariantMap history(const QString &key) const { return m_history.value(key); }          // {cpu: [], memory: [], gpu: [], disk: [], net: []}
     Q_INVOKABLE void details(const QString &key, const QJSValue &done);          // done([{k, v}])
     // what: end, kill, pause, go, nicer, normal. done(error)
     Q_INVOKABLE void act(const QString &key, const QString &what, const QJSValue &done);

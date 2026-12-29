@@ -18,6 +18,8 @@ QtObject {
     readonly property var ranges: [[60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"], [21600, "6 h"], [86400, "24 h"], [604800, "7 d"]]          // past an hour, from what barch-events keeps
     function icon(kind) { return ({ temp: "\u{F050F}", fan: "\u{F0210}", volt: "\u{F140B}", amp: "\u{F1480}", watt: "\u{F06A5}", clock: "\u{F04C5}", load: "\u{F029A}", rate: "\u{F04E2}", data: "\u{F01BC}", count: "\u{F0423}" })[kind] || "\u{F029A}" }
     function tint(kind) { return ({ temp: Ui.red, fan: Ui.green, volt: Ui.yellow, amp: Ui.yellow, watt: Ui.yellow, rate: Ui.accent, data: Ui.green })[kind] || Ui.accent }
+    // the color of a part of the machine, the same on every page
+    function part(d) { return Ui.parts[!d ? "board" : d === "Processor" || d === "Cores" || d === "Threads" || d === "Waiting" ? "cpu" : d === "Memory" ? "memory" : d === "Power supply" || d === "UPS" ? "power" : d.startsWith("Network") ? "net" : d === "Board" ? "board" : d.startsWith("Graphics cable") || /geforce|radeon|nvidia|rtx|arc /i.test(d) ? "gpu" : "disk"] }
     function ink(state) { return state === 2 ? Ui.red : state === 1 ? Ui.yellow : Ui.text }
     function kinds(kind) { return ({ temp: "Temperature", fan: "Speed", volt: "Voltage", amp: "Current", watt: "Power", clock: "Clock", load: "Load", rate: "Rate", data: "Amount", count: "Count" })[kind] || kind }
 }

@@ -74,6 +74,8 @@
     "capturas de tela": "barch shot",
     "editor de captura": "barch shot region",
     "monitor do sistema": "barch monitor",
+    "visao geral da maquina": "barch monitor overview",
+    "consumo de energia": "barch monitor overview",
     "processos": "barch monitor",
     "sensores": "barch monitor sensors",
     "temperaturas": "barch monitor sensors",

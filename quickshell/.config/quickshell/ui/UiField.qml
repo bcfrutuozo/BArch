@@ -11,7 +11,7 @@ TextField {
     property string lastCommitted: ""
 
     color: Ui.text
-    placeholderTextColor: Ui.overlay
+    placeholderTextColor: Ui.alpha(Ui.subtext, 0.75)
     selectionColor: Ui.accent
     selectedTextColor: Ui.crust
     font.family: mono ? Ui.monoFont : Ui.font
@@ -22,7 +22,8 @@ TextField {
         radius: Ui.radius
         color: Ui.sunken
         border.width: 1
-        border.color: field.bad ? Ui.red : (field.activeFocus ? Ui.accent : Ui.surface)
+        border.color: field.bad ? Ui.red : (field.activeFocus ? Ui.accent : field.hovered ? Ui.overlay : Ui.surface)
+        Behavior on border.color { ColorAnimation { duration: Ui.quick } }
     }
     function commit() {
         if (text !== lastCommitted) { lastCommitted = text; committed(text) }

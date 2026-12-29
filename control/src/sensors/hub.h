@@ -28,7 +28,7 @@ public:
     bool listen();          // false: another one is already there
 
 private:
-    struct Client { QString as, want; int every = 0; qint64 told = -1; Sum sum; QByteArray names; qint64 began = 0; };
+    struct Client { QString as, want; QStringList keys; int every = 0; qint64 told = -1; Sum sum; QByteArray names; qint64 began = 0; };
     void hello();
     void hear(QLocalSocket *s);
     void pace();
